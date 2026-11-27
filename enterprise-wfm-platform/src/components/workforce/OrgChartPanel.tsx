@@ -12,6 +12,7 @@ import { useApi } from '../forecasting/hooks';
 import { PersonPicker } from '../common/PersonPicker';
 import { Banner, Btn, Card, Empty, Pill, Select } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 type Node = { id: string; name: string; employeeNumber: string; teamId: string | null; teamName: string | null; status: string; isSupervisor: boolean; isManager: boolean; reportsTo: string | null; directReports: number; allReports: number };
 type Roots = { roots: Node[]; unassigned: number; total: number };
 type Page = { total: number; items: Node[] };
@@ -20,19 +21,19 @@ const WIDE = 25;                // more people than this under one person is fla
 const Card1: React.FC<{ n: Node; onFocus: (id: string) => void; open?: boolean; onToggle?: () => void }> = ({ n, onFocus, open, onToggle }) => (
   <div className="flex items-center gap-2 rounded-lg border border-[#E5E5E0] bg-white px-3 py-2">
     {onToggle ? (
-      <button type="button" aria-label={open ? `Close ${n.name}'s reports` : `Open ${n.name}'s reports`} aria-expanded={open} disabled={n.directReports === 0} onClick={onToggle} className="w-5 h-5 flex items-center justify-center text-[#6B6B6B] disabled:opacity-20">
+      <button type="button" aria-label={open ? tr("a.OrgChartPanel.closeSReports", { name: n.name }) : tr("a.OrgChartPanel.openSReports", { name: n.name })} aria-expanded={open} disabled={n.directReports === 0} onClick={onToggle} className="w-5 h-5 flex items-center justify-center text-[#6B6B6B] disabled:opacity-20">
         <ChevronRight className={`w-4 h-4 transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
     ) : <span className="w-5" />}
     <span className={`w-2 h-2 rounded-full shrink-0 ${n.status === 'ACTIVE' ? 'bg-[#2F7D5A]' : n.status === 'LEAVE' ? 'bg-[#B7791F]' : 'bg-[#A3A3A3]'}`} title={n.status} />
-    <button type="button" className="text-left min-w-0 flex-1" onClick={() => onFocus(n.id)} title="Show the chain above and the people below">
+    <button type="button" className="text-start min-w-0 flex-1" onClick={() => onFocus(n.id)} title={tr("a.OrgChartPanel.showTheChainAboveAnd")}>
       <div className="text-[13px] font-semibold truncate">{n.name} <span className="font-normal text-[#6B6B6B]">({n.employeeNumber})</span></div>
-      <div className="text-[11px] text-[#6B6B6B] truncate">{n.teamName ?? 'No team'}{n.directReports > 0 ? ` · ${n.directReports} direct${n.allReports > n.directReports ? `, ${n.allReports} in all` : ''}` : ''}</div>
+      <div className="text-[11px] text-[#6B6B6B] truncate">{n.teamName ?? tr("a.OrgChartPanel.noTeam")}{n.directReports > 0 ? ` · ${n.directReports} direct${n.allReports > n.directReports ? `, ${n.allReports} in all` : ''}` : ''}</div>
     </button>
     <span className="flex gap-1 shrink-0">
-      {n.isManager && <Pill tone="info">Manager</Pill>}
-      {n.isSupervisor && <Pill tone="good">Supervisor</Pill>}
-      {n.directReports > WIDE && <Pill tone="warn" title={`More than ${WIDE} people report to them`}>Wide span</Pill>}
+      {n.isManager && <Pill tone="info">{tr("a.OrgChartPanel.manager")}</Pill>}
+      {n.isSupervisor && <Pill tone="good">{tr("a.OrgChartPanel.supervisor")}</Pill>}
+      {n.directReports > WIDE && <Pill tone="warn" title={tr("a.OrgChartPanel.moreThanPeopleReportTo", { WIDE })}>{tr("a.OrgChartPanel.wideSpan")}</Pill>}
     </span>
   </div>
 );
@@ -50,7 +51,7 @@ const Branch: React.FC<{ id: string; depth: number; onFocus: (id: string) => voi
   };
   useEffect(() => { load(0); }, [id]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className={depth > 0 ? 'ml-6 pl-3 border-l border-[#E5E5E0] space-y-1.5 mt-1.5' : 'space-y-1.5'}>
+    <div className={depth > 0 ? 'ms-6 ps-3 border-s border-[#E5E5E0] space-y-1.5 mt-1.5' : 'space-y-1.5'}>
       {error && <Banner kind="err">{error}</Banner>}
       {items.map((n) => (
         <div key={n.id}>
@@ -58,9 +59,9 @@ const Branch: React.FC<{ id: string; depth: number; onFocus: (id: string) => voi
           {open[n.id] && <Branch id={n.id} depth={depth + 1} onFocus={onFocus} />}
         </div>
       ))}
-      {busy && items.length === 0 && <div role="status" className="space-y-1.5"><span className="sr-only">Loading</span><SkeletonBlock h={40} /><SkeletonBlock h={40} /></div>}
-      {busy && items.length > 0 && <div role="status" className="text-[12px] text-[#6B6B6B]">Loading more…</div>}
-      {!busy && items.length < total && <Btn onClick={() => load(items.length)}>Show more ({total - items.length} more)</Btn>}
+      {busy && items.length === 0 && <div role="status" className="space-y-1.5"><span className="sr-only">{tr("a.OrgChartPanel.loading")}</span><SkeletonBlock h={40} /><SkeletonBlock h={40} /></div>}
+      {busy && items.length > 0 && <div role="status" className="text-[12px] text-[#6B6B6B]">{tr("a.OrgChartPanel.loadingMore")}</div>}
+      {!busy && items.length < total && <Btn onClick={() => load(items.length)}>{tr("a.OrgChartPanel.showMore")}{total - items.length}{' '}{tr("a.OrgChartPanel.more")}</Btn>}
     </div>
   );
 };
@@ -77,18 +78,18 @@ const Unassigned: React.FC<{ groupId: string; canWrite: boolean; onChanged: () =
     catch (e: any) { setError(e.message); }
   };
   return (
-    <Card title="People with no reporting line" sub="Choose who each one reports to. Their team's supervisor is the usual answer; the Teams screen can do a whole team at once.">
+    <Card title={tr("a.OrgChartPanel.peopleWithNoReportingLine")} sub={tr("a.OrgChartPanel.chooseWhoEachOneReports")}>
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
-      {list.data?.length === 0 && <p className="text-[12px] text-[#6B6B6B]">Everyone has a line.</p>}
+      {list.data?.length === 0 && <p className="text-[12px] text-[#6B6B6B]">{tr("a.OrgChartPanel.everyoneHasALine")}</p>}
       <div className="space-y-1.5">
         {list.data?.map((n) => (
           <div key={n.id} className="grid grid-cols-1 md:grid-cols-2 gap-2 items-center rounded-lg border border-[#E5E5E0] px-3 py-2">
-            <div className="text-[13px]"><b>{n.name}</b> <span className="text-[#6B6B6B]">({n.employeeNumber}) · {n.teamName ?? 'No team'}</span></div>
-            {canWrite ? <PersonPicker ariaLabel={`Reports to for ${n.name}`} value="" statuses="ONBOARDING,ACTIVE,LEAVE" placeholder="Reports to…" onChange={(to) => to && set(n.id, to)} /> : <span className="text-[12px] text-[#6B6B6B]">Not set</span>}
+            <div className="text-[13px]"><b>{n.name}</b> <span className="text-[#6B6B6B]">({n.employeeNumber}) · {n.teamName ?? tr("a.OrgChartPanel.noTeam")}</span></div>
+            {canWrite ? <PersonPicker ariaLabel={`Reports to for ${n.name}`} value="" statuses="ONBOARDING,ACTIVE,LEAVE" placeholder={tr("a.OrgChartPanel.reportsTo")} onChange={(to) => to && set(n.id, to)} /> : <span className="text-[12px] text-[#6B6B6B]">{tr("a.OrgChartPanel.notSet")}</span>}
           </div>
         ))}
       </div>
-      <div className="flex gap-2"><Btn disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>Previous</Btn><Btn disabled={(list.data?.length ?? 0) < 25} onClick={() => setOffset(offset + 25)}>Next</Btn></div>
+      <div className="flex gap-2"><Btn disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>{tr("a.OrgChartPanel.previous")}</Btn><Btn disabled={(list.data?.length ?? 0) < 25} onClick={() => setOffset(offset + 25)}>{tr("a.OrgChartPanel.next")}</Btn></div>
     </Card>
   );
 };
@@ -115,17 +116,17 @@ export const OrgChartPanel: React.FC = () => {
       {dialog === 'teams' && <FromTeamsDialog groupId={groupId} onCancel={() => setDialog(null)} onDone={(text) => { setDialog(null); setNotice?.({ kind: 'ok', text }); setTick((t) => t + 1); }} />}
       {dialog === 'import' && <ImportDialog onCancel={() => setDialog(null)} onTemplate={() => download('/workforce/org-chart/export.csv', 'reporting-lines.csv').catch(() => undefined)} onDone={(text) => { setDialog(null); setNotice?.({ kind: 'ok', text }); setTick((t) => t + 1); }} />}
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-72"><div className="text-[12px] font-semibold mb-1">Find a person</div><PersonPicker ariaLabel="Find a person in the chart" value="" statuses="ONBOARDING,ACTIVE,LEAVE" placeholder="Search by name or number" onChange={(id) => id && setFocus(id)} /></div>
-        {Array.isArray(groups) && groups.length > 0 && <div className="w-56"><div className="text-[12px] font-semibold mb-1">WFM group</div><Select value={groupId} onChange={(e) => { setGroupId(e.target.value); setFocus(null); }}><option value="">Everyone</option>{groups.map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>}
-        <Btn onClick={() => download('/workforce/org-chart/export.csv', 'reporting-lines.csv').catch(() => undefined)}><Download className="w-3.5 h-3.5" />Export reporting lines</Btn>
-        {r && <div className="ml-auto text-[12px] text-[#6B6B6B]">{r.total.toLocaleString()} people · {(r.total - r.unassigned).toLocaleString()} with a line</div>}
+        <div className="w-72"><div className="text-[12px] font-semibold mb-1">{tr("a.OrgChartPanel.findAPerson")}</div><PersonPicker ariaLabel="Find a person in the chart" value="" statuses="ONBOARDING,ACTIVE,LEAVE" placeholder={tr("a.OrgChartPanel.searchByNameOrNumber")} onChange={(id) => id && setFocus(id)} /></div>
+        {Array.isArray(groups) && groups.length > 0 && <div className="w-56"><div className="text-[12px] font-semibold mb-1">{tr("a.OrgChartPanel.wfmGroup")}</div><Select value={groupId} onChange={(e) => { setGroupId(e.target.value); setFocus(null); }}><option value="">{tr("a.OrgChartPanel.everyone")}</option>{groups.map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>}
+        <Btn onClick={() => download('/workforce/org-chart/export.csv', 'reporting-lines.csv').catch(() => undefined)}><Download className="w-3.5 h-3.5" />{tr("a.OrgChartPanel.exportReportingLines")}</Btn>
+        {r && <div className="ms-auto text-[12px] text-[#6B6B6B]">{r.total.toLocaleString()}{' '}{tr("a.OrgChartPanel.people")}{' '}{(r.total - r.unassigned).toLocaleString()}{' '}{tr("a.OrgChartPanel.withALine")}</div>}
       </div>
 
       {showUn && <Unassigned groupId={groupId} canWrite={canWrite} onChanged={() => setTick((t) => t + 1)} />}
 
       {focus && chain.data ? (
-        <Card title={me?.name ?? 'Person'} sub="The chain above them, then the people who report to them." actions={<Btn onClick={() => setFocus(null)}>Close ×</Btn>}>
-          <nav aria-label="Chain of command" className="flex flex-wrap items-center gap-1 text-[12px]">
+        <Card title={me?.name ?? tr("a.OrgChartPanel.person")} sub={tr("a.OrgChartPanel.theChainAboveThemThen")} actions={<Btn onClick={() => setFocus(null)}>{tr("a.OrgChartPanel.close")}</Btn>}>
+          <nav aria-label={tr("a.OrgChartPanel.chainOfCommand")} className="flex flex-wrap items-center gap-1 text-[12px]">
             {chain.data.map((c, i) => (
               <React.Fragment key={c.id}>
                 {i > 0 && <ChevronRight className="w-3 h-3 text-[#A3A3A3]" />}
@@ -133,15 +134,15 @@ export const OrgChartPanel: React.FC = () => {
               </React.Fragment>
             ))}
           </nav>
-          {chain.data.length === 1 && <p className="text-[12px] text-[#B7791F]">Nobody is above them yet.{canWrite ? ' Set "Reports to" on their employee record.' : ''}</p>}
-          {me && me.directReports === 0 ? <Empty title="Nobody reports to them">Set "Reports to" on other people to build this branch.</Empty> : me && <Branch id={me.id} depth={0} onFocus={setFocus} />}
+          {chain.data.length === 1 && <p className="text-[12px] text-[#B7791F]">{tr("a.OrgChartPanel.nobodyIsAboveThemYet")}{canWrite ? tr("a.OrgChartPanel.setReportsToOnTheir") : ''}</p>}
+          {me && me.directReports === 0 ? <Empty title={tr("a.OrgChartPanel.nobodyReportsToThem")}>{tr("a.OrgChartPanel.setReportsToOnOther")}</Empty> : me && <Branch id={me.id} depth={0} onFocus={setFocus} />}
         </Card>
       ) : !r ? <LoadState state={roots} what="the org chart" skeleton={<div className="space-y-2"><SkeletonBlock h={44} /><SkeletonBlock h={44} /><SkeletonBlock h={44} /></div>}>{() => null}</LoadState> : r.roots.length === 0 ? (
-        <Empty title="No reporting lines yet">{canWrite ? 'Use “Set from teams” above to put everyone under their team lead in one step, import a file, or choose one by one.' : 'Reporting lines have not been set up yet. Ask an administrator.'} People appear here once somebody reports to them.</Empty>
+        <Empty title={tr("a.OrgChartPanel.noReportingLinesYet")}>{canWrite ? tr("a.OrgChartPanel.useSetFromTeamsAbove") : tr("a.OrgChartPanel.reportingLinesHaveNotBeen")}{' '}{tr("a.OrgChartPanel.peopleAppearHereOnceSomebody")}</Empty>
       ) : (
         <div className="space-y-3">
           {r.roots.map((n) => <RootBranch key={n.id} n={n} onFocus={setFocus} />)}
-          {r.roots.length >= 200 && <p className="text-[12px] text-[#6B6B6B]">Showing the first 200 branches. Use the search or a WFM group to narrow it.</p>}
+          {r.roots.length >= 200 && <p className="text-[12px] text-[#6B6B6B]">{tr("a.OrgChartPanel.showingTheFirst200Branches")}</p>}
         </div>
       )}
     </div>

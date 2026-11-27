@@ -9,6 +9,7 @@ import { api, getStoredSession, Session, setToken, storeSession } from './api';
 import { readSsoReturn, returningFromSso } from './sso';
 import { RequestPrefill } from './types';
 import { Login } from './pages/Login';
+import { reloadOrgTheme, useAppTheme } from './themeApply';
 import { ChangePassword } from './pages/ChangePassword';
 import { Home } from './pages/Home';
 import { Schedule } from './pages/Schedule';
@@ -17,12 +18,14 @@ import { Inbox, InboxTarget } from './pages/Inbox';
 import { Profile } from './pages/Profile';
 import { Team } from './pages/Team';
 import { Approvals } from './pages/Approvals';
+import { LeaveBids } from './pages/LeaveBids';
 
-type Tab = 'home' | 'schedule' | 'team' | 'approvals' | 'requests' | 'inbox' | 'profile';
+import { t as tr, tx } from './i18n';
+type Tab = 'home' | 'schedule' | 'team' | 'approvals' | 'requests' | 'vacation' | 'inbox' | 'profile';
 const TABS: { id: Tab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'home', label: 'Home', icon: HomeIcon }, { id: 'schedule', label: 'Schedule', icon: CalendarDays },
   { id: 'team', label: 'Team', icon: Users }, { id: 'approvals', label: 'Approvals', icon: ClipboardCheck },
-  { id: 'requests', label: 'Requests', icon: ListChecks }, { id: 'inbox', label: 'Inbox', icon: InboxIcon }, { id: 'profile', label: 'Me', icon: User },
+  { id: 'requests', label: 'Requests', icon: ListChecks }, { id: 'vacation', label: 'Vacation bids', icon: CalendarDays }, { id: 'inbox', label: 'Inbox', icon: InboxIcon }, { id: 'profile', label: 'Me', icon: User },
 ];
 
 const tabFromPath = (p: string): Tab => { const s = p.split('/').filter(Boolean)[0]; return (TABS.find((t) => t.id === s)?.id) ?? 'home'; };
@@ -78,39 +81,43 @@ export default function App() {
     }).catch(() => { storeSession(null, null); setSsoError('Signed in, but the session could not be started. Try again.'); }).finally(() => setSsoBusy(false));
   }, []);
 
+  const theme = useAppTheme();
+  useEffect(() => (session && !session.mustChangePassword ? reloadOrgTheme((p) => api(p)) : undefined), [session?.tenant.id, session?.mustChangePassword]);
   const signOut = async () => {
     try { await api('/auth/logout', { method: 'POST' }); } catch { /* best effort */ }
     storeSession(null, null);
     setSession(null);
   };
 
-  if (ssoBusy) return <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center text-[13px] text-[#6B6B6B]">Signing you in…</div>;
+  if (ssoBusy) return <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center text-[13px] text-[#6B6B6B]">{tr("p.App.signingYouIn")}</div>;
   if (!session) return <Login onLogin={setSession} initialError={ssoError} />;
   if (session.mustChangePassword) return <ChangePassword session={session} onChanged={setSession} onSignOut={signOut} />;
 
   return (
     <div className="min-h-screen bg-[#FAFAF8] flex">
-      <aside className="print:hidden hidden md:flex w-56 shrink-0 bg-white border-r border-[#E5E5E0] flex-col h-screen sticky top-0">
+      <aside className="print:hidden hidden md:flex w-56 shrink-0 bg-white border-e border-[#E5E5E0] flex-col h-screen sticky top-0">
         <div className="flex items-center gap-2 px-4 h-14 border-b border-[#E5E5E0] shrink-0">
-          <div className="w-7 h-7 rounded-md bg-accent text-white flex items-center justify-center text-[11px] font-bold">W</div>
-          <span className="font-semibold text-[14px] text-[#171717]">AgnoWFM</span>
+          {theme.logo
+            ? <img src={theme.logo} alt={`${theme.productName || session.tenant.name} logo`} className="h-7 max-w-[110px] object-contain" />
+            : <div className="w-7 h-7 rounded-md bg-accent text-white flex items-center justify-center text-[11px] font-bold">W</div>}
+          <span className="font-semibold text-[14px] text-[#171717]">{theme.productName || tr("p.App.agnowfm")}</span>
         </div>
-        <nav aria-label="Sections" className="flex-1 p-2.5 space-y-1">
+        <nav aria-label={tr("p.App.sections")} className="flex-1 p-2.5 space-y-1">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (
               <button key={t.id} onClick={() => setTab(t.id)} aria-current={active ? 'page' : undefined} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium ${active ? 'bg-accent text-white' : 'text-[#525252] hover:bg-[#FAFAF8]'}`}>
                 <Icon className="w-4 h-4" aria-hidden="true" />
-                {t.label}
-                {badgeOf(t.id) > 0 && <span className={`ml-auto min-w-[18px] px-1.5 rounded-full text-[10px] font-bold leading-[18px] text-center ${active ? 'bg-white text-accent' : 'bg-[#C84A4A] text-white'}`} aria-label={t.id === 'inbox' ? `${badgeOf(t.id)} unread` : `${badgeOf(t.id)} waiting`}>{badgeOf(t.id) > 99 ? '99+' : badgeOf(t.id)}</span>}
+                {tx(t.label)}
+                {badgeOf(t.id) > 0 && <span className={`ms-auto min-w-[18px] px-1.5 rounded-full text-[10px] font-bold leading-[18px] text-center ${active ? 'bg-white text-accent' : 'bg-[#C84A4A] text-white'}`} aria-label={t.id === 'inbox' ? `${badgeOf(t.id)} unread` : `${badgeOf(t.id)} waiting`}>{badgeOf(t.id) > 99 ? '99+' : badgeOf(t.id)}</span>}
               </button>
             );
           })}
         </nav>
         <div className="p-2.5 border-t border-[#E5E5E0]">
           <div className="px-3 py-2 text-[12px] text-[#6B6B6B] truncate">{session.user.userName}</div>
-          <button onClick={signOut} className="w-full text-left px-3 py-2 rounded-md text-[13px] font-medium text-[#6B6B6B] hover:bg-[#FAFAF8]">Sign out</button>
+          <button onClick={signOut} className="w-full text-start px-3 py-2 rounded-md text-[13px] font-medium text-[#6B6B6B] hover:bg-[#FAFAF8]">{tr("p.App.signOut")}</button>
         </div>
       </aside>
 
@@ -119,22 +126,23 @@ export default function App() {
         {tab === 'schedule' && <Schedule onRequestAction={(p) => { setPrefill(p); setTab('requests'); }} />}
         {tab === 'team' && teamAccess !== 'NONE' && <Team />}
         {tab === 'approvals' && approvals.access && <Approvals onChanged={pollApprovals} />}
+        {tab === 'vacation' && <LeaveBids />}
         {tab === 'requests' && <Requests prefill={prefill} onPrefillConsumed={() => setPrefill(null)} />}
         {tab === 'inbox' && <Inbox onUnread={setUnread} onOpen={openFromInbox} />}
         {tab === 'profile' && <Profile onSignOut={signOut} />}
       </main>
 
       {/* on a phone the sections sit along the bottom, as in the mobile app */}
-      <nav aria-label="Sections" className="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E5E0] grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+      <nav aria-label={tr("p.App.sections")} className="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E5E0] grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
         {tabs.map((t) => {
           const Icon = t.icon, active = tab === t.id;
           return (
             <button key={t.id} onClick={() => setTab(t.id)} aria-current={active ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${active ? 'text-accent' : 'text-[#525252]'}`}>
               <span className="relative">
                 <Icon className="w-5 h-5" aria-hidden="true" />
-                {badgeOf(t.id) > 0 && <span className="absolute -top-1 -right-2 min-w-[16px] px-1 rounded-full bg-[#C84A4A] text-white text-[9px] font-bold leading-4 text-center" aria-label={t.id === 'inbox' ? `${badgeOf(t.id)} unread` : `${badgeOf(t.id)} waiting`}>{badgeOf(t.id) > 99 ? '99+' : badgeOf(t.id)}</span>}
+                {badgeOf(t.id) > 0 && <span className="absolute -top-1 -end-2 min-w-[16px] px-1 rounded-full bg-[#C84A4A] text-white text-[9px] font-bold leading-4 text-center" aria-label={t.id === 'inbox' ? `${badgeOf(t.id)} unread` : `${badgeOf(t.id)} waiting`}>{badgeOf(t.id) > 99 ? '99+' : badgeOf(t.id)}</span>}
               </span>
-              {t.label}
+              {tx(t.label)}
             </button>
           );
         })}

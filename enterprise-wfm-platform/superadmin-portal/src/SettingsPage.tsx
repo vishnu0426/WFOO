@@ -1,7 +1,10 @@
 /** Platform settings: mail server and sign-in security. */
 import React, { useEffect, useState } from 'react';
 import { PlansTab, TemplatesTab } from './PlansSettings';
+import { AppearanceSettings } from './AppearanceSettings';
+import { LanguagesSettings } from './LanguagesSettings';
 
+import { t as tr } from './i18n';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 interface Field { key: string; label: string; secret?: boolean; required?: boolean; help?: string; placeholder?: string; options?: { value: string; label: string }[]; default?: string; advanced?: boolean; multiline?: boolean }
@@ -48,7 +51,7 @@ const EmailTab: React.FC<{ api: Api }> = ({ api }) => {
     setBusy('save'); setMsg(null);
     try {
       await api('/settings/email', { method: 'PUT', body: JSON.stringify({ enabled, provider, from, values }) });
-      setMsg({ ok: true, text: 'Mail settings saved.' });
+      setMsg({ ok: true, text: tr("s.SettingsPage.mailSettingsSaved") });
       await load();
     } catch (err: any) { setMsg({ ok: false, text: err.message }); } finally { setBusy(''); }
   };
@@ -56,34 +59,34 @@ const EmailTab: React.FC<{ api: Api }> = ({ api }) => {
     setBusy('test'); setTestMsg(null);
     try {
       const r = await api<{ ok: boolean; error?: string }>('/settings/email/test', { method: 'POST', body: JSON.stringify({ to }) });
-      setTestMsg(r.ok ? { ok: true, text: `Test email sent to ${to}. Check the inbox.` } : { ok: false, text: r.error || 'The test email could not be sent.' });
+      setTestMsg(r.ok ? { ok: true, text: tr("s.SettingsPage.testEmailSentToCheck", { to }) } : { ok: false, text: r.error || 'The test email could not be sent.' });
       await load();
     } catch (err: any) { setTestMsg({ ok: false, text: err.message }); } finally { setBusy(''); }
   };
 
-  if (!view) return <p className="text-[13px] text-[#737373]">{msg ? msg.text : 'Loading...'}</p>;
+  if (!view) return <p className="text-[13px] text-[#737373]">{msg ? msg.text : tr("s.SettingsPage.loading")}</p>;
 
   return (
     <div className="space-y-5 max-w-3xl">
       <form onSubmit={save} className={card}>
         <div className="px-5 py-3.5 border-b border-[#E5E5E0]">
-          <h2 className="text-[14px] font-semibold text-[#171717]">Mail server</h2>
-          <p className="text-[12px] text-[#737373] mt-0.5">Used for invitations to new administrators, password resets, licence reminders and security notices. Passwords are stored encrypted.</p>
+          <h2 className="text-[14px] font-semibold text-[#171717]">{tr("s.SettingsPage.mailServer")}</h2>
+          <p className="text-[12px] text-[#737373] mt-0.5">{tr("s.SettingsPage.usedForInvitationsToNew")}</p>
         </div>
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2 flex items-center gap-2">
             <input id="em-enabled" type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-            <label htmlFor="em-enabled" className="text-[13px] text-[#171717]">Send email from the platform</label>
+            <label htmlFor="em-enabled" className="text-[13px] text-[#171717]">{tr("s.SettingsPage.sendEmailFromThePlatform")}</label>
           </div>
           <div>
-            <label htmlFor="em-provider" className="block text-[12px] font-semibold text-[#171717] mb-1">Mail provider</label>
+            <label htmlFor="em-provider" className="block text-[12px] font-semibold text-[#171717] mb-1">{tr("s.SettingsPage.mailProvider")}</label>
             <select id="em-provider" className={inputCls} value={provider} onChange={(e) => { setProvider(e.target.value); setValues({}); }}>
               {view.providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="em-from" className="block text-[12px] font-semibold text-[#171717] mb-1">Send from <span className="text-[#BC3F3F]">*</span></label>
-            <input id="em-from" className={inputCls} placeholder="Enterprise WFM <noreply@yourcompany.com>" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <label htmlFor="em-from" className="block text-[12px] font-semibold text-[#171717] mb-1">{tr("s.SettingsPage.sendFrom")}{' '}<span className="text-[#BC3F3F]">*</span></label>
+            <input id="em-from" className={inputCls} placeholder={tr("s.SettingsPage.enterpriseWfmNoreplyYourcompanyCom")} value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
           {info && <p className="md:col-span-2 text-[12px] text-[#737373]">{info.help}</p>}
           {visible.map((f) => (
@@ -101,7 +104,7 @@ const EmailTab: React.FC<{ api: Api }> = ({ api }) => {
                   type={f.secret ? 'password' : 'text'}
                   autoComplete="off"
                   className={inputCls}
-                  placeholder={f.secret && savedForThis[f.key] ? 'Saved. Leave empty to keep it.' : f.placeholder || f.default || ''}
+                  placeholder={f.secret && savedForThis[f.key] ? tr("s.SettingsPage.savedLeaveEmptyToKeep") : f.placeholder || f.default || ''}
                   value={values[f.key] ?? ''}
                   onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
                 />
@@ -111,11 +114,11 @@ const EmailTab: React.FC<{ api: Api }> = ({ api }) => {
           ))}
           {hasAdvanced && (
             <div className="md:col-span-2">
-              <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-[12px] font-semibold text-[#2A7553] hover:underline">{showAdvanced ? 'Hide advanced options' : 'Show advanced options'}</button>
+              <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-[12px] font-semibold text-[#2A7553] hover:underline">{showAdvanced ? tr("s.SettingsPage.hideAdvancedOptions") : tr("s.SettingsPage.showAdvancedOptions")}</button>
             </div>
           )}
           <div className="md:col-span-2">
-            <button disabled={busy === 'save'} className={btn}>{busy === 'save' ? 'Saving...' : 'Save mail settings'}</button>
+            <button disabled={busy === 'save'} className={btn}>{busy === 'save' ? tr("s.SettingsPage.saving") : tr("s.SettingsPage.saveMailSettings")}</button>
             <Note m={msg} />
           </div>
         </div>
@@ -123,18 +126,17 @@ const EmailTab: React.FC<{ api: Api }> = ({ api }) => {
 
       <section className={card}>
         <div className="px-5 py-3.5 border-b border-[#E5E5E0]">
-          <h2 className="text-[14px] font-semibold text-[#171717]">Send a test email</h2>
-          <p className="text-[12px] text-[#737373] mt-0.5">Uses the settings as saved above. Save first if you changed anything.</p>
+          <h2 className="text-[14px] font-semibold text-[#171717]">{tr("s.SettingsPage.sendATestEmail")}</h2>
+          <p className="text-[12px] text-[#737373] mt-0.5">{tr("s.SettingsPage.usesTheSettingsAsSaved")}</p>
         </div>
         <div className="p-5 space-y-3">
           <div className="flex gap-2 max-w-lg">
-            <input aria-label="Send the test to" className={inputCls} type="email" placeholder="you@yourcompany.com" value={to} onChange={(e) => setTo(e.target.value)} />
-            <button onClick={sendTest} disabled={busy === 'test' || !to} className={btn2}>{busy === 'test' ? 'Sending...' : 'Send test'}</button>
+            <input aria-label={tr("s.SettingsPage.sendTheTestTo")} className={inputCls} type="email" placeholder={tr("s.SettingsPage.youYourcompanyCom")} value={to} onChange={(e) => setTo(e.target.value)} />
+            <button onClick={sendTest} disabled={busy === 'test' || !to} className={btn2}>{busy === 'test' ? tr("s.SettingsPage.sending") : tr("s.SettingsPage.sendTest")}</button>
           </div>
           <Note m={testMsg} />
           {view.lastTest && (
-            <p className="text-[12px] text-[#737373]">
-              Last test: {new Date(view.lastTest.at).toLocaleString()} to {view.lastTest.to} by {view.lastTest.by}. {view.lastTest.ok ? 'It was sent.' : `It failed: ${view.lastTest.error || 'unknown reason'}`}
+            <p className="text-[12px] text-[#737373]">{tr("s.SettingsPage.lastTest")}{' '}{new Date(view.lastTest.at).toLocaleString()}{' '}{tr("s.SettingsPage.toBy", { to: view.lastTest.to, by: view.lastTest.by })}{' '}{view.lastTest.ok ? tr("s.SettingsPage.itWasSent") : `It failed: ${view.lastTest.error || 'unknown reason'}`}
             </p>
           )}
         </div>
@@ -154,33 +156,31 @@ const SecurityTab: React.FC<{ api: Api; mfaEnabled: boolean; goAccount: () => vo
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
-    try { await api('/settings/security', { method: 'PUT', body: JSON.stringify({ requireMfa, sessionHours: hours }) }); setMsg({ ok: true, text: 'Security settings saved.' }); } catch (err: any) { setMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
+    try { await api('/settings/security', { method: 'PUT', body: JSON.stringify({ requireMfa, sessionHours: hours }) }); setMsg({ ok: true, text: tr("s.SettingsPage.securitySettingsSaved") }); } catch (err: any) { setMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
   };
   return (
     <form onSubmit={save} className={`${card} max-w-3xl`}>
       <div className="px-5 py-3.5 border-b border-[#E5E5E0]">
-        <h2 className="text-[14px] font-semibold text-[#171717]">Super Admin sign-in</h2>
-        <p className="text-[12px] text-[#737373] mt-0.5">Applies to everyone who signs in to this portal.</p>
+        <h2 className="text-[14px] font-semibold text-[#171717]">{tr("s.SettingsPage.superAdminSignIn")}</h2>
+        <p className="text-[12px] text-[#737373] mt-0.5">{tr("s.SettingsPage.appliesToEveryoneWhoSigns")}</p>
       </div>
       <div className="p-5 space-y-4">
         <div>
           <div className="flex items-center gap-2">
             <input id="sec-mfa" type="checkbox" checked={requireMfa} onChange={(e) => setRequireMfa(e.target.checked)} />
-            <label htmlFor="sec-mfa" className="text-[13px] font-semibold text-[#171717]">Require two-factor sign-in for every Super Admin</label>
+            <label htmlFor="sec-mfa" className="text-[13px] font-semibold text-[#171717]">{tr("s.SettingsPage.requireTwoFactorSignIn")}</label>
           </div>
-          <p className="text-[12px] text-[#737373] mt-1 ml-6">
-            Anyone without it can only open their Account page until they set it up with an authenticator app.
-            {!mfaEnabled && <> You have not set it up on your own account yet: <button type="button" onClick={goAccount} className="text-[#2A7553] font-semibold hover:underline">set it up now</button>, then come back to switch this on.</>}
+          <p className="text-[12px] text-[#737373] mt-1 ml-6">{tr("s.SettingsPage.anyoneWithoutItCanOnly")}{!mfaEnabled && <>{' '}{tr("s.SettingsPage.youHaveNotSetIt")}{' '}<button type="button" onClick={goAccount} className="text-[#2A7553] font-semibold hover:underline">{tr("s.SettingsPage.setItUpNow")}</button>{tr("s.SettingsPage.thenComeBackToSwitch")}</>}
           </p>
         </div>
         <div className="max-w-xs">
-          <label htmlFor="sec-hours" className="block text-[12px] font-semibold text-[#171717] mb-1">Session length</label>
+          <label htmlFor="sec-hours" className="block text-[12px] font-semibold text-[#171717] mb-1">{tr("s.SettingsPage.sessionLength")}</label>
           <select id="sec-hours" className={inputCls} value={hours} onChange={(e) => setHours(Number(e.target.value))}>
             {[1, 4, 8, 12, 24].map((h) => <option key={h} value={h}>{h} hour{h !== 1 ? 's' : ''}</option>)}
           </select>
-          <p className="text-[11px] text-[#737373] mt-1">How long a sign-in lasts. Applies to new sign-ins.</p>
+          <p className="text-[11px] text-[#737373] mt-1">{tr("s.SettingsPage.howLongASignIn")}</p>
         </div>
-        <button disabled={busy} className={btn}>{busy ? 'Saving...' : 'Save security settings'}</button>
+        <button disabled={busy} className={btn}>{busy ? tr("s.SettingsPage.saving") : tr("s.SettingsPage.saveSecuritySettings")}</button>
         <Note m={msg} />
       </div>
     </form>
@@ -190,8 +190,8 @@ const SecurityTab: React.FC<{ api: Api; mfaEnabled: boolean; goAccount: () => vo
 // ---------------------------------------------------------------- page
 
 export const SettingsPage: React.FC<{ api: Api; mfaEnabled: boolean; goAccount: () => void }> = ({ api, mfaEnabled, goAccount }) => {
-  const [tab, setTab] = useState<'EMAIL' | 'PLANS' | 'COUNTRIES' | 'SECURITY'>('EMAIL');
-  const tabs: ['EMAIL' | 'PLANS' | 'COUNTRIES' | 'SECURITY', string][] = [['EMAIL', 'Email'], ['PLANS', 'Plans'], ['COUNTRIES', 'Country templates'], ['SECURITY', 'Sign-in security']];
+  const [tab, setTab] = useState<'EMAIL' | 'PLANS' | 'COUNTRIES' | 'APPEARANCE' | 'LANGUAGES' | 'SECURITY'>('EMAIL');
+  const tabs: ['EMAIL' | 'PLANS' | 'COUNTRIES' | 'APPEARANCE' | 'LANGUAGES' | 'SECURITY', string][] = [['EMAIL', tr("s.SettingsPage.email")], ['PLANS', tr("s.SettingsPage.plans")], ['COUNTRIES', tr("s.SettingsPage.countryTemplates")], ['APPEARANCE', tr("s.SettingsPage.appearance")], ['LANGUAGES', tr("s.SettingsPage.languages")], ['SECURITY', tr("s.SettingsPage.signInSecurity")]];
   return (
     <div className="space-y-5">
       <div className="flex gap-1 border-b border-[#E5E5E0]" role="tablist">
@@ -210,6 +210,8 @@ export const SettingsPage: React.FC<{ api: Api; mfaEnabled: boolean; goAccount: 
       {tab === 'EMAIL' && <EmailTab api={api} />}
       {tab === 'PLANS' && <PlansTab api={api} />}
       {tab === 'COUNTRIES' && <TemplatesTab api={api} />}
+      {tab === 'APPEARANCE' && <AppearanceSettings api={api} />}
+      {tab === 'LANGUAGES' && <LanguagesSettings api={api} />}
       {tab === 'SECURITY' && <SecurityTab api={api} mfaEnabled={mfaEnabled} goAccount={goAccount} />}
     </div>
   );

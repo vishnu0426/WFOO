@@ -40,7 +40,7 @@ describe('the forecast picker, open', () => {
   it('marks the chosen option with a filled dot, and only that one', () => {
     const html = open();
     assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
-    assert.match(html, /aria-selected="true"[^>]*>(?:(?!<\/button>).)*?bg-\[#171717\]/s, 'the chosen row has the filled dot');
+    assert.match(html, /aria-selected="true"[^>]*>(?:(?!<\/button>).)*?bg-brand/s, 'the chosen row has the filled dot');
   });
   it('says what Automatic uses once in the panel, in full', () => {
     const html = open();

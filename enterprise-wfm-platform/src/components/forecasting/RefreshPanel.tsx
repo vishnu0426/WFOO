@@ -8,6 +8,7 @@ import { api, STATUS_LABEL, when } from '../../services/api';
 import { useApi } from './hooks';
 import { Waiting } from '../common/loading';
 
+import { t as tx } from '../../i18n';
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 type Verdict = 'GOOD' | 'CHECK' | 'POOR' | 'NO_DATA';
 interface RunReport {
@@ -37,28 +38,28 @@ function RunCard({ run, onOpenDraft, onCompare }: { run: Run; onOpenDraft: (vers
     <div className="space-y-3 rounded-lg border p-4" data-testid="run-card">
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${RUN_TONE[run.status]}`}>{RUN_WORD[run.status]}</span>
-        <span className="text-muted-foreground">{when(run.startedAt)} · {run.trigger === 'SCHEDULE' ? 'on schedule' : `run by ${run.startedBy}`}</span>
+        <span className="text-muted-foreground">{when(run.startedAt)} · {run.trigger === 'SCHEDULE' ? tx("a.RefreshPanel.onSchedule") : tx("a.RefreshPanel.runBy", { startedBy: run.startedBy })}</span>
       </div>
-      {run.status === 'RUNNING' && <p className="text-[13px] text-muted-foreground" role="status">Working: this takes a few seconds to a minute while the models are tested on the history.</p>}
-      {(run.status === 'SKIPPED' || run.status === 'FAILED') && <p className="text-[13px]">{run.reason} <span className="text-muted-foreground">No new draft was made; the live forecast is unchanged.</span></p>}
+      {run.status === 'RUNNING' && <p className="text-[13px] text-muted-foreground" role="status">{tx("a.RefreshPanel.workingThisTakesAFew")}</p>}
+      {(run.status === 'SKIPPED' || run.status === 'FAILED') && <p className="text-[13px]">{run.reason} <span className="text-muted-foreground">{tx("a.RefreshPanel.noNewDraftWasMade")}</span></p>}
       {run.status === 'CREATED' && (
         <>
           <div className="space-y-1 text-[13px]">
-            <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">How the live forecast did</span>{a && a.latestWeek && <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[a.status]}`}>{WORD[a.status]}</span>}</div>
+            <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{tx("a.RefreshPanel.howTheLiveForecastDid")}</span>{a && a.latestWeek && <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[a.status]}`}>{WORD[a.status]}</span>}</div>
             <p>{r.text?.accuracy}</p>
           </div>
           {a && a.queues.length > 0 && (
-            <table className="w-full text-[12px]" aria-label="Queues by how far the live forecast missed">
-              <thead><tr className="text-left text-subtle-foreground"><th className="py-1 font-medium">Queue</th><th className="py-1 text-right font-medium">Missed by (a day)</th><th className="py-1 text-right font-medium">Ran</th></tr></thead>
-              <tbody>{a.queues.map((q) => <tr key={q.name} className="border-t"><td className="py-1">{q.name}</td><td className="py-1 text-right num">{pct(q.wapeDaily)}</td><td className="py-1 text-right text-muted-foreground">{lean(q.bias)}</td></tr>)}</tbody>
+            <table className="w-full text-[12px]" aria-label={tx("a.RefreshPanel.queuesByHowFarThe")}>
+              <thead><tr className="text-start text-subtle-foreground"><th className="py-1 font-medium">{tx("a.RefreshPanel.queue")}</th><th className="py-1 text-end font-medium">{tx("a.RefreshPanel.missedByADay")}</th><th className="py-1 text-end font-medium">{tx("a.RefreshPanel.ran")}</th></tr></thead>
+              <tbody>{a.queues.map((q) => <tr key={q.name} className="border-t"><td className="py-1">{q.name}</td><td className="py-1 text-end num">{pct(q.wapeDaily)}</td><td className="py-1 text-end text-muted-foreground">{lean(q.bias)}</td></tr>)}</tbody>
             </table>)}
-          <div className="space-y-1 text-[13px]"><div className="font-semibold">The new draft</div><p>{r.draft ? r.draft.name : ''}</p><p>{r.text?.compare}</p></div>
-          {(r.archivedDrafts ?? 0) > 0 && <p className="text-[12px] text-muted-foreground">An earlier automatic draft nobody had worked on was archived.</p>}
-          <p className="text-[12px] text-muted-foreground">{r.notified ? `${r.notified} ${r.notified === 1 ? 'person who approves' : 'people who approve'} forecasts told.` : 'Nobody could be told: no one has permission to approve forecasts.'}</p>
+          <div className="space-y-1 text-[13px]"><div className="font-semibold">{tx("a.RefreshPanel.theNewDraft")}</div><p>{r.draft ? r.draft.name : ''}</p><p>{r.text?.compare}</p></div>
+          {(r.archivedDrafts ?? 0) > 0 && <p className="text-[12px] text-muted-foreground">{tx("a.RefreshPanel.anEarlierAutomaticDraftNobody")}</p>}
+          <p className="text-[12px] text-muted-foreground">{r.notified ? `${r.notified} ${r.notified === 1 ? 'person who approves' : 'people who approve'} forecasts told.` : tx("a.RefreshPanel.nobodyCouldBeToldNo")}</p>
           {run.versionId && (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="h-8 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground" onClick={() => onOpenDraft(run.versionId!)}>Open the draft</button>
-              {r.live && <button type="button" className="h-8 rounded-md border bg-background px-3 text-[13px] font-medium" onClick={() => onCompare(run.versionId!)}>Compare with live…</button>}
+              <button type="button" className="h-8 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground" onClick={() => onOpenDraft(run.versionId!)}>{tx("a.RefreshPanel.openTheDraft")}</button>
+              {r.live && <button type="button" className="h-8 rounded-md border bg-background px-3 text-[13px] font-medium" onClick={() => onCompare(run.versionId!)}>{tx("a.RefreshPanel.compareWithLive")}</button>}
             </div>)}
         </>)}
     </div>
@@ -92,12 +93,12 @@ export const RefreshPanel: React.FC<{ groupId: string; groupName: string; kind: 
     return () => clearInterval(t);
   }, [running]);                                         // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!res.data && !res.error) return <div role="dialog" aria-modal="true" aria-label="Auto-refresh" className="fixed inset-0 z-40 flex justify-end bg-black/20"><aside className="h-full w-full max-w-xl bg-background p-5"><Waiting what="the schedule" shape="panel" reload={res.reload} /></aside></div>;
+  if (!res.data && !res.error) return <div role="dialog" aria-modal="true" aria-label={tx("a.RefreshPanel.autoRefresh")} className="fixed inset-0 z-40 flex justify-end bg-black/20"><aside className="h-full w-full max-w-xl bg-background p-5"><Waiting what="the schedule" shape="panel" reload={res.reload} /></aside></div>;
   const set = (patch: Partial<NonNullable<typeof f>>) => { setF((c) => (c ? { ...c, ...patch } : c)); setSaved(''); };
   const dirty = !!f && !!base && !same(f, base);
   const save = async () => {
     if (!f) return; setBusy(true); setError('');
-    try { await api(`/forecast/refresh/${groupId}/${kind}`, { method: 'PUT', body: f }); setBase(f); res.reload(); setSaved('Saved.'); onChanged(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { await api(`/forecast/refresh/${groupId}/${kind}`, { method: 'PUT', body: f }); setBase(f); res.reload(); setSaved(tx("a.RefreshPanel.saved")); onChanged(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const runNow = async () => {
     setBusy(true); setError('');
@@ -108,64 +109,64 @@ export const RefreshPanel: React.FC<{ groupId: string; groupName: string; kind: 
   const input = 'h-9 rounded-md border bg-background px-2 text-[13px] disabled:opacity-60';
   return (
     <div role="dialog" aria-modal="true" aria-label={`Auto-refresh for ${groupName}, ${typeWord.toLowerCase()}`} className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="h-full w-full max-w-xl space-y-4 overflow-y-auto border-l bg-background p-5 shadow-xl select-text">
+      <aside className="h-full w-full max-w-xl space-y-4 overflow-y-auto border-s bg-background p-5 shadow-xl select-text">
         <div className="flex items-start justify-between gap-3">
-          <div><h2 className="text-[16px] font-semibold">Auto-refresh</h2><p className="text-[12px] text-muted-foreground">{groupName} · {typeWord} forecast{server?.live ? ` · live is v${server.live.seq}` : ' · nothing live yet'}</p></div>
-          <button ref={closeRef} onClick={onClose} aria-label="Close" className="rounded p-1 hover:bg-surface"><X className="size-4" /></button>
+          <div><h2 className="text-[16px] font-semibold">{tx("a.RefreshPanel.autoRefresh")}</h2><p className="text-[12px] text-muted-foreground">{tx("a.RefreshPanel.forecast", { groupName, typeWord })}{server?.live ? tx("a.RefreshPanel.liveIsV", { seq: server.live.seq }) : tx("a.RefreshPanel.nothingLiveYet")}</p></div>
+          <button ref={closeRef} onClick={onClose} aria-label={tx("a.RefreshPanel.close")} className="rounded p-1 hover:bg-surface"><X className="size-4" /></button>
         </div>
-        <p className="text-[13px] text-muted-foreground">On a schedule the platform checks the data is fresh, measures how the live forecast did, builds a new <b>draft</b> from the latest history, compares it with the live one, and tells the people who approve forecasts. It only makes a draft: nothing changes in the schedule until someone reviews and publishes it.</p>
+        <p className="text-[13px] text-muted-foreground">{tx("a.RefreshPanel.onAScheduleThePlatform")}{' '}<b>draft</b>{' '}{tx("a.RefreshPanel.fromTheLatestHistoryCompares")}</p>
         {res.error && !res.data && <p className="text-[13px] text-critical" role="alert">{res.error}</p>}
 
         {live && f && (
           <fieldset disabled={!canEdit} className="space-y-3 rounded-lg border p-4">
-            <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-subtle-foreground">Schedule</legend>
-            <label className="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} />Create a new draft automatically</label>
+            <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-subtle-foreground">{tx("a.RefreshPanel.schedule")}</legend>
+            <label className="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} />{tx("a.RefreshPanel.createANewDraftAutomatically")}</label>
             <div className="flex flex-wrap items-end gap-3 text-[13px]">
-              <label className="space-y-1"><span className="block text-[12px] text-subtle-foreground">How often</span><select className={input} aria-label="How often" value={f.frequency} onChange={(e) => set({ frequency: e.target.value as 'DAILY' | 'WEEKLY' })}><option value="WEEKLY">Every week</option><option value="DAILY">Every day</option></select></label>
-              {f.frequency === 'WEEKLY' && <label className="space-y-1"><span className="block text-[12px] text-subtle-foreground">On</span><select className={input} aria-label="Day of the week" value={f.dayOfWeek} onChange={(e) => set({ dayOfWeek: Number(e.target.value) })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></label>}
-              <label className="space-y-1"><span className="block text-[12px] text-subtle-foreground">From</span><select className={input} aria-label="Time of day" value={f.hour} onChange={(e) => set({ hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
-              <span className="pb-2 text-[12px] text-muted-foreground">group time ({server!.timezone})</span>
+              <label className="space-y-1"><span className="block text-[12px] text-subtle-foreground">{tx("a.RefreshPanel.howOften")}</span><select className={input} aria-label={tx("a.RefreshPanel.howOften")} value={f.frequency} onChange={(e) => set({ frequency: e.target.value as 'DAILY' | 'WEEKLY' })}><option value="WEEKLY">{tx("a.RefreshPanel.everyWeek")}</option><option value="DAILY">{tx("a.RefreshPanel.everyDay")}</option></select></label>
+              {f.frequency === 'WEEKLY' && <label className="space-y-1"><span className="block text-[12px] text-subtle-foreground">{tx("a.RefreshPanel.on")}</span><select className={input} aria-label={tx("a.RefreshPanel.dayOfTheWeek")} value={f.dayOfWeek} onChange={(e) => set({ dayOfWeek: Number(e.target.value) })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></label>}
+              <label className="space-y-1"><span className="block text-[12px] text-subtle-foreground">{tx("a.RefreshPanel.from")}</span><select className={input} aria-label={tx("a.RefreshPanel.timeOfDay")} value={f.hour} onChange={(e) => set({ hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
+              <span className="pb-2 text-[12px] text-muted-foreground">{tx("a.RefreshPanel.groupTime", { timezone: server!.timezone })}</span>
             </div>
             <label className="flex flex-wrap items-center gap-2 text-[13px]">
-              <span>Make it</span>
+              <span>{tx("a.RefreshPanel.makeIt")}</span>
               {kind === 'SHORT'
-                ? <input type="number" min={1} max={18} className={`${input} w-20`} aria-label="Weeks to forecast" placeholder={server!.live ? String(Math.ceil((Date.parse(server!.live.toDay) - Date.parse(server!.live.fromDay)) / 864e5 / 7 + 0.14)) : '6'} value={f.horizonWeeks ?? ''} onChange={(e) => set({ horizonWeeks: e.target.value === '' ? null : Math.max(1, Math.min(18, Math.round(+e.target.value))) })} />
-                : <input type="number" min={30} max={730} className={`${input} w-24`} aria-label="Days to forecast" placeholder="365" value={f.horizonDays ?? ''} onChange={(e) => set({ horizonDays: e.target.value === '' ? null : Math.max(30, Math.min(730, Math.round(+e.target.value))) })} />}
-              <span>{kind === 'SHORT' ? 'weeks long (blank: as long as the live forecast)' : 'days long (blank: as long as the live forecast)'}</span>
+                ? <input type="number" min={1} max={18} className={`${input} w-20`} aria-label={tx("a.RefreshPanel.weeksToForecast")} placeholder={server!.live ? String(Math.ceil((Date.parse(server!.live.toDay) - Date.parse(server!.live.fromDay)) / 864e5 / 7 + 0.14)) : '6'} value={f.horizonWeeks ?? ''} onChange={(e) => set({ horizonWeeks: e.target.value === '' ? null : Math.max(1, Math.min(18, Math.round(+e.target.value))) })} />
+                : <input type="number" min={30} max={730} className={`${input} w-24`} aria-label={tx("a.RefreshPanel.daysToForecast")} placeholder="365" value={f.horizonDays ?? ''} onChange={(e) => set({ horizonDays: e.target.value === '' ? null : Math.max(30, Math.min(730, Math.round(+e.target.value))) })} />}
+              <span>{kind === 'SHORT' ? tx("a.RefreshPanel.weeksLongBlankAsLong") : tx("a.RefreshPanel.daysLongBlankAsLong")}</span>
             </label>
-            <label className="flex flex-wrap items-center gap-2 text-[13px]"><span>If the newest data is more than</span><input type="number" min={1} max={60} className={`${input} w-20`} aria-label="Days before data counts as stale" value={f.staleAfterDays} onChange={(e) => set({ staleAfterDays: Math.max(1, Math.min(60, Math.round(+e.target.value) || 1)) })} /><span>days old, skip it and tell me</span></label>
-            <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={f.archiveOldDrafts} onChange={(e) => set({ archiveOldDrafts: e.target.checked })} />Archive an earlier automatic draft nobody has worked on</label>
+            <label className="flex flex-wrap items-center gap-2 text-[13px]"><span>{tx("a.RefreshPanel.ifTheNewestDataIs")}</span><input type="number" min={1} max={60} className={`${input} w-20`} aria-label={tx("a.RefreshPanel.daysBeforeDataCountsAs")} value={f.staleAfterDays} onChange={(e) => set({ staleAfterDays: Math.max(1, Math.min(60, Math.round(+e.target.value) || 1)) })} /><span>{tx("a.RefreshPanel.daysOldSkipItAnd")}</span></label>
+            <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={f.archiveOldDrafts} onChange={(e) => set({ archiveOldDrafts: e.target.checked })} />{tx("a.RefreshPanel.archiveAnEarlierAutomaticDraft")}</label>
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              {canEdit && <button type="button" disabled={busy || !dirty} onClick={() => void save()} className="h-9 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-foreground disabled:opacity-50">Save schedule</button>}
+              {canEdit && <button type="button" disabled={busy || !dirty} onClick={() => void save()} className="h-9 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-foreground disabled:opacity-50">{tx("a.RefreshPanel.saveSchedule")}</button>}
               {saved && <span className="text-[13px] text-success" role="status">{saved}</span>}
-              <span className="text-[12px] text-muted-foreground">{server!.enabled ? `${server!.description[0].toUpperCase()}${server!.description.slice(1)}. Next: ${server!.nextRun?.text ?? '–'}.` : 'Off: nothing runs by itself.'}</span>
+              <span className="text-[12px] text-muted-foreground">{server!.enabled ? `${server!.description[0].toUpperCase()}${server!.description.slice(1)}. Next: ${server!.nextRun?.text ?? '–'}.` : tx("a.RefreshPanel.offNothingRunsByItself")}</span>
             </div>
           </fieldset>)}
-        {!canEdit && <p className="text-[12px] text-muted-foreground">You can see the schedule and what the runs found. Someone who can create forecasts changes it.</p>}
+        {!canEdit && <p className="text-[12px] text-muted-foreground">{tx("a.RefreshPanel.youCanSeeTheSchedule")}</p>}
         {error && <p className="text-[13px] text-critical" role="alert">{error}</p>}
 
         <div className="flex flex-wrap items-center gap-3">
-          {canEdit && <button type="button" disabled={busy || running} onClick={() => void runNow()} className="h-9 rounded-md border bg-background px-4 text-[13px] font-medium hover:bg-surface disabled:opacity-50">{running ? 'Running…' : 'Run now'}</button>}
-          <span className="text-[12px] text-muted-foreground">Runs the same steps once, now, and adds the result below.</span>
+          {canEdit && <button type="button" disabled={busy || running} onClick={() => void runNow()} className="h-9 rounded-md border bg-background px-4 text-[13px] font-medium hover:bg-surface disabled:opacity-50">{running ? tx("a.RefreshPanel.running") : tx("a.RefreshPanel.runNow")}</button>}
+          <span className="text-[12px] text-muted-foreground">{tx("a.RefreshPanel.runsTheSameStepsOnce")}</span>
         </div>
 
-        <section aria-label="What the runs found" className="space-y-3">
-          <h3 className="text-[13px] font-semibold">{shown && shown === runs[0] ? 'Latest run' : 'Run'}</h3>
-          {!shown ? <p className="text-[13px] text-muted-foreground">Nothing has run yet. Switch the schedule on, or press Run now to see what a run finds.</p> : <RunCard run={shown} onOpenDraft={onOpenDraft} onCompare={onCompare} />}
+        <section aria-label={tx("a.RefreshPanel.whatTheRunsFound")} className="space-y-3">
+          <h3 className="text-[13px] font-semibold">{shown && shown === runs[0] ? tx("a.RefreshPanel.latestRun") : tx("a.RefreshPanel.run")}</h3>
+          {!shown ? <p className="text-[13px] text-muted-foreground">{tx("a.RefreshPanel.nothingHasRunYetSwitch")}</p> : <RunCard run={shown} onOpenDraft={onOpenDraft} onCompare={onCompare} />}
           {runs.length > 1 && (
             <div className="space-y-1">
-              <h4 className="text-[12px] font-semibold text-subtle-foreground">Earlier runs</h4>
+              <h4 className="text-[12px] font-semibold text-subtle-foreground">{tx("a.RefreshPanel.earlierRuns")}</h4>
               <ul className="divide-y rounded-lg border text-[13px]">
                 {runs.map((r) => (
-                  <li key={r.id}><button type="button" onClick={() => setPick(r.id)} aria-current={shown?.id === r.id ? 'true' : undefined} className={`flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface ${shown?.id === r.id ? 'bg-surface' : ''}`}>
+                  <li key={r.id}><button type="button" onClick={() => setPick(r.id)} aria-current={shown?.id === r.id ? 'true' : undefined} className={`flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-surface ${shown?.id === r.id ? 'bg-surface' : ''}`}>
                     <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${RUN_TONE[r.status]}`}>{RUN_WORD[r.status]}</span>
-                    <span className="flex-1 truncate">{r.status === 'CREATED' ? (r.report.accuracy?.latestWeek ? `Live missed by ${pct(r.report.accuracy.latestWeek.wapeDaily)} a day` : 'Draft made') : r.reason || 'Running'}</span>
+                    <span className="flex-1 truncate">{r.status === 'CREATED' ? (r.report.accuracy?.latestWeek ? `Live missed by ${pct(r.report.accuracy.latestWeek.wapeDaily)} a day` : tx("a.RefreshPanel.draftMade")) : r.reason || tx("a.RefreshPanel.running2")}</span>
                     <span className="text-[12px] text-muted-foreground">{when(r.startedAt)}</span>
                   </button></li>))}
               </ul>
             </div>)}
         </section>
-        <p className="text-[11px] text-subtle-foreground">Status shown is {STATUS_LABEL.DRAFT.toLowerCase()} until a person publishes the new forecast.</p>
+        <p className="text-[11px] text-subtle-foreground">{tx("a.RefreshPanel.statusShownIs")}{' '}{STATUS_LABEL.DRAFT.toLowerCase()}{' '}{tx("a.RefreshPanel.untilAPersonPublishesThe")}</p>
       </aside>
     </div>
   );

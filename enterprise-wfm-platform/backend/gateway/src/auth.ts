@@ -42,7 +42,7 @@ export async function getTenantEnabledModules(tenantId: string): Promise<string[
 export const ROLES = ['WFM_ADMIN', 'WFM_MANAGER', 'FORECAST_PLANNER', 'SCHEDULER', 'SUPERVISOR_RTA', 'ANALYST', 'AGENT'] as const;
 export type Role = (typeof ROLES)[number];
 
-export interface Principal { userId: string; tenantId: string; workspaceId: string; role: Role; name: string; username: string; jti: string; /** signed in with a temporary password: only changing it is allowed until they do */ mustChangePassword?: boolean; /** an API key, not a person: it holds exactly these permissions and nothing its role would give */ scopes?: string[]; apiKey?: boolean; /** the WFM groups at the sites and regions this person is limited to; absent for someone who sees the whole organisation */ groupScope?: string[] }
+export interface Principal { userId: string; tenantId: string; workspaceId: string; role: Role; name: string; username: string; jti: string; /** signed in with a temporary password: only changing it is allowed until they do */ mustChangePassword?: boolean; /** the organisation requires two-step sign-in and this person has not set it up: only the set-up screen is open until they do */ mfaSetupRequired?: boolean; /** an API key, not a person: it holds exactly these permissions and nothing its role would give */ scopes?: string[]; apiKey?: boolean; /** the WFM groups at the sites and regions this person is limited to; absent for someone who sees the whole organisation */ groupScope?: string[] }
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -79,6 +79,8 @@ export const signToken = (p: Omit<Principal, 'jti'>): string =>
 
 /** The only requests a temporary-password session may make: see who it is, sign out, and choose a new password. */
 const ALLOWED_WHILE_TEMPORARY = /^\/api\/v1\/auth\/(me|logout|change-password)(\/|\?|$)/;
+/** What a person who must still set up two-step sign-in may reach: who they are, signing out, and the set-up itself. */
+const ALLOWED_WHILE_MFA_SETUP = /^\/api\/v1\/auth\/(me|logout|mfa)(\/|\?|$)/;
 
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   try {
@@ -91,6 +93,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     req.principal = p;
     // a temporary password only opens the way to choosing a new one
     if (p.mustChangePassword && !ALLOWED_WHILE_TEMPORARY.test(req.originalUrl)) throw new HttpError(403, 'PASSWORD_CHANGE_REQUIRED', 'Choose a new password before you continue.');
+    if (p.mfaSetupRequired && !ALLOWED_WHILE_MFA_SETUP.test(req.originalUrl)) throw new HttpError(403, 'MFA_SETUP_REQUIRED', 'Your organisation requires two-step sign-in. Set it up to continue.');
     scopeStore.run({ tenantId: p.tenantId, orgId: p.tenantId, workspaceId: p.workspaceId, ...(p.groupScope ? { groupScope: p.groupScope } : {}) }, next);
   } catch (e) { next(e instanceof HttpError ? e : new HttpError(401, 'UNAUTHENTICATED', 'Invalid or expired session')); }
 }
@@ -104,13 +107,15 @@ export async function principalFromToken(token: string): Promise<Principal> {
   const workspaceId = typeof d.wid === 'string' && d.wid ? d.wid : await resolveDefaultWorkspaceId(d.tid);
   // a token outlives the account it was issued to: look at the account itself (a few seconds of cache) so disabling someone, changing
   // their role or making them choose a new password takes effect on the session they already have
-  const st = await cached<{ status: string; role: Role; mcp: boolean; roles: Record<string, Role> } | null>(key(String(d.tid), 'userstate', String(d.sub)), 5, () =>
+  const st = await cached<{ status: string; role: Role; mcp: boolean; roles: Record<string, Role>; mfaNeeded: boolean } | null>(key(String(d.tid), 'userstate', String(d.sub)), 5, () =>
     withTenant(String(d.tid), (tx) => tx.one<any>(
       `SELECT u.status, u.role, u.must_change_password AS mcp,
+              (coalesce((SELECT t.require_mfa FROM tenants t WHERE t.id = u.tenant_id), false) AND NOT u.totp_enabled AND u.role <> 'AGENT'
+                AND NOT coalesce((SELECT s.enabled AND NOT s.password_login FROM sso_providers s WHERE s.tenant_id = u.tenant_id), false)) AS mfa_needed,
               coalesce((SELECT jsonb_object_agg(m.workspace_id::text, m.role) FROM workspace_members m WHERE m.tenant_id = u.tenant_id AND m.user_id = u.id AND m.status = 'ACTIVE'), '{}'::jsonb) AS roles
        FROM users u WHERE u.tenant_id = :t AND u.id = $1`, [String(d.sub)])));
   if (!st || st.status !== 'ACTIVE') throw new HttpError(401, 'UNAUTHENTICATED', 'Session ended');
-  return { userId: String(d.sub), tenantId: d.tid, workspaceId, role: st.roles?.[workspaceId] ?? st.role, name: d.name, username: d.username, jti: String(d.jti), mustChangePassword: st.mcp === true };
+  return { userId: String(d.sub), tenantId: d.tid, workspaceId, role: st.roles?.[workspaceId] ?? st.role, name: d.name, username: d.username, jti: String(d.jti), mustChangePassword: st.mcp === true, mfaSetupRequired: st.mfaNeeded === true };
 }
 
 /** The WFM groups a person may see, from the regions and sites they are limited to; undefined when they are not limited. A few seconds of cache, dropped when the limits change. */
@@ -119,8 +124,9 @@ export async function groupScopeFor(tenantId: string, workspaceId: string, userI
     const sc = await tx.q<{ scopeType: string; scopeId: string }>('SELECT scope_type, scope_id FROM user_scopes WHERE tenant_id = :t AND user_id = $1', [userId]);
     if (!sc.length) return null;
     const groups = await tx.q<{ id: string }>(
-      `SELECT g.id FROM wfm_groups g LEFT JOIN sites s ON s.id = g.site_id AND s.tenant_id = g.tenant_id WHERE g.tenant_id = :t AND (g.site_id = ANY($1::uuid[]) OR s.region_id = ANY($2::uuid[]))`,
-      [sc.filter((x) => x.scopeType === 'SITE').map((x) => x.scopeId), sc.filter((x) => x.scopeType === 'REGION').map((x) => x.scopeId)]);
+      `SELECT g.id FROM wfm_groups g LEFT JOIN sites s ON s.id = g.site_id AND s.tenant_id = g.tenant_id WHERE g.tenant_id = :t AND (g.site_id = ANY($1::uuid[]) OR s.region_id = ANY($2::uuid[])
+          OR g.id IN (SELECT o.wfm_group_id FROM org_group_groups o WHERE o.tenant_id = :t AND o.org_group_id = ANY($3::uuid[])))`,
+      [sc.filter((x) => x.scopeType === 'SITE').map((x) => x.scopeId), sc.filter((x) => x.scopeType === 'REGION').map((x) => x.scopeId), sc.filter((x) => x.scopeType === 'ORG_GROUP').map((x) => x.scopeId)]);
     return groups.map((x) => x.id);
   }));
   return ids ?? undefined;

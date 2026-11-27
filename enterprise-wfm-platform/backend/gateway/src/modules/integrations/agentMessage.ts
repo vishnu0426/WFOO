@@ -9,7 +9,6 @@ export interface EventRule { action: 'PENDING' | 'STATE' | 'SKIP'; state: string
 export type Decision =
   | { kind: 'ingest'; employeeNumber: string; state: string; reason?: string; at?: string }
   | { kind: 'skip' }                                       // known and deliberately ignored (a heartbeat, say): counts as the feed being alive
-  | { kind: 'pending'; eventType: string }                 // a new event type nobody has ruled on yet
   | { kind: 'unmapped'; missing: 'employeeNumber' | 'state' };
 
 /**
@@ -41,9 +40,13 @@ export function decideAgentMessage(m: Record<string, unknown>, rule: EventRule |
   if (eventType && rule) {
     if (rule.action === 'SKIP') return { kind: 'skip' };
     if (!state) {
-      if (rule.action === 'PENDING') return { kind: 'pending', eventType };
-      if (rule.state) state = rule.state;
-      if (rule.reason !== null && rule.reason !== undefined) reason = rule.reason;
+      // No rule yet: keep the event under its own name instead of dropping it. RTA State Mapping is applied when adherence is read, so a
+      // mapping added later (for the event name, or name plus reason) also judges the events already stored.
+      if (rule.action === 'PENDING') state = eventType;
+      else {
+        if (rule.state) state = rule.state;
+        if (rule.reason !== null && rule.reason !== undefined) reason = rule.reason;
+      }
     }
   }
   const employeeNumber = text(m.employeeNumber);

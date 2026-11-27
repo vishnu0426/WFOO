@@ -13,6 +13,7 @@ COPY backend/gateway/package.json backend/gateway/package-lock.json ./
 RUN npm ci --include=dev
 COPY backend/gateway/tsconfig.json ./
 COPY backend/gateway/src ./src
+COPY backend/gateway/i18n ./i18n
 COPY backend/proto /app/backend/proto
 COPY backend/db /app/backend/db
 COPY docker/gateway-entry.sh /app/gateway-entry.sh

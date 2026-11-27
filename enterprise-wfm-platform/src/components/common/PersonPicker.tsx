@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { api, Employee } from '../../services/api';
 
+import { t as tr } from '../../i18n';
 interface Props {
   value: string;
   onChange: (id: string, person: Employee | null) => void;
@@ -123,52 +124,52 @@ export const PersonPicker: React.FC<Props> = ({ value, onChange, status, statuse
     <div ref={box} className={`relative ${className}`} onKeyDown={onKey}>
       {value && chosen && !open ? (
         <div className="flex items-center justify-between gap-2 w-full rounded-lg border border-[#E5E5E0] bg-white px-3 py-2 text-[13px]">
-          <button type="button" className="text-left truncate flex-1" onClick={() => { setOpen(true); setText(''); }} aria-label={`${ariaLabel}: ${chosen.name}. Change`}>
+          <button type="button" className="text-start truncate flex-1" onClick={() => { setOpen(true); setText(''); }} aria-label={tr("a.PersonPicker.change", { ariaLabel, name: chosen.name })}>
             {chosen.name} <span className="text-[#6B6B6B]">({chosen.employeeNumber}{chosen.teamName ? ` · ${chosen.teamName}` : ''})</span>
           </button>
-          <button type="button" className="text-[#6B6B6B] hover:text-[#171717] px-1" aria-label="Clear the choice" onClick={() => choose(null)}>×</button>
-          <button type="button" tabIndex={-1} className="text-[#6B6B6B] hover:text-[#171717]" aria-label="Open the list" onClick={() => { setOpen(true); setText(''); }}><ChevronDown className="w-4 h-4" /></button>
+          <button type="button" className="text-[#6B6B6B] hover:text-[#171717] px-1" aria-label={tr("a.PersonPicker.clearTheChoice")} onClick={() => choose(null)}>×</button>
+          <button type="button" tabIndex={-1} className="text-[#6B6B6B] hover:text-[#171717]" aria-label={tr("a.PersonPicker.openTheList")} onClick={() => { setOpen(true); setText(''); }}><ChevronDown className="w-4 h-4" /></button>
         </div>
       ) : (
         <div className="relative">
           <input
             ref={input} type="text" role="combobox" aria-label={ariaLabel} aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off"
             aria-activedescendant={open && items[active] ? `${id}-${items[active].id}` : undefined}
-            className="w-full rounded-lg border border-[#E5E5E0] bg-white pl-3 pr-9 py-2 text-[13px] outline-none focus:border-[#171717]"
-            placeholder={open ? 'Type to search by name or number' : placeholder} value={text}
+            className="w-full rounded-lg border border-[#E5E5E0] bg-white ps-3 pe-9 py-2 text-[13px] outline-none focus:border-brand"
+            placeholder={open ? tr("a.PersonPicker.typeToSearchByName") : placeholder} value={text}
             onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); }}
           />
-          <button type="button" tabIndex={-1} aria-label={open ? 'Close the list' : 'Open the list'} className="absolute inset-y-0 right-0 px-2.5 text-[#6B6B6B] hover:text-[#171717]" onMouseDown={(e) => e.preventDefault()} onClick={() => { if (open) close(); else { setOpen(true); input.current?.focus(); } }}>
+          <button type="button" tabIndex={-1} aria-label={open ? tr("a.PersonPicker.closeTheList") : tr("a.PersonPicker.openTheList")} className="absolute inset-y-0 end-0 px-2.5 text-[#6B6B6B] hover:text-[#171717]" onMouseDown={(e) => e.preventDefault()} onClick={() => { if (open) close(); else { setOpen(true); input.current?.focus(); } }}>
             <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
         </div>
       )}
       {open && (
         <div className="absolute z-30 mt-1 w-full rounded-lg border border-[#E5E5E0] bg-white shadow-lg text-[13px]">
-          <div className="flex justify-end border-b border-[#E5E5E0] px-2 py-1"><button type="button" className="text-[12px] font-semibold text-[#6B6B6B] hover:text-[#171717]" onClick={close}>Close ×</button></div>
+          <div className="flex justify-end border-b border-[#E5E5E0] px-2 py-1"><button type="button" className="text-[12px] font-semibold text-[#6B6B6B] hover:text-[#171717]" onClick={close}>{tr("a.PersonPicker.close")}</button></div>
           {mark ? (
             <div className="p-3 space-y-2">
-              <div><b>{mark.name}</b> is not marked as a {markWord} yet.</div>
-              <div className="text-[12px] text-[#6B6B6B]">Marking them only says they may be chosen for this. It gives them no access.</div>
+              <div><b>{mark.name}</b>{' '}{tr("a.PersonPicker.isNotMarkedAsA", { markWord })}</div>
+              <div className="text-[12px] text-[#6B6B6B]">{tr("a.PersonPicker.markingThemOnlySaysThey")}</div>
               {markError && <div className="text-[12px] text-[#C84A4A]">{markError}</div>}
               <div className="flex gap-2">
-                <button type="button" className="px-3 py-1.5 rounded bg-[#171717] text-white text-[12px] font-semibold" onClick={markAndChoose}>Mark as {markWord} and choose</button>
-                <button type="button" className="px-3 py-1.5 rounded border border-[#E5E5E0] text-[12px] font-semibold" onClick={() => setMark(null)}>Back</button>
+                <button type="button" className="px-3 py-1.5 rounded bg-brand text-white text-[12px] font-semibold" onClick={markAndChoose}>{tr("a.PersonPicker.markAsAndChoose", { markWord })}</button>
+                <button type="button" className="px-3 py-1.5 rounded border border-[#E5E5E0] text-[12px] font-semibold" onClick={() => setMark(null)}>{tr("a.PersonPicker.back")}</button>
               </div>
             </div>
           ) : (
             <>
               <ul id={`${id}-list`} role="listbox" aria-label={`${ariaLabel} matches`} className="max-h-64 overflow-auto">
-                {busy && items.length === 0 && <li className="px-3 py-2 text-[#6B6B6B]">Loading…</li>}
+                {busy && items.length === 0 && <li className="px-3 py-2 text-[#6B6B6B]">{tr("a.PersonPicker.loading")}</li>}
                 {!busy && items.length === 0 && <li className="px-3 py-2 text-[#6B6B6B]">{empty}</li>}
                 {items.map((p, i) => (
                   <li key={p.id} id={`${id}-${p.id}`} role="option" aria-selected={p.id === value}>
-                    <button type="button" className={`w-full text-left px-3 py-2 ${i === active ? 'bg-[#F5F5F0]' : 'hover:bg-[#FAFAF8]'}`} onMouseEnter={() => setActive(i)} onClick={() => pick(p)}>
+                    <button type="button" className={`w-full text-start px-3 py-2 ${i === active ? 'bg-[#F5F5F0]' : 'hover:bg-[#FAFAF8]'}`} onMouseEnter={() => setActive(i)} onClick={() => pick(p)}>
                       <div className="flex items-center justify-between gap-2">
                         <span>{p.name} <span className="text-[#6B6B6B]">({p.employeeNumber})</span></span>
                         <span className="flex gap-1 shrink-0">
-                          {p.isManager && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EDF3F8] text-[#4F6F8F]">Manager</span>}
-                          {p.isSupervisor && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EAF5EF] text-[#2F7D5A]">Supervisor</span>}
+                          {p.isManager && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EDF3F8] text-[#4F6F8F]">{tr("a.PersonPicker.manager")}</span>}
+                          {p.isSupervisor && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EAF5EF] text-[#2F7D5A]">{tr("a.PersonPicker.supervisor")}</span>}
                           {p.status !== 'ACTIVE' && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#FFF5DD] text-[#B7791F]">{STATUS_WORD[p.status] ?? p.status}</span>}
                         </span>
                       </div>
@@ -176,12 +177,12 @@ export const PersonPicker: React.FC<Props> = ({ value, onChange, status, statuse
                     </button>
                   </li>
                 ))}
-                {more && <li><button type="button" disabled={busy} className="w-full px-3 py-2 text-center text-[12px] font-semibold text-[#171717] hover:bg-[#FAFAF8] disabled:opacity-60" onClick={showMore}>{busy ? 'Loading…' : 'Show more'}</button></li>}
+                {more && <li><button type="button" disabled={busy} className="w-full px-3 py-2 text-center text-[12px] font-semibold text-[#171717] hover:bg-[#FAFAF8] disabled:opacity-60" onClick={showMore}>{busy ? tr("a.PersonPicker.loading") : tr("a.PersonPicker.showMore")}</button></li>}
               </ul>
               {(status && !statuses) || only ? (
                 <div className="border-t border-[#E5E5E0] px-3 py-2 space-y-1 bg-[#FAFAF8] rounded-b-lg">
-                  {only && <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />Show everyone, not only {only === 'manager' ? 'managers' : 'supervisors'}</label>}
-                  {status && !statuses && <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={wider} onChange={(e) => setWider(e.target.checked)} />Include people on leave, onboarding or suspended</label>}
+                  {only && <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />{tr("a.PersonPicker.showEveryoneNotOnly")}{' '}{only === 'manager' ? 'managers' : 'supervisors'}</label>}
+                  {status && !statuses && <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={wider} onChange={(e) => setWider(e.target.checked)} />{tr("a.PersonPicker.includePeopleOnLeaveOnboarding")}</label>}
                 </div>
               ) : null}
             </>

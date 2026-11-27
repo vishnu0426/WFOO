@@ -10,6 +10,7 @@ import { Empty } from "./ui";
 import { ContextBar } from "./ContextBar";
 import { PageHeader, Select, StatusPill, Toolbar } from "../wfm/app-shell";
 
+import { t as tx } from '../../i18n';
 const SHOW_ARCHIVED = "wfm_show_archived_forecasts";
 
 export function RefScope({ crumb, title, description, actions, toolbar, context, needs = "forecast", emptyHint, bare, children }: {
@@ -31,15 +32,15 @@ export function RefScope({ crumb, title, description, actions, toolbar, context,
     <div className="sticky top-0 z-30 bg-background"><ContextBar mode="day" shownGrain="30" /></div>
   ) : (
     <div className="sticky top-0 z-30 bg-background"><Toolbar>
-      <Select label="Group" value={group.id} options={groups.map((g) => ({ id: g.id, label: g.name }))} onChange={(id) => setGroupId(id)} />
-      <Select label="Type" value={kind} options={[{ id: "SHORT", label: "Short-term" }, { id: "LONG", label: "Long-term" }]} onChange={(k) => setKind(k as "SHORT" | "LONG")} />
+      <Select label={tx("a.RefScope.group")} value={group.id} options={groups.map((g) => ({ id: g.id, label: g.name }))} onChange={(id) => setGroupId(id)} />
+      <Select label={tx("a.RefScope.type")} value={kind} options={[{ id: "SHORT", label: tx("a.RefScope.shortTerm") }, { id: "LONG", label: tx("a.RefScope.longTerm") }]} onChange={(k) => setKind(k as "SHORT" | "LONG")} />
       {version && (
-        <Select label="Forecast" value={version.id}
+        <Select label={tx("a.RefScope.forecast")} value={version.id}
           options={listed.map((v) => ({ id: v.id, label: `${v.status === "PUBLISHED" ? "● " : ""}${v.name} — ${STATUS_LABEL[v.status].toLowerCase()}${isNew(v) ? " — NEW" : ""}` }))}
           onChange={(id) => setVersionId(id)} />
       )}
       {version && archived > 0 && (
-        <label className="flex h-9 items-center gap-2 text-[13px] text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={(e) => { setShowArchived(e.target.checked); localStorage.setItem(SHOW_ARCHIVED, e.target.checked ? "1" : "0"); }} />Show archived ({archived})</label>
+        <label className="flex h-9 items-center gap-2 text-[13px] text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={(e) => { setShowArchived(e.target.checked); localStorage.setItem(SHOW_ARCHIVED, e.target.checked ? "1" : "0"); }} />{tx("a.RefScope.showArchived", { archived })}</label>
       )}
       {toolbar}
     </Toolbar></div>
@@ -50,8 +51,8 @@ export function RefScope({ crumb, title, description, actions, toolbar, context,
         {header}{scope}
         <div className="p-6">
           <Empty title={`No ${kind === "SHORT" ? "short-term" : "long-term"} forecast for ${group.name} yet`}>
-            {emptyHint ?? "Create one in Forecast Builder from your interval history."}
-            {can("forecast:create") && <div className="mt-3"><button className="rounded-md bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground" onClick={() => go("forecast-builder")}>Open Forecast Builder</button></div>}
+            {emptyHint ?? tx("a.RefScope.createOneInForecastBuilder")}
+            {can("forecast:create") && <div className="mt-3"><button className="rounded-md bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground" onClick={() => go("forecast-builder")}>{tx("a.RefScope.openForecastBuilder")}</button></div>}
           </Empty>
         </div>
       </div>
@@ -88,7 +89,7 @@ export function Notice({ kind, children, onClose }: { kind: "err" | "info" | "ok
   return (
     <div className={`mx-6 my-3 flex items-start justify-between gap-3 rounded-md px-3.5 py-2.5 text-[13px] ${tone}`}>
       <div>{children}</div>
-      {onClose && <button onClick={onClose} className="shrink-0 text-[11px] underline">Dismiss</button>}
+      {onClose && <button onClick={onClose} className="shrink-0 text-[11px] underline">{tx("a.RefScope.dismiss")}</button>}
     </div>
   );
 }
@@ -98,8 +99,8 @@ export function RefTable({ head, right = [], children }: { head: string[]; right
   return (
     <div className="overflow-x-auto">
       <table className="num w-full text-[13px]">
-        <thead className="border-y bg-surface text-left text-[12px] text-subtle-foreground">
-          <tr>{head.map((h, i) => <th key={h + i} className={`px-6 py-2 font-medium ${right.includes(i) ? "text-right" : ""}`}>{h === "" ? <span className="sr-only">Actions</span> : h}</th>)}</tr>
+        <thead className="border-y bg-surface text-start text-[12px] text-subtle-foreground">
+          <tr>{head.map((h, i) => <th key={h + i} className={`px-6 py-2 font-medium ${right.includes(i) ? "text-end" : ""}`}>{h === "" ? <span className="sr-only">{tx("a.RefScope.actions")}</span> : h}</th>)}</tr>
         </thead>
         <tbody>{children}</tbody>
       </table>
@@ -115,7 +116,7 @@ export function GroupScope({ crumb, title, description, bare, children }: { crum
     <div>
       {!bare && <PageHeader breadcrumb={["Forecasting", crumb]} title={title} description={description} />}
       <div className="sticky top-0 z-30 bg-background"><Toolbar>
-        <Select label="Group" value={group.id} options={groups.map((g) => ({ id: g.id, label: g.name }))} onChange={(id) => setGroupId(id)} />
+        <Select label={tx("a.RefScope.group")} value={group.id} options={groups.map((g) => ({ id: g.id, label: g.name }))} onChange={(id) => setGroupId(id)} />
       </Toolbar></div>
       {children}
     </div>

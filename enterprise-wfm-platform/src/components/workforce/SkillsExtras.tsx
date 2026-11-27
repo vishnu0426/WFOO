@@ -7,6 +7,7 @@ import { api, apiPage, Employee } from '../../services/api';
 import { Banner, Pill } from '../forecasting/ui';
 import { Confirm } from '../configuration/groups/shared';
 
+import { t as tr } from '../../i18n';
 export type SkillRow = {
   id: string; name: string; code: string; category: string; type: string; requiresCertification: boolean; holders: number;
   activeHolders?: number; levels?: number[]; requiredBy?: { groupId: string; groupName: string; minProficiency: number; qualified: number }[];
@@ -35,7 +36,7 @@ export const PeopleLink: React.FC<{ s: SkillRow }> = ({ s }) => {
   const href = `/workforce/employees?skill=${s.id}&status=ACTIVE`;
   if (n === 0) return <span className="font-mono">0</span>;
   return (
-    <a href={href} className="font-mono underline underline-offset-2 hover:text-[#171717]" aria-label={`${n} ${n === 1 ? 'person' : 'people'} with ${s.name}: open them in Employees`} title="Open these people in Employees"
+    <a href={href} className="font-mono underline underline-offset-2 hover:text-[#171717]" aria-label={`${n} ${n === 1 ? 'person' : 'people'} with ${s.name}: open them in Employees`} title={tr("a.SkillsExtras.openThesePeopleInEmployees")}
       onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); history.pushState(null, '', href); window.dispatchEvent(new PopStateEvent('popstate')); }}>{n}</a>
   );
 };
@@ -44,7 +45,7 @@ export const RiskFlag: React.FC<{ s: SkillRow }> = ({ s }) => {
   const r = s.risk;
   if (!r || r.level === 'OK') return null;
   const required = r.requiredByGroups > 0;
-  return <span className="ml-2 align-middle"><Pill tone={r.level === 'NONE' ? (required ? 'bad' : 'warn') : 'warn'} title={r.reason ?? undefined}>{r.level === 'NONE' ? 'Nobody' : 'Thin'}</Pill><span className="sr-only"> {r.reason}</span></span>;
+  return <span className="ms-2 align-middle"><Pill tone={r.level === 'NONE' ? (required ? 'bad' : 'warn') : 'warn'} title={r.reason ?? undefined}>{r.level === 'NONE' ? tr("a.SkillsExtras.nobody") : tr("a.SkillsExtras.thin")}</Pill><span className="sr-only"> {r.reason}</span></span>;
 };
 
 /** One line above the table: how many skills are at risk. */
@@ -57,7 +58,7 @@ export const CoverageSummary: React.FC<{ skills: SkillRow[]; thin: number }> = (
     none.length - requiredNone.length ? `${none.length - requiredNone.length} ${none.length - requiredNone.length === 1 ? 'skill has' : 'skills have'} nobody (no group needs ${none.length - requiredNone.length === 1 ? 'it' : 'them'} yet)` : '',
     few.length ? `${few.length} ${few.length === 1 ? 'is' : 'are'} thin: fewer than ${thin} people` : '',
   ].filter(Boolean);
-  return <Banner kind={requiredNone.length ? 'err' : 'warn'}>Coverage risk: {parts.join('; ')}. Anyone absent can leave a queue without the skill it needs.</Banner>;
+  return <Banner kind={requiredNone.length ? 'err' : 'warn'}>{tr("a.SkillsExtras.coverageRisk")}{' '}{parts.join('; ')}. Anyone absent can leave a queue without the skill it needs.</Banner>;
 };
 
 /** Delete names who loses the skill and which groups lose a requirement. */
@@ -77,10 +78,10 @@ export const DeleteSkillDialog: React.FC<{ skill: SkillRow; onCancel: () => void
     catch (e: any) { setError(e.message); setBusy(false); }
   };
   return (
-    <Confirm title={`Delete the skill “${skill.name}”?`} danger busy={busy} disabled={!who} error={error} confirmLabel="Delete skill" onCancel={onCancel} onConfirm={go}>
-      {!who ? <p>Checking who has it…</p> : total === 0 ? <p>Nobody has this skill.</p> : <p>It will be removed from <b>{total.toLocaleString('en-US')} {total === 1 ? 'person' : 'people'}</b>: {who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString('en-US')} more` : ''}.</p>}
-      {(skill.requiredBy?.length ?? 0) > 0 && <Banner kind="warn">{skill.requiredBy!.length === 1 ? 'A WFM group requires' : `${skill.requiredBy!.length} WFM groups require`} this skill ({skill.requiredBy!.map((g) => g.groupName).join(', ')}). That requirement is removed too, so those queues will no longer be matched to it.</Banner>}
-      <p className="text-[12px]">This cannot be undone; the history keeps a record.</p>
+    <Confirm title={tr("a.SkillsExtras.deleteTheSkill", { name: skill.name })} danger busy={busy} disabled={!who} error={error} confirmLabel={tr("a.SkillsExtras.deleteSkill")} onCancel={onCancel} onConfirm={go}>
+      {!who ? <p>{tr("a.SkillsExtras.checkingWhoHasIt")}</p> : total === 0 ? <p>{tr("a.SkillsExtras.nobodyHasThisSkill")}</p> : <p>{tr("a.SkillsExtras.itWillBeRemovedFrom")}{' '}<b>{total.toLocaleString('en-US')} {total === 1 ? 'person' : 'people'}</b>: {who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString('en-US')} more` : ''}.</p>}
+      {(skill.requiredBy?.length ?? 0) > 0 && <Banner kind="warn">{skill.requiredBy!.length === 1 ? tr("a.SkillsExtras.aWfmGroupRequires") : `${skill.requiredBy!.length} WFM groups require`}{' '}{tr("a.SkillsExtras.thisSkill")}{skill.requiredBy!.map((g) => g.groupName).join(', ')}{tr("a.SkillsExtras.thatRequirementIsRemovedToo")}</Banner>}
+      <p className="text-[12px]">{tr("a.SkillsExtras.thisCannotBeUndoneThe")}</p>
     </Confirm>
   );
 };
@@ -137,50 +138,49 @@ export const FixSkillDialog: React.FC<{ skill: SkillRow; onClose: () => void; on
       await load();
     } catch (e: any) { setError(e.message); } finally { setBusy(''); }
   };
-  const btn = 'px-3 py-1.5 rounded bg-[#171717] text-white text-[12px] font-semibold disabled:opacity-50';
+  const btn = 'px-3 py-1.5 rounded bg-brand text-white text-[12px] font-semibold disabled:opacity-50';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={`Fix coverage of ${skill.name}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={tr("a.SkillsExtras.fixCoverageOf", { name: skill.name })} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-lg border border-[#E5E5E0] bg-white p-5 shadow-lg space-y-4 text-[13px] text-[#525252]">
         <div>
-          <h3 className="text-[15px] font-semibold text-[#171717]">Fix coverage of {skill.name}{fix ? ` in ${fix.group.name}` : ''}</h3>
+          <h3 className="text-[15px] font-semibold text-[#171717]">{tr("a.SkillsExtras.fixCoverageOf", { name: skill.name })}{fix ? ` in ${fix.group.name}` : ''}</h3>
           {skill.risk?.reason && <p className="mt-1">{skill.risk.reason}.</p>}
         </div>
-        {!fix && !error && <p>Looking for people…</p>}
+        {!fix && !error && <p>{tr("a.SkillsExtras.lookingForPeople")}</p>}
         {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
         {done.map((d, i) => <Banner key={i} kind="ok">{d}</Banner>)}
         {fix && (
           <>
             <section className="space-y-2">
-              <h4 className="text-[13px] font-semibold text-[#171717]">1. People who already have it, but cannot be scheduled in {fix.group.name}</h4>
-              {fix.addToGroup.total === 0 ? <p>Nobody outside {fix.group.name} has it at level {fix.group.minProficiency} or higher.</p> : (
+              <h4 className="text-[13px] font-semibold text-[#171717]">{tr("a.SkillsExtras.1PeopleWhoAlreadyHave", { name: fix.group.name })}</h4>
+              {fix.addToGroup.total === 0 ? <p>{tr("a.SkillsExtras.nobodyOutsideHasItAt", { name: fix.group.name, minProficiency: fix.group.minProficiency })}</p> : (
                 <>
-                  <p>They have {skill.name} at level {fix.group.minProficiency} or higher but are not on the list of {fix.group.name}. Adding them lets the scheduler use them there; their own group stays as it is.</p>
-                  <PickList label="People who can be added" rows={fix.addToGroup.people.map((p) => ({ id: p.id, label: p.name, note: `level ${p.level}${p.homeGroup ? ` · ${p.homeGroup}` : ''}` }))} set={add} put={setAdd} />
-                  {fix.addToGroup.total > fix.addToGroup.people.length && <p className="text-[12px]">Showing {fix.addToGroup.people.length} of {fix.addToGroup.total.toLocaleString('en-US')}.</p>}
-                  <button className={btn} disabled={!ok || add.size === 0 || !!busy} onClick={() => run('add')}>{busy === 'add' ? 'Adding…' : `Add ${add.size} ${add.size === 1 ? 'person' : 'people'} to ${fix.group.name}`}</button>
+                  <p>{tr("a.SkillsExtras.theyHaveAtLevelOr", { name: skill.name, minProficiency: fix.group.minProficiency, name2: fix.group.name })}</p>
+                  <PickList label={tr("a.SkillsExtras.peopleWhoCanBeAdded")} rows={fix.addToGroup.people.map((p) => ({ id: p.id, label: p.name, note: `level ${p.level}${p.homeGroup ? ` · ${p.homeGroup}` : ''}` }))} set={add} put={setAdd} />
+                  {fix.addToGroup.total > fix.addToGroup.people.length && <p className="text-[12px]">{tr("a.SkillsExtras.showingOf", { length: fix.addToGroup.people.length })}{' '}{fix.addToGroup.total.toLocaleString('en-US')}.</p>}
+                  <button className={btn} disabled={!ok || add.size === 0 || !!busy} onClick={() => run('add')}>{busy === 'add' ? tr("a.SkillsExtras.adding") : `Add ${add.size} ${add.size === 1 ? 'person' : 'people'} to ${fix.group.name}`}</button>
                 </>
               )}
             </section>
             <section className="space-y-2">
-              <h4 className="text-[13px] font-semibold text-[#171717]">2. People in {fix.group.name} who do not have it at level {fix.group.minProficiency}</h4>
-              {fix.giveSkill.total === 0 ? <p>Everyone in {fix.group.name} already has it at level {fix.group.minProficiency} or higher.</p> : (
+              <h4 className="text-[13px] font-semibold text-[#171717]">{tr("a.SkillsExtras.2PeopleInWhoDo", { name: fix.group.name, minProficiency: fix.group.minProficiency })}</h4>
+              {fix.giveSkill.total === 0 ? <p>{tr("a.SkillsExtras.everyoneInAlreadyHasIt", { name: fix.group.name, minProficiency: fix.group.minProficiency })}</p> : (
                 <>
-                  <p>Tick the people who can do it. They are given {skill.name} at the level below (a level they already have is raised to it).</p>
-                  <PickList label="People who could be given the skill" rows={fix.giveSkill.people.map((p) => ({ id: p.id, label: p.name, note: p.level ? `has level ${p.level}` : 'does not have it' }))} set={give} put={setGive} />
-                  {fix.giveSkill.total > fix.giveSkill.people.length && <p className="text-[12px]">Showing {fix.giveSkill.people.length} of {fix.giveSkill.total.toLocaleString('en-US')}.</p>}
+                  <p>{tr("a.SkillsExtras.tickThePeopleWhoCan", { name: skill.name })}</p>
+                  <PickList label={tr("a.SkillsExtras.peopleWhoCouldBeGiven")} rows={fix.giveSkill.people.map((p) => ({ id: p.id, label: p.name, note: p.level ? `has level ${p.level}` : 'does not have it' }))} set={give} put={setGive} />
+                  {fix.giveSkill.total > fix.giveSkill.people.length && <p className="text-[12px]">{tr("a.SkillsExtras.showingOf", { length: fix.giveSkill.people.length })}{' '}{fix.giveSkill.total.toLocaleString('en-US')}.</p>}
                   <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2">Level<select aria-label="Level to give" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="rounded border border-[#E5E5E0] px-1.5 py-1">{[1, 2, 3, 4, 5].filter((l) => l >= fix.group.minProficiency).map((l) => <option key={l} value={l}>{l}</option>)}</select></label>
-                    <button className={btn} disabled={!ok || give.size === 0 || !!busy} onClick={() => run('give')}>{busy === 'give' ? 'Saving…' : `Give ${skill.name} to ${give.size} ${give.size === 1 ? 'person' : 'people'}`}</button>
+                    <label className="flex items-center gap-2">{tr("a.SkillsExtras.level")}<select aria-label={tr("a.SkillsExtras.levelToGive")} value={level} onChange={(e) => setLevel(Number(e.target.value))} className="rounded border border-[#E5E5E0] px-1.5 py-1">{[1, 2, 3, 4, 5].filter((l) => l >= fix.group.minProficiency).map((l) => <option key={l} value={l}>{l}</option>)}</select></label>
+                    <button className={btn} disabled={!ok || give.size === 0 || !!busy} onClick={() => run('give')}>{busy === 'give' ? tr("a.SkillsExtras.saving") : `Give ${skill.name} to ${give.size} ${give.size === 1 ? 'person' : 'people'}`}</button>
                   </div>
                 </>
               )}
             </section>
-            <label className="block text-[12px] font-semibold text-[#171717]">Why?
-              <textarea className="mt-1 w-full h-16 rounded-md border border-[#E5E5E0] p-2 text-[13px] font-normal" aria-label="Reason" placeholder="Recorded in the history with your name" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <label className="block text-[12px] font-semibold text-[#171717]">{tr("a.SkillsExtras.why")}<textarea className="mt-1 w-full h-16 rounded-md border border-[#E5E5E0] p-2 text-[13px] font-normal" aria-label={tr("a.SkillsExtras.reason")} placeholder={tr("a.SkillsExtras.recordedInTheHistoryWith")} value={reason} onChange={(e) => setReason(e.target.value)} />
             </label>
           </>
         )}
-        <div className="flex justify-end"><button className="px-3 py-1.5 rounded border border-[#E5E5E0] text-[12px] font-semibold hover:bg-[#FAFAF8]" onClick={onClose}>Done</button></div>
+        <div className="flex justify-end"><button className="px-3 py-1.5 rounded border border-[#E5E5E0] text-[12px] font-semibold hover:bg-[#FAFAF8]" onClick={onClose}>{tr("a.SkillsExtras.done")}</button></div>
       </div>
     </div>
   );

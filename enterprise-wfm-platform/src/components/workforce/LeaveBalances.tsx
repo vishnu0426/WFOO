@@ -10,6 +10,7 @@ import { useApi } from '../forecasting/hooks';
 import { PersonPicker } from '../common/PersonPicker';
 import { Banner, Btn, Card, Field, Input, Select } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 const TYPES: Record<string, string> = { VACATION: 'Vacation', SICK: 'Sick leave', PERSONAL: 'Personal', HOLIDAY: 'Holiday', TRAINING: 'Training', LEAVE: 'Other leave', OTHER: 'Other' };
 const KINDS = [['GRANT', 'Add days (a grant)'], ['DEDUCT', 'Take days off'], ['PAYOUT', 'Paid out in cash'], ['CORRECTION', 'Correction (plus or minus)']] as const;
 type Balance = { type: string; entitledDays: number; accruedDays: number; carriedOverDays: number; expiredDays: number; adjustedDays: number; usedDays: number; remainingDays: number; carryExpiresOn: string | null; estimated: boolean };
@@ -38,49 +39,49 @@ const PersonBalances: React.FC = () => {
   const bad = !f.days || Number(f.days) === 0 || Number.isNaN(Number(f.days)) || f.reason.trim().length < 3 || (f.kind !== 'CORRECTION' && Number(f.days) < 0);
 
   return (
-    <Card title="A person's leave balance" sub="What they have, what carried in from last year, and any days added or taken off by hand. Every adjustment keeps who made it and why.">
+    <Card title={tx("a.LeaveBalances.aPersonSLeaveBalance")} sub={tx("a.LeaveBalances.whatTheyHaveWhatCarried")}>
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,320px)_120px] gap-3 items-end">
-        <Field label="Person"><PersonPicker value={person} onChange={(id) => { setPerson(id); setErr(''); setOk(''); }} /></Field>
-        <Field label="Year"><Select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field>
+        <Field label={tx("a.LeaveBalances.person")}><PersonPicker value={person} onChange={(id) => { setPerson(id); setErr(''); setOk(''); }} /></Field>
+        <Field label={tx("a.LeaveBalances.year")}><Select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field>
       </div>
-      {!person ? <p className="text-[12px] text-[#6B6B6B]">Choose a person to see their balance.</p> : data.error ? <Banner kind="err">{data.error}</Banner> : !data.data ? <p className="text-[12px] text-[#6B6B6B]">Loading…</p> : (
+      {!person ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.chooseAPersonToSee")}</p> : data.error ? <Banner kind="err">{data.error}</Banner> : !data.data ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.loading")}</p> : (
         <>
-          {data.data.balances.length === 0 ? <p className="text-[12px] text-[#6B6B6B]">No leave allowance is set up (Configuration › Self-Service Rules).</p> : (
+          {data.data.balances.length === 0 ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.noLeaveAllowanceIsSet")}</p> : (
             <table className="w-full text-[12px]">
-              <thead className="text-left text-[#6B6B6B]"><tr><th className="py-1">Leave</th><th className="text-right">Entitled</th><th className="text-right">Carried in</th><th className="text-right">Adjusted</th><th className="text-right">Used</th><th className="text-right">Lapsed</th><th className="text-right">Left</th></tr></thead>
+              <thead className="text-start text-[#6B6B6B]"><tr><th className="py-1">{tx("a.LeaveBalances.leave")}</th><th className="text-end">{tx("a.LeaveBalances.entitled")}</th><th className="text-end">{tx("a.LeaveBalances.carriedIn")}</th><th className="text-end">{tx("a.LeaveBalances.adjusted")}</th><th className="text-end">{tx("a.LeaveBalances.used")}</th><th className="text-end">{tx("a.LeaveBalances.lapsed")}</th><th className="text-end">{tx("a.LeaveBalances.left")}</th></tr></thead>
               <tbody>{data.data.balances.map((b) => (
                 <tr key={b.type} className="border-t border-[#E5E5E0]">
                   <td className="py-1.5 font-semibold">{TYPES[b.type] ?? b.type}</td>
-                  <td className="text-right tabular-nums">{num(b.entitledDays)}</td>
-                  <td className="text-right tabular-nums">{num(b.carriedOverDays)}{b.estimated && <span title="Last year is not closed yet, so this is an estimate" className="ml-1 text-[#B7791F]">≈</span>}</td>
-                  <td className="text-right tabular-nums">{b.adjustedDays > 0 ? '+' : ''}{num(b.adjustedDays)}</td>
-                  <td className="text-right tabular-nums">{num(b.usedDays)}</td>
-                  <td className="text-right tabular-nums" title={b.carryExpiresOn ? `Carried days not used by ${b.carryExpiresOn} lapse` : undefined}>{num(b.expiredDays)}</td>
-                  <td className="text-right tabular-nums font-semibold">{num(b.remainingDays)}</td>
+                  <td className="text-end tabular-nums">{num(b.entitledDays)}</td>
+                  <td className="text-end tabular-nums">{num(b.carriedOverDays)}{b.estimated && <span title={tx("a.LeaveBalances.lastYearIsNotClosed")} className="ms-1 text-[#B7791F]">≈</span>}</td>
+                  <td className="text-end tabular-nums">{b.adjustedDays > 0 ? '+' : ''}{num(b.adjustedDays)}</td>
+                  <td className="text-end tabular-nums">{num(b.usedDays)}</td>
+                  <td className="text-end tabular-nums" title={b.carryExpiresOn ? tx("a.LeaveBalances.carriedDaysNotUsedBy", { carryExpiresOn: b.carryExpiresOn }) : undefined}>{num(b.expiredDays)}</td>
+                  <td className="text-end tabular-nums font-semibold">{num(b.remainingDays)}</td>
                 </tr>
               ))}</tbody>
             </table>
           )}
-          {data.data.balances.some((b) => b.estimated) && <p className="text-[11px] text-[#B7791F]">≈ means last year has not been closed, so the carried days are an estimate. Close the year below to make them exact.</p>}
+          {data.data.balances.some((b) => b.estimated) && <p className="text-[11px] text-[#B7791F]">{tx("a.LeaveBalances.meansLastYearHasNot")}</p>}
 
           {canWrite && data.data.balances.length > 0 && (
             <div className="border-t border-[#E5E5E0] pt-3 space-y-3">
-              <div className="text-[12px] font-semibold">Adjust days for {year}</div>
+              <div className="text-[12px] font-semibold">{tx("a.LeaveBalances.adjustDaysFor", { year })}</div>
               {err && <Banner kind="err" onClose={() => setErr('')}>{err}</Banner>}
               {ok && <Banner kind="ok" onClose={() => setOk('')}>{ok}</Banner>}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <Field label="Leave"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{data.data.balances.map((b) => <option key={b.type} value={b.type}>{TYPES[b.type] ?? b.type}</option>)}</Select></Field>
-                <Field label="What happened"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-                <Field label="Days" hint={f.kind === 'CORRECTION' ? 'Minus takes days off' : undefined}><Input type="number" step={0.5} value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} /></Field>
-                <Field label="Why"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="For example: long service award" /></Field>
+                <Field label={tx("a.LeaveBalances.leave")}><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{data.data.balances.map((b) => <option key={b.type} value={b.type}>{TYPES[b.type] ?? b.type}</option>)}</Select></Field>
+                <Field label={tx("a.LeaveBalances.whatHappened")}><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+                <Field label={tx("a.LeaveBalances.days")} hint={f.kind === 'CORRECTION' ? tx("a.LeaveBalances.minusTakesDaysOff") : undefined}><Input type="number" step={0.5} value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} /></Field>
+                <Field label={tx("a.LeaveBalances.why")}><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder={tx("a.LeaveBalances.forExampleLongServiceAward")} /></Field>
               </div>
-              <Btn variant="primary" disabled={busy || bad} onClick={save}>{busy ? 'Saving…' : 'Save adjustment'}</Btn>
+              <Btn variant="primary" disabled={busy || bad} onClick={save}>{busy ? tx("a.LeaveBalances.saving") : tx("a.LeaveBalances.saveAdjustment")}</Btn>
             </div>
           )}
 
           {data.data.adjustments.length > 0 && (
             <div className="border-t border-[#E5E5E0] pt-3">
-              <div className="text-[12px] font-semibold mb-1.5">Adjustments in {year}</div>
+              <div className="text-[12px] font-semibold mb-1.5">{tx("a.LeaveBalances.adjustmentsIn", { year })}</div>
               <ul className="space-y-1 text-[12px]">{data.data.adjustments.map((a) => (
                 <li key={a.id} className="flex flex-wrap gap-x-3">
                   <span className="font-semibold tabular-nums w-14">{a.days > 0 ? '+' : ''}{num(a.days)} d</span>
@@ -112,38 +113,38 @@ const YearEnd: React.FC = () => {
   };
 
   return (
-    <Card title="Close a leave year" sub="At the end of the year, write down what each person carries forward (up to the limit for each leave type), what lapses, and what was used. The next year then starts from that record.">
-      <div className="max-w-[160px]"><Field label="Year"><Select value={year} onChange={(e) => { setYear(Number(e.target.value)); setOk(''); setErr(''); setConfirm(false); }}>{[thisYear - 1, thisYear - 2, thisYear - 3].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field></div>
+    <Card title={tx("a.LeaveBalances.closeALeaveYear")} sub={tx("a.LeaveBalances.atTheEndOfThe")}>
+      <div className="max-w-[160px]"><Field label={tx("a.LeaveBalances.year")}><Select value={year} onChange={(e) => { setYear(Number(e.target.value)); setOk(''); setErr(''); setConfirm(false); }}>{[thisYear - 1, thisYear - 2, thisYear - 3].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field></div>
       {err && <Banner kind="err" onClose={() => setErr('')}>{err}</Banner>}
       {ok && <Banner kind="ok" onClose={() => setOk('')}>{ok}</Banner>}
-      {!s.data ? <p className="text-[12px] text-[#6B6B6B]">{s.error ?? 'Loading…'}</p> : (
+      {!s.data ? <p className="text-[12px] text-[#6B6B6B]">{s.error ?? tx("a.LeaveBalances.loading")}</p> : (
         <>
           {s.data.closed
-            ? <Banner kind="ok">{year} was closed on {new Date(s.data.closed.closedAt).toLocaleDateString('en-GB')} by {s.data.closed.closedBy} for {s.data.closed.people.toLocaleString('en-US')} people. Closing again recalculates it.</Banner>
-            : <p className="text-[12px] text-[#6B6B6B]">{year} has not been closed. Until it is, carried days are estimated from this year's allowance.</p>}
-          {s.data.preview.byType.length === 0 ? <p className="text-[12px] text-[#6B6B6B]">No leave allowance is set up, so there is nothing to carry.</p> : (
+            ? <Banner kind="ok">{tx("a.LeaveBalances.wasClosedOn", { year })}{' '}{new Date(s.data.closed.closedAt).toLocaleDateString('en-GB')}{' '}{tx("a.LeaveBalances.byFor", { closedBy: s.data.closed.closedBy })}{' '}{s.data.closed.people.toLocaleString('en-US')}{' '}{tx("a.LeaveBalances.peopleClosingAgainRecalculatesIt")}</Banner>
+            : <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.hasNotBeenClosedUntil", { year })}</p>}
+          {s.data.preview.byType.length === 0 ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.noLeaveAllowanceIsSet2")}</p> : (
             <table className="w-full text-[12px]">
-              <thead className="text-left text-[#6B6B6B]"><tr><th className="py-1">Leave</th><th className="text-right">People</th><th className="text-right">Days used</th><th className="text-right">Carried forward</th><th className="text-right">Lapse at year end</th><th className="text-right">Carried days not used in time</th></tr></thead>
+              <thead className="text-start text-[#6B6B6B]"><tr><th className="py-1">{tx("a.LeaveBalances.leave")}</th><th className="text-end">{tx("a.LeaveBalances.people")}</th><th className="text-end">{tx("a.LeaveBalances.daysUsed")}</th><th className="text-end">{tx("a.LeaveBalances.carriedForward")}</th><th className="text-end">{tx("a.LeaveBalances.lapseAtYearEnd")}</th><th className="text-end">{tx("a.LeaveBalances.carriedDaysNotUsedIn")}</th></tr></thead>
               <tbody>{s.data.preview.byType.map((t) => (
                 <tr key={t.type} className="border-t border-[#E5E5E0]">
-                  <td className="py-1.5 font-semibold">{TYPES[t.type] ?? t.type}</td><td className="text-right tabular-nums">{t.people.toLocaleString('en-US')}</td><td className="text-right tabular-nums">{num(t.used)}</td>
-                  <td className="text-right tabular-nums">{num(t.carriedOut)}</td><td className="text-right tabular-nums">{num(t.lapsed)}</td><td className="text-right tabular-nums">{num(t.expired)}</td>
+                  <td className="py-1.5 font-semibold">{TYPES[t.type] ?? t.type}</td><td className="text-end tabular-nums">{t.people.toLocaleString('en-US')}</td><td className="text-end tabular-nums">{num(t.used)}</td>
+                  <td className="text-end tabular-nums">{num(t.carriedOut)}</td><td className="text-end tabular-nums">{num(t.lapsed)}</td><td className="text-end tabular-nums">{num(t.expired)}</td>
                 </tr>
               ))}</tbody>
             </table>
           )}
           {canWrite && s.data.canClose && (
             <div className="border-t border-[#E5E5E0] pt-3 space-y-3">
-              <Field label="Why are you closing it?" hint="Kept in the audit trail"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: year end" /></Field>
-              {!confirm ? <Btn variant="primary" disabled={reason.trim().length < 3} onClick={() => setConfirm(true)}>{s.data.closed ? `Recalculate ${year}` : `Close ${year}`}</Btn> : (
+              <Field label={tx("a.LeaveBalances.whyAreYouClosingIt")} hint={tx("a.LeaveBalances.keptInTheAuditTrail")}><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tx("a.LeaveBalances.forExampleYearEnd")} /></Field>
+              {!confirm ? <Btn variant="primary" disabled={reason.trim().length < 3} onClick={() => setConfirm(true)}>{s.data.closed ? tx("a.LeaveBalances.recalculate", { year }) : tx("a.LeaveBalances.close", { year })}</Btn> : (
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[12px]">This writes the balances above for {s.data.preview.people.toLocaleString('en-US')} people. Continue?</span>
-                  <Btn variant="primary" disabled={busy} onClick={close}>{busy ? 'Closing…' : `Yes, close ${year}`}</Btn><Btn disabled={busy} onClick={() => setConfirm(false)}>Not yet</Btn>
+                  <span className="text-[12px]">{tx("a.LeaveBalances.thisWritesTheBalancesAbove")}{' '}{s.data.preview.people.toLocaleString('en-US')}{' '}{tx("a.LeaveBalances.peopleContinue")}</span>
+                  <Btn variant="primary" disabled={busy} onClick={close}>{busy ? tx("a.LeaveBalances.closing") : tx("a.LeaveBalances.yesClose", { year })}</Btn><Btn disabled={busy} onClick={() => setConfirm(false)}>{tx("a.LeaveBalances.notYet")}</Btn>
                 </div>
               )}
             </div>
           )}
-          {!s.data.canClose && <p className="text-[12px] text-[#6B6B6B]">A year can be closed once it has ended.</p>}
+          {!s.data.canClose && <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.aYearCanBeClosed")}</p>}
         </>
       )}
     </Card>

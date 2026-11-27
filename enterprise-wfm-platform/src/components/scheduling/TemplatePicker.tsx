@@ -7,6 +7,7 @@ import type { ShiftTemplate } from '../../services/api';
 import { templateLabel } from '../../services/generateFixes';
 import { Btn, Input } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 const minutes = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
 const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -55,56 +56,56 @@ export const TemplatePicker: React.FC<{ templates: ShiftTemplate[]; skip: string
 
   return (
     <div>
-      <div className="text-[12px] font-semibold mb-1.5">Shift templates to use</div>
+      <div className="text-[12px] font-semibold mb-1.5">{tx("a.TemplatePicker.shiftTemplatesToUse")}</div>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[13px] text-[#171717]"><strong>{chosen.length}</strong> of {templates.length} selected</span>
-        <Btn type="button" onClick={() => setOpen(true)}>Choose templates</Btn>
-        {skip.length > 0 && <button type="button" className="text-[12px] underline text-[#525252]" onClick={() => setSkip([])}>Use all</button>}
+        <span className="text-[13px] text-[#171717]"><strong>{chosen.length}</strong>{' '}{tx("a.TemplatePicker.ofSelected", { length: templates.length })}</span>
+        <Btn type="button" onClick={() => setOpen(true)}>{tx("a.TemplatePicker.chooseTemplates")}</Btn>
+        {skip.length > 0 && <button type="button" className="text-[12px] underline text-[#525252]" onClick={() => setSkip([])}>{tx("a.TemplatePicker.useAll")}</button>}
       </div>
-      <div className="mt-2.5" aria-label="Hours of the day the chosen templates can cover">
-        <div className="flex h-2 rounded overflow-hidden border border-[#E5E5E0]" role="img" aria-label={covered.filter(Boolean).length === 24 ? 'All 24 hours can be covered' : `${covered.filter(Boolean).length} of 24 hours can be covered`}>
+      <div className="mt-2.5" aria-label={tx("a.TemplatePicker.hoursOfTheDayThe")}>
+        <div className="flex h-2 rounded overflow-hidden border border-[#E5E5E0]" role="img" aria-label={covered.filter(Boolean).length === 24 ? tx("a.TemplatePicker.all24HoursCanBe") : `${covered.filter(Boolean).length} of 24 hours can be covered`}>
           {covered.map((on, h) => <div key={h} className={`flex-1 ${on ? 'bg-[#2F7D5A]' : 'bg-[#EDEDE8]'}`} title={`${String(h).padStart(2, '0')}:00 ${on ? 'can be covered' : 'not covered by a chosen template'}`} />)}
         </div>
         <div className="flex justify-between text-[10px] text-[#737373] mt-0.5"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
       </div>
 
       {open && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-label="Choose shift templates">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-label={tx("a.TemplatePicker.chooseShiftTemplates")}>
           <div className="bg-white border border-[#E5E5E0] rounded-lg shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col">
             <div className="px-5 py-3.5 border-b border-[#E5E5E0] flex items-center justify-between">
-              <h3 className="text-[15px] font-semibold text-[#171717]">Shift templates</h3>
-              <button type="button" onClick={() => setOpen(false)} className="text-[13px] text-[#525252] hover:underline">Close</button>
+              <h3 className="text-[15px] font-semibold text-[#171717]">{tx("a.TemplatePicker.shiftTemplates")}</h3>
+              <button type="button" onClick={() => setOpen(false)} className="text-[13px] text-[#525252] hover:underline">{tx("a.TemplatePicker.close")}</button>
             </div>
             <div className="px-5 py-3 border-b border-[#E5E5E0] flex flex-wrap items-center gap-3">
-              <div className="w-64"><Input aria-label="Search templates" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></div>
-              <div className="flex gap-1.5" role="group" aria-label="Time of day">
+              <div className="w-64"><Input aria-label={tx("a.TemplatePicker.searchTemplates")} placeholder={tx("a.TemplatePicker.searchByName")} value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></div>
+              <div className="flex gap-1.5" role="group" aria-label={tx("a.TemplatePicker.timeOfDay")}>
                 {(['All', ...BANDS] as const).map((b) => (
                   <button key={b} type="button" aria-pressed={band === b} onClick={() => setBand(b)} className={`px-3 py-1 rounded-md border text-[12px] ${band === b ? 'bg-[#1A1A1A] text-white border-[#1A1A1A]' : 'border-[#E5E5E0] text-[#171717]'}`}>
                     {b}{b !== 'All' ? ` (${counts(b).length})` : ''}
                   </button>
                 ))}
               </div>
-              <div className="ml-auto flex gap-2">
-                <Btn type="button" onClick={() => setMany(shownIds, true)} disabled={allShownOn || !shown.length}>Select shown</Btn>
-                <Btn type="button" onClick={() => setMany(shownIds, false)} disabled={!shown.some((t) => !skip.includes(t.id))}>Clear shown</Btn>
+              <div className="ms-auto flex gap-2">
+                <Btn type="button" onClick={() => setMany(shownIds, true)} disabled={allShownOn || !shown.length}>{tx("a.TemplatePicker.selectShown")}</Btn>
+                <Btn type="button" onClick={() => setMany(shownIds, false)} disabled={!shown.some((t) => !skip.includes(t.id))}>{tx("a.TemplatePicker.clearShown")}</Btn>
               </div>
             </div>
             <div className="overflow-y-auto flex-1">
-              {shown.length === 0 ? <p className="p-6 text-[13px] text-[#6B6B6B]">No template matches. Clear the search or the time-of-day filter.</p> : (
-                <table className="w-full text-left text-[13px]">
+              {shown.length === 0 ? <p className="p-6 text-[13px] text-[#6B6B6B]">{tx("a.TemplatePicker.noTemplateMatchesClearThe")}</p> : (
+                <table className="w-full text-start text-[13px]">
                   <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0] sticky top-0">
-                    <tr><th className="px-4 py-2 w-10" /><th className="px-2 py-2">Template</th><th className="px-2 py-2">Starts</th><th className="px-2 py-2">Length</th><th className="px-2 py-2">Meal and breaks</th><th className="px-2 py-2">Works</th><th className="px-2 py-2">Time of day</th></tr>
+                    <tr><th className="px-4 py-2 w-10" /><th className="px-2 py-2">{tx("a.TemplatePicker.template")}</th><th className="px-2 py-2">{tx("a.TemplatePicker.starts")}</th><th className="px-2 py-2">{tx("a.TemplatePicker.length")}</th><th className="px-2 py-2">{tx("a.TemplatePicker.mealAndBreaks")}</th><th className="px-2 py-2">{tx("a.TemplatePicker.works")}</th><th className="px-2 py-2">{tx("a.TemplatePicker.timeOfDay")}</th></tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E5E0]">
                     {shown.map((t) => {
                       const on = !skip.includes(t.id);
                       return (
                         <tr key={t.id} className={on ? '' : 'text-[#737373]'}>
-                          <td className="px-4 py-2"><input type="checkbox" aria-label={`Use ${t.name}`} checked={on} onChange={() => setMany([t.id], !on)} /></td>
+                          <td className="px-4 py-2"><input type="checkbox" aria-label={tx("a.TemplatePicker.use", { name: t.name })} checked={on} onChange={() => setMany([t.id], !on)} /></td>
                           <td className="px-2 py-2 font-medium text-[#171717]" title={templateLabel(t)}>{t.name}</td>
                           <td className="px-2 py-2 tabular-nums">{windowText(t)}</td>
-                          <td className="px-2 py-2 tabular-nums">{t.durationHours} h{t.paidHours !== t.durationHours ? <span className="text-[#737373]"> ({t.paidHours} paid)</span> : null}</td>
-                          <td className="px-2 py-2 text-[#525252]">{t.mealMinutes ? `${t.mealMinutes} min meal` : 'No meal'}, {t.breakCount} break{t.breakCount === 1 ? '' : 's'}</td>
+                          <td className="px-2 py-2 tabular-nums">{t.durationHours} h{t.paidHours !== t.durationHours ? <span className="text-[#737373]">{' '}{tx("a.TemplatePicker.paid", { paidHours: t.paidHours })}</span> : null}</td>
+                          <td className="px-2 py-2 text-[#525252]">{t.mealMinutes ? tx("a.TemplatePicker.minMeal", { mealMinutes: t.mealMinutes }) : tx("a.TemplatePicker.noMeal")}{tx("a.TemplatePicker.break", { breakCount: t.breakCount })}{t.breakCount === 1 ? '' : 's'}</td>
                           <td className="px-2 py-2 text-[#525252]">{daysText(t.workDays)}</td>
                           <td className="px-2 py-2"><span className="text-[11px] px-2 py-0.5 rounded border border-[#E5E5E0] bg-[#FAFAF8] text-[#525252]">{bandOf(t)}</span></td>
                         </tr>
@@ -115,8 +116,8 @@ export const TemplatePicker: React.FC<{ templates: ShiftTemplate[]; skip: string
               )}
             </div>
             <div className="px-5 py-3.5 border-t border-[#E5E5E0] flex items-center justify-between">
-              <span className="text-[13px] text-[#171717]"><strong>{chosen.length}</strong> of {templates.length} selected{shown.length !== templates.length ? ` (${shown.length} shown)` : ''}</span>
-              <Btn variant="primary" type="button" onClick={() => setOpen(false)}>Done</Btn>
+              <span className="text-[13px] text-[#171717]"><strong>{chosen.length}</strong>{' '}{tx("a.TemplatePicker.ofSelected", { length: templates.length })}{shown.length !== templates.length ? tx("a.TemplatePicker.shown", { length: shown.length }) : ''}</span>
+              <Btn variant="primary" type="button" onClick={() => setOpen(false)}>{tx("a.TemplatePicker.done")}</Btn>
             </div>
           </div>
         </div>

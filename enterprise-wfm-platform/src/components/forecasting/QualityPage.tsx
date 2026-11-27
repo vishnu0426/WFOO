@@ -8,6 +8,7 @@ import { PageHeader } from "../wfm/app-shell";
 import { AccuracySection } from "./AccuracySection";
 import { LeaderboardSection } from "./LeaderboardSection";
 
+import { t as tr, tx } from '../../i18n';
 export type QualityTab = "accuracy" | "models";
 const TABS: { id: QualityTab; label: string; sub: string; hint: string }[] = [
   { id: "accuracy", label: "Accuracy", sub: "accuracy-heatmap", hint: "How close the published forecasts were to what really happened" },
@@ -27,12 +28,12 @@ export function QualityPage({ tab }: { tab: QualityTab }) {
   };
   return (
     <div>
-      <PageHeader breadcrumb={["Forecasting", "Forecast quality"]} title="Forecast quality" description="How accurate the forecasts are, and which methods and learned corrections produce them." />
-      <div ref={list} role="tablist" aria-label="Forecast quality" className="flex gap-1 border-b px-6">
+      <PageHeader breadcrumb={["Forecasting", "Forecast quality"]} title={tr("a.QualityPage.forecastQuality")} description={tr("a.QualityPage.howAccurateTheForecastsAre")} />
+      <div ref={list} role="tablist" aria-label={tr("a.QualityPage.forecastQuality")} className="flex gap-1 border-b px-6">
         {TABS.map((t, i) => (
-          <button key={t.id} type="button" role="tab" id={`quality-tab-${t.id}`} data-tab={t.id} aria-selected={tab === t.id} aria-controls="quality-panel" tabIndex={tab === t.id ? 0 : -1} title={t.hint}
+          <button key={t.id} type="button" role="tab" id={`quality-tab-${t.id}`} data-tab={t.id} aria-selected={tab === t.id} aria-controls="quality-panel" tabIndex={tab === t.id ? 0 : -1} title={tx(t.hint)}
             onClick={() => tab !== t.id && go(t.sub)} onKeyDown={(e) => onKey(e, i)}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-[14px] font-medium ${tab === t.id ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{t.label}</button>
+            className={`-mb-px border-b-2 px-4 py-2.5 text-[14px] font-medium ${tab === t.id ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{tx(t.label)}</button>
         ))}
       </div>
       <div role="tabpanel" id="quality-panel" aria-labelledby={`quality-tab-${tab}`}>

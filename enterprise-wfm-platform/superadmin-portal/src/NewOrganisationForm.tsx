@@ -6,6 +6,7 @@ import { ZoneSelect } from './ZoneSelect';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MODULE_LABELS, type CountryTemplate, type Plan } from './PlansSettings';
 
+import { t as tr } from './i18n';
 interface Props {
   existingCodes: string[];
   currencies: string[];
@@ -187,32 +188,32 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
     return (
       <div className="max-w-2xl bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4">
         <div>
-          <h2 className="text-[16px] font-semibold text-[#171717]">Organisation created</h2>
-          <p className="text-[13px] text-[#737373] mt-1">{result.organization?.name} ({result.organization?.code}) is ready, with its default workspace and licence.{result.holidaysAdded ? ` ${result.holidaysAdded} public holidays were added to its calendar.` : ''}</p>
+          <h2 className="text-[16px] font-semibold text-[#171717]">{tr("s.NewOrganisationForm.organisationCreated")}</h2>
+          <p className="text-[13px] text-[#737373] mt-1">{result.organization?.name} ({result.organization?.code}{tr("s.NewOrganisationForm.isReadyWithItsDefault")}{result.holidaysAdded ? tr("s.NewOrganisationForm.publicHolidaysWereAddedTo", { holidaysAdded: result.holidaysAdded }) : ''}</p>
         </div>
         {result.admin && (
           <div className="border border-[#E5E5E0] rounded p-4 bg-[#FAFAF8] space-y-2 text-[13px]">
-            <div className="font-semibold text-[#171717]">First administrator</div>
-            <div>Name: <span className="text-[#171717]">{result.admin.displayName}</span></div>
-            <div>Sign-in: <span className="text-[#171717] select-all">{result.admin.username}</span></div>
+            <div className="font-semibold text-[#171717]">{tr("s.NewOrganisationForm.firstAdministrator")}</div>
+            <div>{tr("s.NewOrganisationForm.name")}{' '}<span className="text-[#171717]">{result.admin.displayName}</span></div>
+            <div>{tr("s.NewOrganisationForm.signIn")}{' '}<span className="text-[#171717] select-all">{result.admin.username}</span></div>
             {result.invite ? (
               result.invite.email?.sent ? (
-                <p className="text-[#2A7553]">An email with a one-time link to set a password was sent to {result.admin.email}. The link works once and expires in 7 days.</p>
+                <p className="text-[#2A7553]">{tr("s.NewOrganisationForm.anEmailWithAOne", { email: result.admin.email })}</p>
               ) : (
                 <>
-                  <p className="text-[#8F6200]">{result.invite.email ? `The invitation email could not be sent: ${result.invite.email.error}` : 'No email address was given, so no email was sent.'} Send this one-time link to the administrator yourself. It works once and expires in 7 days.</p>
-                  <input readOnly aria-label="One-time set-password link" value={result.invite.link} onFocus={(e) => e.currentTarget.select()} className="w-full h-9 px-3 border border-[#D4D4CF] rounded text-[12px] bg-white text-[#171717] font-mono" />
-                  <button onClick={() => { navigator.clipboard?.writeText(result.invite.link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {}); }} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold">{copied ? 'Copied' : 'Copy link'}</button>
+                  <p className="text-[#8F6200]">{result.invite.email ? tr("s.NewOrganisationForm.theInvitationEmailCouldNot", { error: result.invite.email.error }) : tr("s.NewOrganisationForm.noEmailAddressWasGiven")}{' '}{tr("s.NewOrganisationForm.sendThisOneTimeLink")}</p>
+                  <input readOnly aria-label={tr("s.NewOrganisationForm.oneTimeSetPasswordLink")} value={result.invite.link} onFocus={(e) => e.currentTarget.select()} className="w-full h-9 px-3 border border-[#D4D4CF] rounded text-[12px] bg-white text-[#171717] font-mono" />
+                  <button onClick={() => { navigator.clipboard?.writeText(result.invite.link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {}); }} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold">{copied ? tr("s.NewOrganisationForm.copied") : tr("s.NewOrganisationForm.copyLink")}</button>
                 </>
               )
             ) : (
-              <p className="text-[12px] text-[#737373]">The password was set by the operator.</p>
+              <p className="text-[12px] text-[#737373]">{tr("s.NewOrganisationForm.thePasswordWasSetBy")}</p>
             )}
           </div>
         )}
         <div className="flex gap-2 pt-2">
-          <button onClick={onDone} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] text-white text-[13px] font-semibold">Back to organisations</button>
-          <button onClick={() => { setResult(null); setF(blank()); setSubmitted(false); codeTouched.current = false; }} className="px-4 py-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[13px] font-semibold">Create another</button>
+          <button onClick={onDone} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] text-white text-[13px] font-semibold">{tr("s.NewOrganisationForm.backToOrganisations")}</button>
+          <button onClick={() => { setResult(null); setF(blank()); setSubmitted(false); codeTouched.current = false; }} className="px-4 py-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[13px] font-semibold">{tr("s.NewOrganisationForm.createAnother")}</button>
         </div>
       </div>
     );
@@ -225,115 +226,115 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
       <div className="space-y-5 pb-24">
         {submitted && missing.length > 0 && (
           <div role="alert" className="text-[13px] rounded px-3.5 py-2.5 border bg-[#FCEBEC] text-[#BC3F3F] border-[#C84A4A]/20">
-            {missing.length} field{missing.length !== 1 ? 's' : ''} need attention: {missing.join(', ')}.
+            {missing.length} field{missing.length !== 1 ? 's' : ''}{' '}{tr("s.NewOrganisationForm.needAttention")}{' '}{missing.join(', ')}.
           </div>
         )}
         {serverError && <div role="alert" className="text-[13px] rounded px-3.5 py-2.5 border bg-[#FCEBEC] text-[#BC3F3F] border-[#C84A4A]/20">{serverError}</div>}
 
-        <Section id="s-org" title="Organisation" hint="Who the customer is. The code is used in sign-in and cannot be changed later.">
-          <Field label="Organisation name" required htmlFor="f-name" error={err('name')}>
-            <input id="f-name" className={inputCls} placeholder="e.g. Acme Services" value={f.name} onChange={(e) => {
+        <Section id="s-org" title={tr("s.NewOrganisationForm.organisation")} hint={tr("s.NewOrganisationForm.whoTheCustomerIsThe")}>
+          <Field label={tr("s.NewOrganisationForm.organisationName")} required htmlFor="f-name" error={err('name')}>
+            <input id="f-name" className={inputCls} placeholder={tr("s.NewOrganisationForm.eGAcmeServices")} value={f.name} onChange={(e) => {
               const name = e.target.value;
               setF((p) => ({ ...p, name, legalName: p.legalName || '', code: codeTouched.current ? p.code : name.replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase() }));
             }} />
           </Field>
-          <Field label="Legal entity name" required htmlFor="f-legalName" error={err('legalName')}>
-            <input id="f-legalName" className={inputCls} placeholder="e.g. Acme Services Private Limited" {...text('legalName')} />
+          <Field label={tr("s.NewOrganisationForm.legalEntityName")} required htmlFor="f-legalName" error={err('legalName')}>
+            <input id="f-legalName" className={inputCls} placeholder={tr("s.NewOrganisationForm.eGAcmeServicesPrivate")} {...text('legalName')} />
           </Field>
-          <Field label="Organisation code" required htmlFor="f-code" error={err('code')} hint="Letters and numbers, up to 40 characters.">
+          <Field label={tr("s.NewOrganisationForm.organisationCode")} required htmlFor="f-code" error={err('code')} hint={tr("s.NewOrganisationForm.lettersAndNumbersUpTo")}>
             <input id="f-code" className={inputCls} placeholder="ACME" value={f.code} onChange={(e) => { codeTouched.current = true; set('code', e.target.value.toUpperCase()); }} />
           </Field>
-          <Field label="Country" required htmlFor="f-country" error={err('country')}>
+          <Field label={tr("s.NewOrganisationForm.country")} required htmlFor="f-country" error={err('country')}>
             <select id="f-country" className={inputCls} value={f.country} onChange={(e) => pickCountry(e.target.value)}>
-              <option value="">Select a country</option>
+              <option value="">{tr("s.NewOrganisationForm.selectACountry")}</option>
               {countryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label="Industry" htmlFor="f-industry">
+          <Field label={tr("s.NewOrganisationForm.industry")} htmlFor="f-industry">
             <select id="f-industry" className={inputCls} {...text('industry')}>
-              <option value="">Select an industry</option>
+              <option value="">{tr("s.NewOrganisationForm.selectAnIndustry")}</option>
               {INDUSTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label="Company size (employees)" htmlFor="f-companySize">
+          <Field label={tr("s.NewOrganisationForm.companySizeEmployees")} htmlFor="f-companySize">
             <select id="f-companySize" className={inputCls} {...text('companySize')}>
-              <option value="">Select a size</option>
+              <option value="">{tr("s.NewOrganisationForm.selectASize")}</option>
               {SIZES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label="Registration or tax number" htmlFor="f-registrationId">
+          <Field label={tr("s.NewOrganisationForm.registrationOrTaxNumber")} htmlFor="f-registrationId">
             <input id="f-registrationId" className={inputCls} {...text('registrationId')} />
           </Field>
-          <Field label="Website" htmlFor="f-website">
+          <Field label={tr("s.NewOrganisationForm.website")} htmlFor="f-website">
             <input id="f-website" className={inputCls} placeholder="https://" {...text('website')} />
           </Field>
         </Section>
 
-        <Section id="s-contacts" title="Contacts" hint="Who we speak to about this account.">
-          <Field label="Primary contact name" required htmlFor="f-contactName" error={err('contactName')}>
+        <Section id="s-contacts" title={tr("s.NewOrganisationForm.contacts")} hint={tr("s.NewOrganisationForm.whoWeSpeakToAbout")}>
+          <Field label={tr("s.NewOrganisationForm.primaryContactName")} required htmlFor="f-contactName" error={err('contactName')}>
             <input id="f-contactName" className={inputCls} {...text('contactName')} />
           </Field>
-          <Field label="Primary contact email" required htmlFor="f-contactEmail" error={err('contactEmail')}>
-            <input id="f-contactEmail" type="email" className={inputCls} placeholder="name@company.com" {...text('contactEmail')} />
+          <Field label={tr("s.NewOrganisationForm.primaryContactEmail")} required htmlFor="f-contactEmail" error={err('contactEmail')}>
+            <input id="f-contactEmail" type="email" className={inputCls} placeholder={tr("s.NewOrganisationForm.nameCompanyCom")} {...text('contactEmail')} />
           </Field>
-          <Field label="Primary contact phone" htmlFor="f-contactPhone">
+          <Field label={tr("s.NewOrganisationForm.primaryContactPhone")} htmlFor="f-contactPhone">
             <input id="f-contactPhone" className={inputCls} placeholder="+91 98765 43210" {...text('contactPhone')} />
           </Field>
           <div className="hidden md:block" />
-          <Field label="Billing contact name" htmlFor="f-billingContactName">
+          <Field label={tr("s.NewOrganisationForm.billingContactName")} htmlFor="f-billingContactName">
             <input id="f-billingContactName" className={inputCls} {...text('billingContactName')} />
           </Field>
-          <Field label="Billing contact email" htmlFor="f-billingContactEmail" error={err('billingContactEmail')}>
+          <Field label={tr("s.NewOrganisationForm.billingContactEmail")} htmlFor="f-billingContactEmail" error={err('billingContactEmail')}>
             <input id="f-billingContactEmail" type="email" className={inputCls} {...text('billingContactEmail')} />
           </Field>
-          <Field label="Security contact name" htmlFor="f-securityContactName" hint="Receives security notices.">
+          <Field label={tr("s.NewOrganisationForm.securityContactName")} htmlFor="f-securityContactName" hint={tr("s.NewOrganisationForm.receivesSecurityNotices")}>
             <input id="f-securityContactName" className={inputCls} {...text('securityContactName')} />
           </Field>
-          <Field label="Security contact email" htmlFor="f-securityContactEmail" error={err('securityContactEmail')}>
+          <Field label={tr("s.NewOrganisationForm.securityContactEmail")} htmlFor="f-securityContactEmail" error={err('securityContactEmail')}>
             <input id="f-securityContactEmail" type="email" className={inputCls} {...text('securityContactEmail')} />
           </Field>
         </Section>
 
-        <Section id="s-address" title="Address">
-          <Field label="Registered address, line 1" htmlFor="f-addr1" wide><input id="f-addr1" className={inputCls} {...text('addr1')} /></Field>
-          <Field label="Line 2" htmlFor="f-addr2" wide><input id="f-addr2" className={inputCls} {...text('addr2')} /></Field>
-          <Field label="City" htmlFor="f-city"><input id="f-city" className={inputCls} {...text('city')} /></Field>
-          <Field label="State or region" htmlFor="f-state"><input id="f-state" className={inputCls} {...text('state')} /></Field>
-          <Field label="Postal code" htmlFor="f-postalCode"><input id="f-postalCode" className={inputCls} {...text('postalCode')} /></Field>
+        <Section id="s-address" title={tr("s.NewOrganisationForm.address")}>
+          <Field label={tr("s.NewOrganisationForm.registeredAddressLine1")} htmlFor="f-addr1" wide><input id="f-addr1" className={inputCls} {...text('addr1')} /></Field>
+          <Field label={tr("s.NewOrganisationForm.line2")} htmlFor="f-addr2" wide><input id="f-addr2" className={inputCls} {...text('addr2')} /></Field>
+          <Field label={tr("s.NewOrganisationForm.city")} htmlFor="f-city"><input id="f-city" className={inputCls} {...text('city')} /></Field>
+          <Field label={tr("s.NewOrganisationForm.stateOrRegion")} htmlFor="f-state"><input id="f-state" className={inputCls} {...text('state')} /></Field>
+          <Field label={tr("s.NewOrganisationForm.postalCode")} htmlFor="f-postalCode"><input id="f-postalCode" className={inputCls} {...text('postalCode')} /></Field>
           <div className="md:col-span-2 flex items-center gap-2">
             <input id="f-billingSame" type="checkbox" checked={f.billingSame} onChange={(e) => set('billingSame', e.target.checked)} />
-            <label htmlFor="f-billingSame" className="text-[13px] text-[#171717]">Billing address is the same as the registered address</label>
+            <label htmlFor="f-billingSame" className="text-[13px] text-[#171717]">{tr("s.NewOrganisationForm.billingAddressIsTheSame")}</label>
           </div>
           {!f.billingSame && (
             <>
-              <Field label="Billing address, line 1" htmlFor="f-bAddr1" wide><input id="f-bAddr1" className={inputCls} {...text('bAddr1')} /></Field>
-              <Field label="Line 2" htmlFor="f-bAddr2" wide><input id="f-bAddr2" className={inputCls} {...text('bAddr2')} /></Field>
-              <Field label="City" htmlFor="f-bCity"><input id="f-bCity" className={inputCls} {...text('bCity')} /></Field>
-              <Field label="State or region" htmlFor="f-bState"><input id="f-bState" className={inputCls} {...text('bState')} /></Field>
-              <Field label="Postal code" htmlFor="f-bPostalCode"><input id="f-bPostalCode" className={inputCls} {...text('bPostalCode')} /></Field>
+              <Field label={tr("s.NewOrganisationForm.billingAddressLine1")} htmlFor="f-bAddr1" wide><input id="f-bAddr1" className={inputCls} {...text('bAddr1')} /></Field>
+              <Field label={tr("s.NewOrganisationForm.line2")} htmlFor="f-bAddr2" wide><input id="f-bAddr2" className={inputCls} {...text('bAddr2')} /></Field>
+              <Field label={tr("s.NewOrganisationForm.city")} htmlFor="f-bCity"><input id="f-bCity" className={inputCls} {...text('bCity')} /></Field>
+              <Field label={tr("s.NewOrganisationForm.stateOrRegion")} htmlFor="f-bState"><input id="f-bState" className={inputCls} {...text('bState')} /></Field>
+              <Field label={tr("s.NewOrganisationForm.postalCode")} htmlFor="f-bPostalCode"><input id="f-bPostalCode" className={inputCls} {...text('bPostalCode')} /></Field>
             </>
           )}
         </Section>
 
-        <Section id="s-regional" title="Regional defaults" hint="Used as the starting point for the organisation and its first workspace.">
-          <Field label="Main site name" htmlFor="f-mainSiteName" hint="The first site is created for you from the country, time zone and company address above. Leave blank for “Head office”.">
-            <input id="f-mainSiteName" className={inputCls} placeholder="Head office" maxLength={80} {...text('mainSiteName')} />
+        <Section id="s-regional" title={tr("s.NewOrganisationForm.regionalDefaults")} hint={tr("s.NewOrganisationForm.usedAsTheStartingPoint")}>
+          <Field label={tr("s.NewOrganisationForm.mainSiteName")} htmlFor="f-mainSiteName" hint={tr("s.NewOrganisationForm.theFirstSiteIsCreated")}>
+            <input id="f-mainSiteName" className={inputCls} placeholder={tr("s.NewOrganisationForm.headOffice")} maxLength={80} {...text('mainSiteName')} />
           </Field>
-          <Field label="Timezone" required htmlFor="f-timezone">
+          <Field label={tr("s.NewOrganisationForm.timezone")} required htmlFor="f-timezone">
             <ZoneSelect id="f-timezone" value={f.timezone} onChange={(z) => setRegional('timezone', z)} />
           </Field>
-          <Field label="Currency" required htmlFor="f-currency">
+          <Field label={tr("s.NewOrganisationForm.currency")} required htmlFor="f-currency">
             <select id="f-currency" className={inputCls} value={f.currency} onChange={(e) => setRegional('currency', e.target.value)}>{currencies.map((z) => <option key={z} value={z}>{z}</option>)}</select>
           </Field>
-          <Field label="Language" htmlFor="f-locale">
+          <Field label={tr("s.NewOrganisationForm.language")} htmlFor="f-locale">
             <select id="f-locale" className={inputCls} value={f.locale} onChange={(e) => setRegional('locale', e.target.value)}>{LOCALES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </Field>
-          <Field label="Pay week starts on" required htmlFor="f-payWeekStart" hint="Weekly hours, days per week and overtime are counted from this day.">
+          <Field label={tr("s.NewOrganisationForm.payWeekStartsOn")} required htmlFor="f-payWeekStart" hint={tr("s.NewOrganisationForm.weeklyHoursDaysPerWeek")}>
             <select id="f-payWeekStart" className={inputCls} value={f.payWeekStart} onChange={(e) => setRegional('payWeekStart', e.target.value)}>{DAY_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select>
           </Field>
           <div className="md:col-span-2">
-            <div id="f-weekend" className="text-[12px] font-semibold text-[#171717] mb-1.5">Weekend days <span className="text-[#BC3F3F]">*</span></div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5" role="group" aria-label="Weekend days">
+            <div id="f-weekend" className="text-[12px] font-semibold text-[#171717] mb-1.5">{tr("s.NewOrganisationForm.weekendDays")}{' '}<span className="text-[#BC3F3F]">*</span></div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5" role="group" aria-label={tr("s.NewOrganisationForm.weekendDays")}>
               {DAY_NAMES.map((n, i) => {
                 const on = f.weekend.includes(i);
                 return (
@@ -343,82 +344,82 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
                 );
               })}
             </div>
-            <p className="text-[11px] text-[#737373] mt-1">Used for weekend pay, fair sharing of weekend shifts, and paid leave. It does not close anything: a 24x7 call centre is still scheduled on these days. Choose one to three days. A WFM group can use its own weekend later.</p>
+            <p className="text-[11px] text-[#737373] mt-1">{tr("s.NewOrganisationForm.usedForWeekendPayFair")}</p>
           </div>
-          <Field label="Labour-law pack" htmlFor="f-compliancePack" hint="Rules every schedule and rotation pattern is checked against. Suggested from the country; the customer can change it under Compliance Packs." wide>
+          <Field label={tr("s.NewOrganisationForm.labourLawPack")} htmlFor="f-compliancePack" hint={tr("s.NewOrganisationForm.rulesEveryScheduleAndRotation")} wide>
             <select id="f-compliancePack" className={inputCls} value={f.compliancePack} onChange={(e) => setRegional('compliancePack', e.target.value)}>
-              <option value="">None for now</option>
+              <option value="">{tr("s.NewOrganisationForm.noneForNow")}</option>
               {packs.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
             </select>
           </Field>
           <div className="md:col-span-2 flex items-center gap-2">
             <input id="f-addHolidays" type="checkbox" checked={f.addHolidays} disabled={!info} onChange={(e) => set('addHolidays', e.target.checked)} />
-            <label htmlFor="f-addHolidays" className="text-[13px] text-[#171717]">Add {f.country && info ? `${f.country}'s` : 'the country\'s'} public holidays for this year and next</label>
-            {!info && f.country && <span className="text-[11px] text-[#737373]">(not available for this country yet; the customer can add holidays themselves)</span>}
+            <label htmlFor="f-addHolidays" className="text-[13px] text-[#171717]">{tr("s.NewOrganisationForm.add")}{' '}{f.country && info ? tr("s.NewOrganisationForm.s", { country: f.country }) : tr("s.NewOrganisationForm.theCountryS")}{' '}{tr("s.NewOrganisationForm.publicHolidaysForThisYear")}</label>
+            {!info && f.country && <span className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.notAvailableForThisCountry")}</span>}
           </div>
-          {info && <p className="md:col-span-2 text-[11px] text-[#737373]">Suggested for {f.country}: change anything that differs for this customer.</p>}
+          {info && <p className="md:col-span-2 text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.suggestedForChangeAnythingThat", { country: f.country })}</p>}
         </Section>
 
-        <Section id="s-licence" title="Licence" hint="Choose the plan the customer bought and how many employees. The plan sets the rest. Plans are managed under Settings.">
-          <Field label="Plan" required htmlFor="f-planTier" error={err('planTier')}>
+        <Section id="s-licence" title={tr("s.NewOrganisationForm.licence")} hint={tr("s.NewOrganisationForm.chooseThePlanTheCustomer")}>
+          <Field label={tr("s.NewOrganisationForm.plan")} required htmlFor="f-planTier" error={err('planTier')}>
             <select id="f-planTier" className={inputCls} value={f.planTier} onChange={(e) => pickPlan(e.target.value)}>
               {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
             </select>
           </Field>
-          <Field label="Term" required htmlFor="f-term">
+          <Field label={tr("s.NewOrganisationForm.term")} required htmlFor="f-term">
             <select id="f-term" className={inputCls} value={f.isTrial ? 'trial' : f.term} disabled={f.isTrial} onChange={(e) => set('term', e.target.value)}>
-              {f.isTrial && <option value="trial">Trial ({plan?.trialDays ?? 30} days)</option>}
-              <option value="12">1 year</option><option value="24">2 years</option><option value="36">3 years</option><option value="custom">Choose the end date</option>
+              {f.isTrial && <option value="trial">{tr("s.NewOrganisationForm.trial")}{plan?.trialDays ?? 30}{' '}{tr("s.NewOrganisationForm.days")}</option>}
+              <option value="12">{tr("s.NewOrganisationForm.1Year")}</option><option value="24">{tr("s.NewOrganisationForm.2Years")}</option><option value="36">{tr("s.NewOrganisationForm.3Years")}</option><option value="custom">{tr("s.NewOrganisationForm.chooseTheEndDate")}</option>
             </select>
           </Field>
-          <Field label="Starts" required htmlFor="f-startDate">
+          <Field label={tr("s.NewOrganisationForm.starts")} required htmlFor="f-startDate">
             <input id="f-startDate" type="date" className={inputCls} {...text('startDate')} />
           </Field>
           {!f.isTrial && f.term === 'custom' ? (
-            <Field label="Ends" required htmlFor="f-endDate" error={err('endDate')}>
+            <Field label={tr("s.NewOrganisationForm.ends")} required htmlFor="f-endDate" error={err('endDate')}>
               <input id="f-endDate" type="date" className={inputCls} {...text('endDate')} />
             </Field>
           ) : (
             <div>
-              <div className="block text-[12px] font-semibold text-[#171717] mb-1">Ends</div>
-              <div id="f-endDate" tabIndex={-1} className="h-9 px-3 flex items-center border border-[#E5E5E0] rounded text-[13px] bg-[#FAFAF8] text-[#171717]">{licenceEnd || 'Choose a plan'}</div>
+              <div className="block text-[12px] font-semibold text-[#171717] mb-1">{tr("s.NewOrganisationForm.ends")}</div>
+              <div id="f-endDate" tabIndex={-1} className="h-9 px-3 flex items-center border border-[#E5E5E0] rounded text-[13px] bg-[#FAFAF8] text-[#171717]">{licenceEnd || tr("s.NewOrganisationForm.chooseAPlan")}</div>
               {err('endDate') && <p role="alert" className="text-[11px] text-[#BC3F3F] mt-1">{errors.endDate}</p>}
             </div>
           )}
           <div className="flex items-center gap-2 self-end h-9">
             <input id="f-isTrial" type="checkbox" checked={f.isTrial} onChange={(e) => set('isTrial', e.target.checked)} />
-            <label htmlFor="f-isTrial" className="text-[13px] text-[#171717]">This is a trial</label>
+            <label htmlFor="f-isTrial" className="text-[13px] text-[#171717]">{tr("s.NewOrganisationForm.thisIsATrial")}</label>
           </div>
 
           {plan && (
             <div className="md:col-span-2 border border-[#E5E5E0] rounded-lg bg-[#FAFAF8] p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-[13px] font-semibold text-[#171717]">{plan.name}{plan.isCustom ? ' (negotiated terms)' : ' includes'}</div>
+                  <div className="text-[13px] font-semibold text-[#171717]">{plan.name}{plan.isCustom ? tr("s.NewOrganisationForm.negotiatedTerms") : ' includes'}</div>
                   {plan.description && <p className="text-[12px] text-[#737373] mt-0.5">{plan.description}</p>}
                 </div>
                 {!plan.isCustom && (f.customise
-                  ? <button type="button" onClick={stopCustomise} className="text-[12px] font-semibold text-[#2A7553] hover:underline shrink-0">Back to the plan</button>
-                  : <button type="button" onClick={startCustomise} className="text-[12px] font-semibold text-[#2A7553] hover:underline shrink-0">Customise for this customer</button>)}
+                  ? <button type="button" onClick={stopCustomise} className="text-[12px] font-semibold text-[#2A7553] hover:underline shrink-0">{tr("s.NewOrganisationForm.backToThePlan")}</button>
+                  : <button type="button" onClick={startCustomise} className="text-[12px] font-semibold text-[#2A7553] hover:underline shrink-0">{tr("s.NewOrganisationForm.customiseForThisCustomer")}</button>)}
               </div>
               {!showLimits ? (
                 <>
                   <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[13px]">
-                    <div><dt className="text-[11px] text-[#737373]">Employee seats</dt><dd className="tabular-nums text-[#171717]">{plan.seatsMax.toLocaleString()}</dd></div>
-                    <div><dt className="text-[11px] text-[#737373]">User accounts</dt><dd className="tabular-nums text-[#171717]">{plan.maxUsers.toLocaleString()}</dd></div>
-                    <div><dt className="text-[11px] text-[#737373]">Sites</dt><dd className="tabular-nums text-[#171717]">{plan.maxSites.toLocaleString()}</dd></div>
-                    <div><dt className="text-[11px] text-[#737373]">Workspaces</dt><dd className="tabular-nums text-[#171717]">{plan.maxWorkspaces.toLocaleString()}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.employeeSeats")}</dt><dd className="tabular-nums text-[#171717]">{plan.seatsMax.toLocaleString()}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.userAccounts")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxUsers.toLocaleString()}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.sites")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxSites.toLocaleString()}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.workspaces")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxWorkspaces.toLocaleString()}</dd></div>
                   </dl>
-                  <div className="text-[12px] text-[#525252]"><span className="text-[#737373]">Modules: </span>{MODULE_LABELS.filter(([k]) => plan.modules.includes(k)).map(([, l]) => l).join(', ')}</div>
+                  <div className="text-[12px] text-[#525252]"><span className="text-[#737373]">{tr("s.NewOrganisationForm.modules")}{' '}</span>{MODULE_LABELS.filter(([k]) => plan.modules.includes(k)).map(([, l]) => l).join(', ')}</div>
                 </>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Field label="Employee seats" required htmlFor="f-maxEmployees" error={err('maxEmployees')}><input id="f-maxEmployees" type="number" min={1} className={inputCls} {...text('maxEmployees')} /></Field>
-                  <Field label="User accounts" required htmlFor="f-maxUsers" error={err('maxUsers')}><input id="f-maxUsers" type="number" min={1} className={inputCls} {...text('maxUsers')} /></Field>
-                  <Field label="Sites" required htmlFor="f-maxSites" error={err('maxSites')}><input id="f-maxSites" type="number" min={1} className={inputCls} {...text('maxSites')} /></Field>
-                  <Field label="Workspaces" required htmlFor="f-maxWorkspaces" error={err('maxWorkspaces')}><input id="f-maxWorkspaces" type="number" min={1} className={inputCls} {...text('maxWorkspaces')} /></Field>
+                  <Field label={tr("s.NewOrganisationForm.employeeSeats")} required htmlFor="f-maxEmployees" error={err('maxEmployees')}><input id="f-maxEmployees" type="number" min={1} className={inputCls} {...text('maxEmployees')} /></Field>
+                  <Field label={tr("s.NewOrganisationForm.userAccounts")} required htmlFor="f-maxUsers" error={err('maxUsers')}><input id="f-maxUsers" type="number" min={1} className={inputCls} {...text('maxUsers')} /></Field>
+                  <Field label={tr("s.NewOrganisationForm.sites")} required htmlFor="f-maxSites" error={err('maxSites')}><input id="f-maxSites" type="number" min={1} className={inputCls} {...text('maxSites')} /></Field>
+                  <Field label={tr("s.NewOrganisationForm.workspaces")} required htmlFor="f-maxWorkspaces" error={err('maxWorkspaces')}><input id="f-maxWorkspaces" type="number" min={1} className={inputCls} {...text('maxWorkspaces')} /></Field>
                   <div className="md:col-span-3">
-                    <div id="f-modules" tabIndex={-1} className="text-[12px] font-semibold text-[#171717] mb-1.5">Modules <span className="text-[#BC3F3F]">*</span></div>
+                    <div id="f-modules" tabIndex={-1} className="text-[12px] font-semibold text-[#171717] mb-1.5">{tr("s.NewOrganisationForm.modules2")}{' '}<span className="text-[#BC3F3F]">*</span></div>
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1.5">
                       {MODULE_LABELS.map(([k, label]) => (
                         <label key={k} className="flex items-center gap-2 text-[13px] text-[#171717]">
@@ -429,7 +430,7 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
                     {err('modules') && <p role="alert" className="text-[11px] text-[#BC3F3F] mt-1">{errors.modules}</p>}
                   </div>
                   <div className="md:col-span-3">
-                    <Field label={plan.isCustom ? 'Notes on the agreement (optional)' : 'Why this customer differs from the plan'} required={!plan.isCustom} htmlFor="f-customReason" error={err('customReason')} hint={plan.isCustom ? undefined : 'Recorded on the licence as custom terms.'}>
+                    <Field label={plan.isCustom ? tr("s.NewOrganisationForm.notesOnTheAgreementOptional") : tr("s.NewOrganisationForm.whyThisCustomerDiffersFrom")} required={!plan.isCustom} htmlFor="f-customReason" error={err('customReason')} hint={plan.isCustom ? undefined : tr("s.NewOrganisationForm.recordedOnTheLicenceAs")}>
                       <input id="f-customReason" className={inputCls} {...text('customReason')} />
                     </Field>
                   </div>
@@ -439,28 +440,28 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
           )}
         </Section>
 
-        <Section id="s-admin" title="First administrator" hint="The customer's own administrator. They get a one-time link to set their own password, by email if the mail server is set up under Settings.">
-          <Field label="Full name" required htmlFor="f-adminName" error={err('adminName')}>
+        <Section id="s-admin" title={tr("s.NewOrganisationForm.firstAdministrator")} hint={tr("s.NewOrganisationForm.theCustomerSOwnAdministrator")}>
+          <Field label={tr("s.NewOrganisationForm.fullName")} required htmlFor="f-adminName" error={err('adminName')}>
             <input id="f-adminName" className={inputCls} {...text('adminName')} />
           </Field>
-          <Field label="Email (used to sign in)" required htmlFor="f-adminEmail" error={err('adminEmail')}>
-            <input id="f-adminEmail" type="email" className={inputCls} placeholder="admin@company.com" {...text('adminEmail')} />
+          <Field label={tr("s.NewOrganisationForm.emailUsedToSignIn")} required htmlFor="f-adminEmail" error={err('adminEmail')}>
+            <input id="f-adminEmail" type="email" className={inputCls} placeholder={tr("s.NewOrganisationForm.adminCompanyCom")} {...text('adminEmail')} />
           </Field>
         </Section>
 
-        <Section id="s-internal" title="Internal" hint="For our own records. The customer never sees these.">
-          <Field label="Account owner" htmlFor="f-accountOwner" hint="Who looks after this customer.">
+        <Section id="s-internal" title={tr("s.NewOrganisationForm.internal")} hint={tr("s.NewOrganisationForm.forOurOwnRecordsThe")}>
+          <Field label={tr("s.NewOrganisationForm.accountOwner")} htmlFor="f-accountOwner" hint={tr("s.NewOrganisationForm.whoLooksAfterThisCustomer")}>
             <input id="f-accountOwner" className={inputCls} {...text('accountOwner')} />
           </Field>
-          <Field label="Contract or purchase order reference" htmlFor="f-contractRef">
+          <Field label={tr("s.NewOrganisationForm.contractOrPurchaseOrderReference")} htmlFor="f-contractRef">
             <input id="f-contractRef" className={inputCls} {...text('contractRef')} />
           </Field>
-          <Field label="Notes" htmlFor="f-internalNotes" wide>
+          <Field label={tr("s.NewOrganisationForm.notes")} htmlFor="f-internalNotes" wide>
             <textarea id="f-internalNotes" rows={3} className={`${inputCls} h-auto py-2`} {...text('internalNotes')} />
           </Field>
           <div className="md:col-span-2 flex items-center gap-2">
             <input id="f-termsAccepted" type="checkbox" checked={f.termsAccepted} onChange={(e) => set('termsAccepted', e.target.checked)} />
-            <label htmlFor="f-termsAccepted" className="text-[13px] text-[#171717]">The customer has accepted the terms and the data processing agreement</label>
+            <label htmlFor="f-termsAccepted" className="text-[13px] text-[#171717]">{tr("s.NewOrganisationForm.theCustomerHasAcceptedThe")}</label>
           </div>
         </Section>
       </div>
@@ -468,7 +469,7 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
       {/* Summary */}
       <aside className="xl:sticky xl:top-0 space-y-4">
         <div className="bg-white border border-[#E5E5E0] rounded-lg shadow-xs">
-          <div className="px-4 py-3 border-b border-[#E5E5E0] text-[14px] font-semibold text-[#171717]">Summary</div>
+          <div className="px-4 py-3 border-b border-[#E5E5E0] text-[14px] font-semibold text-[#171717]">{tr("s.NewOrganisationForm.summary")}</div>
           <dl className="p-4 space-y-2.5 text-[13px]">
             {([
               ['Organisation', f.name || 'Not set'],
@@ -483,15 +484,15 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
             ))}
           </dl>
           <div className="px-4 py-3 border-t border-[#E5E5E0] text-[12px]">
-            {missing.length === 0 ? <span className="text-[#2A7553] font-semibold">All required fields are filled in.</span> : <span className="text-[#8F6200]">{missing.length} required field{missing.length !== 1 ? 's' : ''} left.</span>}
+            {missing.length === 0 ? <span className="text-[#2A7553] font-semibold">{tr("s.NewOrganisationForm.allRequiredFieldsAreFilled")}</span> : <span className="text-[#8F6200]">{tr("s.NewOrganisationForm.requiredField", { length: missing.length })}{missing.length !== 1 ? 's' : ''} left.</span>}
           </div>
         </div>
       </aside>
 
       {/* Action bar */}
       <div className="fixed bottom-0 left-56 right-0 z-20 border-t border-[#E5E5E0] bg-white/95 backdrop-blur px-6 py-3 flex items-center justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-4 py-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[13px] font-semibold">Cancel</button>
-        <button type="submit" disabled={busy} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{busy ? 'Creating...' : 'Create organisation'}</button>
+        <button type="button" onClick={onCancel} className="px-4 py-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[13px] font-semibold">{tr("s.NewOrganisationForm.cancel")}</button>
+        <button type="submit" disabled={busy} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{busy ? tr("s.NewOrganisationForm.creating") : tr("s.NewOrganisationForm.createOrganisation")}</button>
       </div>
     </form>
   );

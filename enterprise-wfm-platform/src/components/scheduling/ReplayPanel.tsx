@@ -9,6 +9,7 @@ import { dec, ScheduleVersion } from '../../services/api';
 import { useApi } from '../forecasting/hooks';
 import { Btn, Card, Empty, Kpi, Pill, Select, Table } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 type Revision = { n: number; at: string; actorName: string; actorRole: string; kind: 'GENERATE' | 'EDIT' | 'PUBLISH'; summary: string; reason: string | null; coverage: number | null; underSlots: number | null; overtimeHours: number | null; paidHours: number | null; shifts: number | null; people: number | null; violations: number | null };
 type Replay = { version: ScheduleVersion; revisions: Revision[] };
 
@@ -28,7 +29,7 @@ export const ReplayPanel: React.FC<{ versions: ScheduleVersion[]; version: Sched
     return () => clearInterval(t);
   }, [playing, revs.length]);
 
-  if (!versions.length) return <Empty title="No schedule to replay yet">Generate a schedule first. Every change to it is recorded from then on.<div className="mt-3"><Btn variant="primary" onClick={() => go('generate-schedule')}>Generate Schedule</Btn></div></Empty>;
+  if (!versions.length) return <Empty title={tx("a.ReplayPanel.noScheduleToReplayYet")}>{tx("a.ReplayPanel.generateAScheduleFirstEvery")}<div className="mt-3"><Btn variant="primary" onClick={() => go('generate-schedule')}>{tx("a.ReplayPanel.generateSchedule")}</Btn></div></Empty>;
   const cur = revs[idx], prev = idx > 0 ? revs[idx - 1] : null;
   const hasNumbers = revs.some((r) => r.coverage !== null);
   const delta = (a: number | null | undefined, b: number | null | undefined, d = 1) => (a == null || b == null ? null : a - b === 0 ? '±0' : signed(a - b, d));
@@ -36,11 +37,11 @@ export const ReplayPanel: React.FC<{ versions: ScheduleVersion[]; version: Sched
 
   return (
     <div className="space-y-6">
-      <Card title="Schedule version" sub="Pick the version to replay. Only changes made since revision tracking began carry measured numbers."
-        actions={<Select value={version?.id ?? ''} onChange={(e) => select(e.target.value)} className="!w-auto" aria-label="Schedule version">{versions.map((v) => <option key={v.id} value={v.id}>{v.name} · {v.status.toLowerCase()}</option>)}</Select>}>
+      <Card title={tx("a.ReplayPanel.scheduleVersion")} sub={tx("a.ReplayPanel.pickTheVersionToReplay")}
+        actions={<Select value={version?.id ?? ''} onChange={(e) => select(e.target.value)} className="!w-auto" aria-label={tx("a.ReplayPanel.scheduleVersion")}>{versions.map((v) => <option key={v.id} value={v.id}>{tx(v.name)} · {v.status.toLowerCase()}</option>)}</Select>}>
         {error && <p className="text-[13px] text-[#BC3F3F]">{error}</p>}
-        {loading && !data && <p className="text-[13px] text-[#6B6B6B]">Loading history…</p>}
-        {data && !revs.length && <p className="text-[13px] text-[#6B6B6B]">Nothing has been recorded for this version.</p>}
+        {loading && !data && <p className="text-[13px] text-[#6B6B6B]">{tx("a.ReplayPanel.loadingHistory")}</p>}
+        {data && !revs.length && <p className="text-[13px] text-[#6B6B6B]">{tx("a.ReplayPanel.nothingHasBeenRecordedFor")}</p>}
       </Card>
 
       {cur && (
@@ -48,16 +49,16 @@ export const ReplayPanel: React.FC<{ versions: ScheduleVersion[]; version: Sched
           <div className="p-4 bg-[#FAFAF8] rounded-lg border border-[#E5E5E0] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <button onClick={() => { setPlaying(false); setIdx(0); }} className="p-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#F5F5F2]" title="Back to the first step"><Rewind className="w-4 h-4" /></button>
-                <button onClick={() => { if (idx >= revs.length - 1) setIdx(0); setPlaying((p) => !p); }} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] text-white text-[12px] font-semibold flex items-center gap-2">
-                  {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-white" />}{playing ? 'Pause' : 'Play'}
+                <button onClick={() => { setPlaying(false); setIdx(0); }} className="p-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#F5F5F2]" title={tx("a.ReplayPanel.backToTheFirstStep")}><Rewind className="w-4 h-4" /></button>
+                <button onClick={() => { if (idx >= revs.length - 1) setIdx(0); setPlaying((p) => !p); }} className="px-4 py-2 rounded bg-brand hover:bg-[#333] text-white text-[12px] font-semibold flex items-center gap-2">
+                  {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-white" />}{playing ? tx("a.ReplayPanel.pause") : tx("a.ReplayPanel.play")}
                 </button>
-                <button onClick={() => { setPlaying(false); setIdx(Math.min(revs.length - 1, idx + 1)); }} className="p-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#F5F5F2]" title="Next step"><FastForward className="w-4 h-4" /></button>
-                <Pill>Step {cur.n} of {revs.length}</Pill>
+                <button onClick={() => { setPlaying(false); setIdx(Math.min(revs.length - 1, idx + 1)); }} className="p-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#F5F5F2]" title={tx("a.ReplayPanel.nextStep")}><FastForward className="w-4 h-4" /></button>
+                <Pill>{tx("a.ReplayPanel.stepOf", { n: cur.n, length: revs.length })}</Pill>
               </div>
               <div className="text-[12px] text-[#6B6B6B] flex items-center gap-2 font-mono"><Clock className="w-3.5 h-3.5" />{when(cur.at)}</div>
             </div>
-            <input type="range" min={0} max={Math.max(0, revs.length - 1)} value={idx} onChange={(e) => { setPlaying(false); setIdx(+e.target.value); }} className="w-full h-2 bg-[#E5E5E0] rounded-lg appearance-none cursor-pointer accent-[#171717]" aria-label="Replay position" />
+            <input type="range" min={0} max={Math.max(0, revs.length - 1)} value={idx} onChange={(e) => { setPlaying(false); setIdx(+e.target.value); }} className="w-full h-2 bg-[#E5E5E0] rounded-lg appearance-none cursor-pointer accent-brand" aria-label={tx("a.ReplayPanel.replayPosition")} />
           </div>
 
           <Card>
@@ -65,23 +66,23 @@ export const ReplayPanel: React.FC<{ versions: ScheduleVersion[]; version: Sched
               <div>
                 <Pill tone={KIND[cur.kind].tone}>{KIND[cur.kind].label}</Pill>
                 <h2 className="text-[18px] font-bold text-[#171717] mt-2">{cur.summary}</h2>
-                {cur.reason && <p className="text-[13px] text-[#525252] mt-1 max-w-2xl">Reason given: {cur.reason}</p>}
+                {cur.reason && <p className="text-[13px] text-[#525252] mt-1 max-w-2xl">{tx("a.ReplayPanel.reasonGiven", { reason: cur.reason })}</p>}
               </div>
-              <div className="text-right">
+              <div className="text-end">
                 <div className="text-[12px] font-semibold text-[#171717] flex items-center gap-1.5 justify-end"><User className="w-3.5 h-3.5 text-[#6B6B6B]" />{cur.actorName}</div>
                 <div className="text-[11px] text-[#6B6B6B] font-mono">{cur.actorRole}</div>
               </div>
             </div>
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-              <Kpi label="Coverage" value={cur.coverage == null ? '–' : `${dec(cur.coverage)}%`} tone={cur.coverage == null ? undefined : cur.coverage >= 95 ? 'good' : cur.coverage >= 85 ? 'warn' : 'bad'} sub={prev ? `${delta(cur.coverage, prev.coverage) ?? '–'} points vs step ${prev.n}` : 'Share of required staff-time that is covered'} />
-              <Kpi label="Overtime scheduled" value={cur.overtimeHours == null ? '–' : `${dec(cur.overtimeHours)} h`} sub={prev ? `${delta(cur.overtimeHours, prev.overtimeHours) ?? '–'} h vs step ${prev.n}` : 'Hours above contract'} />
-              <Kpi label="Shifts / people" value={cur.shifts == null ? '–' : `${cur.shifts}${cur.people != null ? ` / ${cur.people}` : ''}`} sub={prev && cur.shifts != null && prev.shifts != null ? `${delta(cur.shifts, prev.shifts, 0)} shifts vs step ${prev.n}` : 'Rostered in this version'} />
-              <Kpi label="Rule violations" value={cur.violations == null ? '–' : cur.violations} tone={cur.violations == null ? undefined : cur.violations === 0 ? 'good' : 'bad'} sub={cur.violations === 0 ? 'Every rule is met' : 'Must be fixed before publishing'} />
+              <Kpi label={tx("a.ReplayPanel.coverage")} value={cur.coverage == null ? '–' : `${dec(cur.coverage)}%`} tone={cur.coverage == null ? undefined : cur.coverage >= 95 ? 'good' : cur.coverage >= 85 ? 'warn' : 'bad'} sub={prev ? `${delta(cur.coverage, prev.coverage) ?? '–'} points vs step ${prev.n}` : tx("a.ReplayPanel.shareOfRequiredStaffTime")} />
+              <Kpi label={tx("a.ReplayPanel.overtimeScheduled")} value={cur.overtimeHours == null ? '–' : `${dec(cur.overtimeHours)} h`} sub={prev ? `${delta(cur.overtimeHours, prev.overtimeHours) ?? '–'} h vs step ${prev.n}` : tx("a.ReplayPanel.hoursAboveContract")} />
+              <Kpi label={tx("a.ReplayPanel.shiftsPeople")} value={cur.shifts == null ? '–' : `${cur.shifts}${cur.people != null ? ` / ${cur.people}` : ''}`} sub={prev && cur.shifts != null && prev.shifts != null ? `${delta(cur.shifts, prev.shifts, 0)} shifts vs step ${prev.n}` : tx("a.ReplayPanel.rosteredInThisVersion")} />
+              <Kpi label={tx("a.ReplayPanel.ruleViolations")} value={cur.violations == null ? '–' : cur.violations} tone={cur.violations == null ? undefined : cur.violations === 0 ? 'good' : 'bad'} sub={cur.violations === 0 ? tx("a.ReplayPanel.everyRuleIsMet") : tx("a.ReplayPanel.mustBeFixedBeforePublishing")} />
             </div>
           </Card>
 
           {chart.length > 1 && (
-            <Card title="Coverage across the steps" sub="How each change moved coverage. The dashed line marks the step you are viewing.">
+            <Card title={tx("a.ReplayPanel.coverageAcrossTheSteps")} sub={tx("a.ReplayPanel.howEachChangeMovedCoverage")}>
               <div style={{ height: 200 }}>
                 <ResponsiveContainer>
                   <LineChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
@@ -96,18 +97,18 @@ export const ReplayPanel: React.FC<{ versions: ScheduleVersion[]; version: Sched
               </div>
             </Card>
           )}
-          {!hasNumbers && <p className="text-[12px] text-[#6B6B6B]">This version was changed before results were recorded per step, so only who, when and what are shown.</p>}
+          {!hasNumbers && <p className="text-[12px] text-[#6B6B6B]">{tx("a.ReplayPanel.thisVersionWasChangedBefore")}</p>}
 
-          <Card title="All steps">
+          <Card title={tx("a.ReplayPanel.allSteps")}>
             <Table head={['Step', 'When', 'Who', 'What', 'Reason', 'Coverage']} right={[5]}>
               {revs.map((r, i) => (
                 <tr key={r.n} onClick={() => { setPlaying(false); setIdx(i); }} className={`cursor-pointer hover:bg-[#FAFAF8] ${i === idx ? 'bg-[#FAFAF8]' : ''}`}>
                   <td className="p-3 font-mono">{r.n}</td>
                   <td className="p-3 whitespace-nowrap text-[#525252]">{when(r.at)}</td>
                   <td className="p-3">{r.actorName}<div className="text-[11px] text-[#6B6B6B]">{r.actorRole}</div></td>
-                  <td className="p-3"><Pill tone={KIND[r.kind].tone}>{KIND[r.kind].label}</Pill> <span className="ml-1">{r.summary}</span></td>
+                  <td className="p-3"><Pill tone={KIND[r.kind].tone}>{KIND[r.kind].label}</Pill> <span className="ms-1">{r.summary}</span></td>
                   <td className="p-3 text-[#525252]">{r.reason ?? '–'}</td>
-                  <td className="p-3 text-right font-mono">{r.coverage == null ? '–' : `${dec(r.coverage)}%`}</td>
+                  <td className="p-3 text-end font-mono">{r.coverage == null ? '–' : `${dec(r.coverage)}%`}</td>
                 </tr>
               ))}
             </Table>

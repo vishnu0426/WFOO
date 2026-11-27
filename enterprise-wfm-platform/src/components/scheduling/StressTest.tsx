@@ -8,6 +8,7 @@ import { api, dayName, dec, ScheduleVersion } from '../../services/api';
 import { CHART, LineChart } from '../forecasting/charts';
 import { Banner, Btn, Busy, Card, Field, Kpi, KpiRow, Pill, Select } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 type Sim = {
   from: string; to: string; target: number; answerSec: number; replications: number; wallSec: number; notes: string[];
   overall: { serviceLevel: number; serviceLevelCi?: [number, number]; replicationsRequested?: number; abandon: number; occupancy: number; offered: number; chanceOfMeetingTarget: number };
@@ -40,29 +41,29 @@ const WhatIfCard: React.FC<{ version: ScheduleVersion }> = ({ version }) => {
   };
   const toggle = (s: Sc) => setPicked(picked.some((p) => p.name === s.name) ? picked.filter((p) => p.name !== s.name) : [...picked, s].slice(0, 6));
   return (
-    <Card title="What if…" sub="Try different situations on the same days and see what each does to service, and about how many more or fewer people on the phones it would take to meet your target.">
+    <Card title={tx("a.StressTest.whatIf")} sub={tx("a.StressTest.tryDifferentSituationsOnThe")}>
       <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[13px]">{[...PRESETS, ...picked.filter((p) => !PRESETS.some((x) => x.name === p.name))].map((s) => <label key={s.name} className="flex items-center gap-1.5"><input type="checkbox" checked={picked.some((p) => p.name === s.name)} onChange={() => toggle(s)} />{s.name}</label>)}</div>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Your own"><input className="w-52 p-2 border border-[#E5E5E0] rounded text-[13px]" value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder="Name it" /></Field>
-        <Field label="Calls"><Select value={custom.volumePct} onChange={(e) => setCustom({ ...custom, volumePct: Number(e.target.value) })} className="!w-auto">{[-20, -10, 0, 10, 20, 30, 50].map((n) => <option key={n} value={n}>{n > 0 ? `+${n}%` : n === 0 ? 'as planned' : `${n}%`}</option>)}</Select></Field>
-        <Field label="Call length"><Select value={custom.ahtPct} onChange={(e) => setCustom({ ...custom, ahtPct: Number(e.target.value) })} className="!w-auto">{[-10, 0, 10, 20, 30].map((n) => <option key={n} value={n}>{n > 0 ? `+${n}%` : n === 0 ? 'as planned' : `${n}%`}</option>)}</Select></Field>
-        <Field label="People off"><Select value={custom.absencePercent} onChange={(e) => setCustom({ ...custom, absencePercent: Number(e.target.value) })} className="!w-auto">{[0, 5, 10, 20, 30].map((n) => <option key={n} value={n}>{n ? `${n}%` : 'as planned'}</option>)}</Select></Field>
-        <Btn disabled={custom.name.trim().length < 2 || picked.length >= 6} onClick={() => { setPicked([...picked, { ...custom, name: custom.name.trim() }]); setCustom({ name: '', volumePct: 0, ahtPct: 0, absencePercent: 0 }); }}>Add</Btn>
-        <Field label="Over"><Select value={days} onChange={(e) => setDays(Number(e.target.value))} className="!w-auto">{[1, 3, 7].map((n) => <option key={n} value={n}>{n} day{n > 1 ? 's' : ''}</option>)}</Select></Field>
-        <Btn variant="primary" disabled={busy || picked.length === 0} onClick={run}>{busy ? 'Trying them…' : 'Compare'}</Btn>
+        <Field label={tx("a.StressTest.yourOwn")}><input className="w-52 p-2 border border-[#E5E5E0] rounded text-[13px]" value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder={tx("a.StressTest.nameIt")} /></Field>
+        <Field label={tx("a.StressTest.calls")}><Select value={custom.volumePct} onChange={(e) => setCustom({ ...custom, volumePct: Number(e.target.value) })} className="!w-auto">{[-20, -10, 0, 10, 20, 30, 50].map((n) => <option key={n} value={n}>{n > 0 ? `+${n}%` : n === 0 ? tx("a.StressTest.asPlanned") : `${n}%`}</option>)}</Select></Field>
+        <Field label={tx("a.StressTest.callLength")}><Select value={custom.ahtPct} onChange={(e) => setCustom({ ...custom, ahtPct: Number(e.target.value) })} className="!w-auto">{[-10, 0, 10, 20, 30].map((n) => <option key={n} value={n}>{n > 0 ? `+${n}%` : n === 0 ? tx("a.StressTest.asPlanned") : `${n}%`}</option>)}</Select></Field>
+        <Field label={tx("a.StressTest.peopleOff")}><Select value={custom.absencePercent} onChange={(e) => setCustom({ ...custom, absencePercent: Number(e.target.value) })} className="!w-auto">{[0, 5, 10, 20, 30].map((n) => <option key={n} value={n}>{n ? `${n}%` : tx("a.StressTest.asPlanned")}</option>)}</Select></Field>
+        <Btn disabled={custom.name.trim().length < 2 || picked.length >= 6} onClick={() => { setPicked([...picked, { ...custom, name: custom.name.trim() }]); setCustom({ name: '', volumePct: 0, ahtPct: 0, absencePercent: 0 }); }}>{tx("a.StressTest.add")}</Btn>
+        <Field label={tx("a.StressTest.over")}><Select value={days} onChange={(e) => setDays(Number(e.target.value))} className="!w-auto">{[1, 3, 7].map((n) => <option key={n} value={n}>{n} day{n > 1 ? 's' : ''}</option>)}</Select></Field>
+        <Btn variant="primary" disabled={busy || picked.length === 0} onClick={run}>{busy ? tx("a.StressTest.tryingThem") : tx("a.StressTest.compare")}</Btn>
       </div>
       {busy && <Busy text="Playing each situation several times. This takes a minute or two." />}
       {err && <Banner kind="warn">{err}</Banner>}
       {out && !busy && (
         <div className="overflow-x-auto"><table className="w-full text-[12px]">
-          <thead className="text-left text-[#6B6B6B]"><tr><th className="py-1">Situation</th><th>Answered in time</th><th>Chance of meeting {pct(out.target)}</th><th>Hang up</th><th>Busy</th><th>What it takes</th></tr></thead>
+          <thead className="text-start text-[#6B6B6B]"><tr><th className="py-1">{tx("a.StressTest.situation")}</th><th>{tx("a.StressTest.answeredInTime")}</th><th>{tx("a.StressTest.chanceOfMeeting")}{' '}{pct(out.target)}</th><th>{tx("a.StressTest.hangUp")}</th><th>{tx("a.StressTest.busy")}</th><th>{tx("a.StressTest.whatItTakes")}</th></tr></thead>
           <tbody>{out.scenarios.map((s) => (
             <tr key={s.name} className="border-t border-[#E5E5E0] align-top">
-              <td className="py-1.5 font-semibold">{s.name}<div className="text-[11px] font-normal text-[#6B6B6B]">{[s.volumePct && `${s.volumePct > 0 ? '+' : ''}${s.volumePct}% calls`, s.ahtPct && `${s.ahtPct > 0 ? '+' : ''}${s.ahtPct}% call length`, s.absencePercent && `${s.absencePercent}% off`].filter(Boolean).join(' · ') || 'the plan as it is'}</div></td>
+              <td className="py-1.5 font-semibold">{s.name}<div className="text-[11px] font-normal text-[#6B6B6B]">{[s.volumePct && `${s.volumePct > 0 ? '+' : ''}${s.volumePct}% calls`, s.ahtPct && `${s.ahtPct > 0 ? '+' : ''}${s.ahtPct}% call length`, s.absencePercent && `${s.absencePercent}% off`].filter(Boolean).join(' · ') || tx("a.StressTest.thePlanAsItIs")}</div></td>
               <td className="tabular-nums"><Pill tone={s.meetsTarget ? 'good' : 'bad'}>{pct(s.serviceLevel)}</Pill></td><td className="tabular-nums">{pct(s.chanceOfMeetingTarget)}</td><td className="tabular-nums">{pct(s.abandon, 1)}</td><td className="tabular-nums">{pct(s.occupancy)}</td>
-              <td className="max-w-xs">{s.verdict}{s.peopleNeededChangeFte !== null && s.peopleNeededChangePercent !== 0 && <div className="text-[11px] text-[#6B6B6B]">about {s.peopleNeededChangeFte > 0 ? '+' : ''}{dec(s.peopleNeededChangeFte, 1)} people of the {out.scheduledPeople} scheduled</div>}</td>
+              <td className="max-w-xs">{s.verdict}{s.peopleNeededChangeFte !== null && s.peopleNeededChangePercent !== 0 && <div className="text-[11px] text-[#6B6B6B]">about {s.peopleNeededChangeFte > 0 ? '+' : ''}{dec(s.peopleNeededChangeFte, 1)}{' '}{tx("a.StressTest.peopleOfTheScheduled", { scheduledPeople: out.scheduledPeople })}</div>}</td>
             </tr>))}</tbody>
-        </table><ul className="text-[11px] text-[#6B6B6B] list-disc ml-4 mt-2">{out.notes.map((n) => <li key={n}>{n}</li>)}</ul></div>
+        </table><ul className="text-[11px] text-[#6B6B6B] list-disc ms-4 mt-2">{out.notes.map((n) => <li key={n}>{n}</li>)}</ul></div>
       )}
     </Card>
   );
@@ -94,51 +95,51 @@ export const StressTest: React.FC<{ version: ScheduleVersion }> = ({ version }) 
 
   return (
     <>
-    <Card title="Stress test" sub="Plays the days many times over with calls arriving at random, the forecast wrong by some amount and people giving up if they wait too long. Shows how often each day would meet its service target, and how a poor day looks, instead of one average.">
+    <Card title={tx("a.StressTest.stressTest")} sub={tx("a.StressTest.playsTheDaysManyTimes")}>
       <div className="flex flex-wrap items-start gap-3">
-        <Field label="Starting"><Select value={from} onChange={(e) => setFrom(e.target.value)} className="!w-auto">{dayList(version).map((d) => <option key={d} value={d}>{dayName(d)}</option>)}</Select></Field>
-        <Field label="For"><Select value={days} onChange={(e) => setDays(Number(e.target.value))} className="!w-auto">{[1, 3, 7, 14].map((n) => <option key={n} value={n}>{n} day{n > 1 ? 's' : ''}</option>)}</Select></Field>
-        <Field label="Forecast could be off by" hint="Typical error on a day"><Select value={error} onChange={(e) => setErr(Number(e.target.value))} className="!w-auto">{[0, 10, 20, 30].map((n) => <option key={n} value={n}>{n === 0 ? 'Exactly right' : `About ${n}%`}</option>)}</Select></Field>
-        <Field label="People who don't turn up" hint="On top of planned breaks"><Select value={absence} onChange={(e) => setAbsence(Number(e.target.value))} className="!w-auto">{[0, 5, 10, 15, 25].map((n) => <option key={n} value={n}>{n === 0 ? 'Everyone comes in' : `${n}%`}</option>)}</Select></Field>
-        <Btn variant="primary" className="mt-[22px]" disabled={busy} onClick={run}>{busy ? 'Running…' : sim ? 'Run again' : 'Run the stress test'}</Btn>
+        <Field label={tx("a.StressTest.starting")}><Select value={from} onChange={(e) => setFrom(e.target.value)} className="!w-auto">{dayList(version).map((d) => <option key={d} value={d}>{dayName(d)}</option>)}</Select></Field>
+        <Field label={tx("a.StressTest.for")}><Select value={days} onChange={(e) => setDays(Number(e.target.value))} className="!w-auto">{[1, 3, 7, 14].map((n) => <option key={n} value={n}>{n} day{n > 1 ? 's' : ''}</option>)}</Select></Field>
+        <Field label={tx("a.StressTest.forecastCouldBeOffBy")} hint={tx("a.StressTest.typicalErrorOnADay")}><Select value={error} onChange={(e) => setErr(Number(e.target.value))} className="!w-auto">{[0, 10, 20, 30].map((n) => <option key={n} value={n}>{n === 0 ? tx("a.StressTest.exactlyRight") : tx("a.StressTest.about", { n })}</option>)}</Select></Field>
+        <Field label={tx("a.StressTest.peopleWhoDonTTurn")} hint={tx("a.StressTest.onTopOfPlannedBreaks")}><Select value={absence} onChange={(e) => setAbsence(Number(e.target.value))} className="!w-auto">{[0, 5, 10, 15, 25].map((n) => <option key={n} value={n}>{n === 0 ? tx("a.StressTest.everyoneComesIn") : `${n}%`}</option>)}</Select></Field>
+        <Btn variant="primary" className="mt-[22px]" disabled={busy} onClick={run}>{busy ? tx("a.StressTest.running") : sim ? tx("a.StressTest.runAgain") : tx("a.StressTest.runTheStressTest")}</Btn>
       </div>
       {busy && <Busy text="Playing the days…" />}
       {problem && <Banner kind="warn">{problem}</Banner>}
       {sim && !busy && (
         <>
           <KpiRow>
-            <Kpi label="Calls answered in time" value={pct(sim.overall.serviceLevel)} tone={sim.overall.serviceLevel >= sim.target ? 'good' : sim.overall.serviceLevel >= sim.target - 0.1 ? 'warn' : 'bad'} sub={`target ${pct(sim.target)} within ${sim.answerSec}s${sim.overall.serviceLevelCi ? ` · 95% sure it is between ${pct(sim.overall.serviceLevelCi[0])} and ${pct(sim.overall.serviceLevelCi[1])}` : ''}`} />
-            <Kpi label="Chance of meeting the target" value={pct(sim.overall.chanceOfMeetingTarget)} tone={sim.overall.chanceOfMeetingTarget >= 0.8 ? 'good' : sim.overall.chanceOfMeetingTarget >= 0.5 ? 'warn' : 'bad'} sub={`over ${sim.replications} random runs`} />
-            <Kpi label="Callers who hang up" value={pct(sim.overall.abandon, 1)} tone={sim.overall.abandon <= 0.05 ? 'good' : sim.overall.abandon <= 0.1 ? 'warn' : 'bad'} />
-            <Kpi label="Busy on calls" value={pct(sim.overall.occupancy)} tone={sim.overall.occupancy > 0.9 ? 'bad' : sim.overall.occupancy > 0.85 ? 'warn' : undefined} sub="of the time people are on the phones" />
-            <Kpi label="Days short of target" value={`${bad} of ${sim.days.length}`} tone={bad ? 'bad' : 'good'} />
+            <Kpi label={tx("a.StressTest.callsAnsweredInTime")} value={pct(sim.overall.serviceLevel)} tone={sim.overall.serviceLevel >= sim.target ? 'good' : sim.overall.serviceLevel >= sim.target - 0.1 ? 'warn' : 'bad'} sub={`target ${pct(sim.target)} within ${sim.answerSec}s${sim.overall.serviceLevelCi ? ` · 95% sure it is between ${pct(sim.overall.serviceLevelCi[0])} and ${pct(sim.overall.serviceLevelCi[1])}` : ''}`} />
+            <Kpi label={tx("a.StressTest.chanceOfMeetingTheTarget")} value={pct(sim.overall.chanceOfMeetingTarget)} tone={sim.overall.chanceOfMeetingTarget >= 0.8 ? 'good' : sim.overall.chanceOfMeetingTarget >= 0.5 ? 'warn' : 'bad'} sub={tx("a.StressTest.overRandomRuns", { replications: sim.replications })} />
+            <Kpi label={tx("a.StressTest.callersWhoHangUp")} value={pct(sim.overall.abandon, 1)} tone={sim.overall.abandon <= 0.05 ? 'good' : sim.overall.abandon <= 0.1 ? 'warn' : 'bad'} />
+            <Kpi label={tx("a.StressTest.busyOnCalls")} value={pct(sim.overall.occupancy)} tone={sim.overall.occupancy > 0.9 ? 'bad' : sim.overall.occupancy > 0.85 ? 'warn' : undefined} sub={tx("a.StressTest.ofTheTimePeopleAre")} />
+            <Kpi label={tx("a.StressTest.daysShortOfTarget")} value={`${bad} of ${sim.days.length}`} tone={bad ? 'bad' : 'good'} />
           </KpiRow>
           <table className="w-full text-[12px]">
-            <thead className="text-left text-[#6B6B6B]"><tr><th className="py-1">Day</th><th>Answered in time</th><th>A poor day</th><th>Hang up</th><th>Busy</th><th>Calls</th><th /></tr></thead>
+            <thead className="text-start text-[#6B6B6B]"><tr><th className="py-1">{tx("a.StressTest.day")}</th><th>{tx("a.StressTest.answeredInTime")}</th><th>{tx("a.StressTest.aPoorDay")}</th><th>{tx("a.StressTest.hangUp")}</th><th>{tx("a.StressTest.busy")}</th><th>{tx("a.StressTest.calls")}</th><th /></tr></thead>
             <tbody>
               {sim.days.map((d) => (
                 <tr key={d.day} className={`border-t border-[#E5E5E0] cursor-pointer ${view === d.day ? 'bg-[#FAFAF8]' : ''}`} onClick={() => setView(d.day)}>
                   <td className="py-1.5 font-medium">{dayName(d.day)}</td><td className="tabular-nums">{pct(d.serviceLevel)}</td><td className="tabular-nums text-[#6B6B6B]">{pct(d.badDayServiceLevel)}</td>
                   <td className="tabular-nums">{pct(d.abandon, 1)}</td><td className="tabular-nums">{pct(d.occupancy)}</td><td className="tabular-nums">{d.offered.toLocaleString()}</td>
-                  <td><Pill tone={d.meetsTarget ? 'good' : 'bad'}>{d.meetsTarget ? 'Meets target' : 'Short'}</Pill></td>
+                  <td><Pill tone={d.meetsTarget ? 'good' : 'bad'}>{d.meetsTarget ? tx("a.StressTest.meetsTarget") : tx("a.StressTest.short")}</Pill></td>
                 </tr>
               ))}
             </tbody>
           </table>
           {slice.length > 0 && (
             <div>
-              <div className="text-[12px] font-semibold mb-1">{dayName(view)}: service level through the day</div>
+              <div className="text-[12px] font-semibold mb-1">{dayName(view)}{tx("a.StressTest.serviceLevelThroughTheDay")}</div>
               <LineChart height={240} leftLabel="% answered in time" labels={slice.map((i) => hhmm(i.slot))} xEvery={4}
                 series={[
                   { name: 'Typical', color: CHART.forecast, values: slice.map((i) => Math.round(i.serviceLevel * 100)) },
                   { name: 'A poor day', color: CHART.agents, kind: 'dashed', values: slice.map((i) => Math.round(i.badServiceLevel * 100)) },
                   { name: 'Target', color: CHART.baseline, kind: 'dashed', values: slice.map(() => Math.round(sim.target * 100)) },
                 ]}
-                tooltip={(k) => <span>{slice[k].agents} on the phones · {slice[k].offered} calls · wait {slice[k].asaSec}s · {pct(slice[k].abandon)} hang up</span>} />
-              <p className="text-[11px] text-[#6B6B6B] mt-1">{open.filter((i) => i.belowTarget).length} of {open.length} busy quarter-hours would miss the target on a typical day.</p>
+                tooltip={(k) => <span>{slice[k].agents}{' '}{tx("a.StressTest.onThePhones")}{' '}{slice[k].offered}{' '}{tx("a.StressTest.callsWait")}{' '}{slice[k].asaSec}{tx("a.StressTest.s")}{' '}{pct(slice[k].abandon)}{' '}{tx("a.StressTest.hangUp2")}</span>} />
+              <p className="text-[11px] text-[#6B6B6B] mt-1">{open.filter((i) => i.belowTarget).length}{' '}{tx("a.StressTest.ofBusyQuarterHoursWould", { length: open.length })}</p>
             </div>
           )}
-          <ul className="text-[11px] text-[#6B6B6B] list-disc ml-4">{sim.notes.map((n) => <li key={n}>{n}</li>)}<li>{sim.replications} random runs in {sim.wallSec}s.</li></ul>
+          <ul className="text-[11px] text-[#6B6B6B] list-disc ms-4">{sim.notes.map((n) => <li key={n}>{n}</li>)}<li>{tx("a.StressTest.randomRunsInS", { replications: sim.replications, wallSec: sim.wallSec })}</li></ul>
         </>
       )}
     </Card>

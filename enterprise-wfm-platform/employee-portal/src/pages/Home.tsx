@@ -5,7 +5,9 @@
 import React, { useEffect, useState } from 'react';
 import { Bid, DaySummary, Home as HomeDto, Profile, RequestPrefill, Shift, TimeOffBalance } from '../types';
 import { useLoad, Card, Busy, Banner, Btn, Pill, Stat, hm, dayLabel, contrastText } from '../ui';
+import { YourClock } from '../YourClock';
 
+import { t as tr } from '../i18n';
 type Tab = 'schedule' | 'inbox' | 'profile';
 type Go = (p: RequestPrefill) => void;
 
@@ -25,7 +27,7 @@ export function shiftStatus(shift: Pick<Shift, 'startTime' | 'endTime' | 'overni
   const start = toMin(shift.startTime), end = toMin(shift.endTime) + (shift.overnight ? 24 * 60 : 0);
   if (now < start) return { text: `Starts in ${span(start - now)}`, tone: 'info' };
   if (now < end) return { text: `On shift now · ends in ${span(end - now)}`, tone: 'good' };
-  return { text: 'Finished for today', tone: 'neutral' };
+  return { text: tr("p.Home.finishedForToday"), tone: 'neutral' };
 }
 
 const TodayCard: React.FC<{ home: HomeDto; today: DaySummary | null }> = ({ home, today }) => {
@@ -35,9 +37,10 @@ const TodayCard: React.FC<{ home: HomeDto; today: DaySummary | null }> = ({ home
   if (s) {
     const st = shiftStatus(s, now);
     return (
-      <Card title="Today" actions={<Pill tone={st.tone}>{st.text}</Pill>} style={{ borderTop: `3px solid ${s.color}` }}>
+      <Card title={tr("p.Home.today")} actions={<Pill tone={st.tone}>{st.text}</Pill>} style={{ borderTop: `3px solid ${s.color}` }}>
         <div className="text-[24px] font-semibold text-[#171717]">{hm(s.startTime)} – {hm(s.endTime)}</div>
-        <div className="text-[12px] text-[#6B6B6B]">{dayLabel(s.day)}{s.template ? ` · ${s.template}` : ''}{s.overnight ? ' · ends after midnight' : ''} · {s.paidHours} h paid</div>
+        <YourClock shift={s} />
+        <div className="text-[12px] text-[#6B6B6B]">{dayLabel(s.day)}{s.template ? ` · ${s.template}` : ''}{s.overnight ? tr("p.Home.endsAfterMidnight") : ''}{' '}{tr("p.Home.hPaid", { paidHours: s.paidHours })}</div>
         {s.activities.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {s.activities.map((a, i) => <span key={i} className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: a.color, color: contrastText(a.color) }}>{a.type[0] + a.type.slice(1).toLowerCase()} {hm(a.startTime)}</span>)}
@@ -52,11 +55,11 @@ const TodayCard: React.FC<{ home: HomeDto; today: DaySummary | null }> = ({ home
     ? leave.status === 'APPROVED' ? ['On approved leave', 'Enjoy your time off.'] : ['Time off requested', 'You asked for today off. It is waiting for a decision.']
     : home.publishedToday ? ['Day off', 'You are not scheduled today. Enjoy your day.']
     : ['No schedule yet', 'Your schedule for today has not been published. Your manager will publish it, and you will be told.'];
-  return <Card title="Today"><div className="text-[18px] font-semibold text-[#171717]">{title}</div><div className="text-[13px] text-[#6B6B6B]">{text}</div></Card>;
+  return <Card title={tr("p.Home.today")}><div className="text-[18px] font-semibold text-[#171717]">{title}</div><div className="text-[13px] text-[#6B6B6B]">{text}</div></Card>;
 };
 
 const WeekStrip: React.FC<{ days: DaySummary[]; today: string; onOpen: () => void }> = ({ days, today, onOpen }) => (
-  <Card title="This week" actions={<button onClick={onOpen} className="text-[12px] text-[#6B6B6B] underline hover:text-[#171717]">Open schedule</button>}>
+  <Card title={tr("p.Home.thisWeek")} actions={<button onClick={onOpen} className="text-[12px] text-[#6B6B6B] underline hover:text-[#171717]">{tr("p.Home.openSchedule")}</button>}>
     <div className="grid grid-cols-7 gap-1.5">
       {days.map((d) => {
         const isToday = d.day === today, dt = new Date(`${d.day}T00:00:00`);
@@ -106,17 +109,17 @@ export const Home: React.FC<{ name: string; onNavigate: (tab: Tab) => void; onGo
   return (
     <div className="space-y-5">
       <div>
-        <div className="text-[20px] font-semibold text-[#171717]">Hi, {name.split(' ')[0]}</div>
+        <div className="text-[20px] font-semibold text-[#171717]">{tr("p.Home.hi")}{' '}{name.split(' ')[0]}</div>
         <div className="text-[12px] text-[#6B6B6B]">{dayLabel(data.today)}</div>
       </div>
 
-      <Card title="Needs your attention">
-        {attention.length === 0 ? <div className="text-[13px] text-[#6B6B6B]">You are all caught up.</div> : (
+      <Card title={tr("p.Home.needsYourAttention")}>
+        {attention.length === 0 ? <div className="text-[13px] text-[#6B6B6B]">{tr("p.Home.youAreAllCaughtUp")}</div> : (
           <div className="divide-y divide-[#F0F0EC]">
             {attention.map((a) => (
-              <button key={a.one} onClick={a.go} className="w-full flex items-center justify-between py-2 text-[13px] text-[#171717] text-left">
+              <button key={a.one} onClick={a.go} className="w-full flex items-center justify-between py-2 text-[13px] text-[#171717] text-start">
                 <span><b>{a.n}</b> {a.n === 1 ? a.one : a.many}</span>
-                <Pill tone={a.tone}>Open</Pill>
+                <Pill tone={a.tone}>{tr("p.Home.open")}</Pill>
               </button>
             ))}
           </div>
@@ -128,26 +131,27 @@ export const Home: React.FC<{ name: string; onNavigate: (tab: Tab) => void; onGo
           <TodayCard home={data} today={today} />
           {upcomingNote && <Banner kind="warn">{upcomingNote}</Banner>}
           {data.nextShift && data.nextShift.day !== data.todayShift?.day && (
-            <Card title="Next shift" style={{ borderTop: `3px solid ${data.nextShift.color}` }}>
+            <Card title={tr("p.Home.nextShift")} style={{ borderTop: `3px solid ${data.nextShift.color}` }}>
               <div className="text-[18px] font-semibold text-[#171717]">{hm(data.nextShift.startTime)} – {hm(data.nextShift.endTime)}</div>
-              <div className="text-[12px] text-[#6B6B6B]">{dayLabel(data.nextShift.day)}{data.nextShift.template ? ` · ${data.nextShift.template}` : ''}{data.nextShift.overnight ? ' · ends after midnight' : ''}</div>
+              <YourClock shift={data.nextShift} />
+              <div className="text-[12px] text-[#6B6B6B]">{dayLabel(data.nextShift.day)}{data.nextShift.template ? ` · ${data.nextShift.template}` : ''}{data.nextShift.overnight ? tr("p.Home.endsAfterMidnight") : ''}</div>
             </Card>
           )}
           {week.data ? <WeekStrip days={week.data.days} today={data.today} onOpen={() => onNavigate('schedule')} /> : week.error ? <Banner kind="err">{week.error}</Banner> : null}
         </div>
         <div className="space-y-3">
-          <Stat label="Hours this week" value={`${data.weekHours}${contract ? ` of ${contract}` : ''} h`} sub={contract ? `${Math.round((data.weekHours / contract) * 100)}% of your contract` : 'scheduled'} color="var(--color-accent)" />
-          {worked !== null && <Stat label="Days worked this week" value={`${worked} of 7`} color="#4F6F8F" />}
-          {vacation && <Stat label="Vacation left" value={`${vacation.remainingDays} day${vacation.remainingDays === 1 ? '' : 's'}`} sub={`${vacation.usedDays} of ${vacation.entitledDays} used`} color="#2F7D5A" />}
+          <Stat label={tr("p.Home.hoursThisWeek")} value={`${data.weekHours}${contract ? ` of ${contract}` : ''} h`} sub={contract ? `${Math.round((data.weekHours / contract) * 100)}% of your contract` : 'scheduled'} color="var(--color-accent)" />
+          {worked !== null && <Stat label={tr("p.Home.daysWorkedThisWeek")} value={`${worked} of 7`} color="#4F6F8F" />}
+          {vacation && <Stat label={tr("p.Home.vacationLeft")} value={`${vacation.remainingDays} day${vacation.remainingDays === 1 ? '' : 's'}`} sub={tr("p.Home.ofUsed", { usedDays: vacation.usedDays, entitledDays: vacation.entitledDays })} color="#2F7D5A" />}
         </div>
       </div>
 
-      <Card title="Quick actions">
+      <Card title={tr("p.Home.quickActions")}>
         <div className="flex flex-wrap gap-2">
-          <Btn variant="primary" onClick={() => onGo({ tab: 'timeoff' })}>Request time off</Btn>
-          <Btn onClick={() => onGo({ tab: 'swaps' })}>Change a shift</Btn>
-          <Btn onClick={() => onGo({ tab: 'opportunities' })}>Open shifts and offers</Btn>
-          <Btn onClick={() => onNavigate('profile')}>My availability</Btn>
+          <Btn variant="primary" onClick={() => onGo({ tab: 'timeoff' })}>{tr("p.Home.requestTimeOff")}</Btn>
+          <Btn onClick={() => onGo({ tab: 'swaps' })}>{tr("p.Home.changeAShift")}</Btn>
+          <Btn onClick={() => onGo({ tab: 'opportunities' })}>{tr("p.Home.openShiftsAndOffers")}</Btn>
+          <Btn onClick={() => onNavigate('profile')}>{tr("p.Home.myAvailability")}</Btn>
         </div>
       </Card>
     </div>

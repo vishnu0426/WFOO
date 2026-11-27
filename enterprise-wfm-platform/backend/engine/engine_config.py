@@ -9,6 +9,12 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+# One maths-library thread per process, unless the operator says otherwise. The forecast runs in several worker processes, and numpy/statsmodels would otherwise start one
+# thread per core in EACH of them: on an 8-core server, 4 workers became ~90 threads (load 22, a 14-day forecast took 263 s instead of under a minute). These are read when the
+# library is first imported, so they are set here, before anything imports numpy, and the worker processes inherit them. A value set in the environment still wins.
+for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_name, "1")
+
 
 class ConfigError(RuntimeError):
     """One or more settings cannot be used. The message lists every one of them."""

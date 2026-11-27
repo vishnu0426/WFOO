@@ -5,6 +5,7 @@ import { me, requires, requiresAny } from '../../auth.ts';
 import { audit } from '../../audit.ts';
 import { HttpError, bad, conflict, isoDay, notFound, parse } from '../../http.ts';
 import { cached, dropCache, engine, key, peekCache, publish, storeCache } from '../../infra.ts';
+import { allocationFactor, allocationPlan } from './allocationPlan.ts';
 import {
   MODELS, SLOT_H, addDays, aggregateStaff, bucketRecords, capacityFor, createVersion, dayRange, erlangFactor, holdout, loadGroup, loadVersion, num, realised, rollup,
   runStaffing, scenarioResult, shortLabel, staffingHealth, todayIn, versionDto, versionRecords, versionRows, type Daily, type Group, type Overrides, type QRow, type Rec,
@@ -312,7 +313,8 @@ forecast.get('/versions/:id/data', requires('forecast:read'), async (req, res) =
   }), req.query);
   const { v, group } = await withTenant(p.tenantId, async (tx) => { const v = await loadVersion(tx, id); return { v, group: await loadGroup(tx, v.wfmGroupId) }; });
   const grain = q.grain ?? (v.kind === 'LONG' ? 'day' : '60');
-  const { records, daily } = await versionRecords(p.tenantId, v, q.queueId ?? null);
+  const queueId0 = q.queueId ?? null;
+  const { records, daily } = await versionRecords(p.tenantId, v, queueId0);
   const from = q.from ?? v.fromDay, to = q.to ?? v.toDay;
   const inRange = (d: string) => d >= from && d <= to;
   let buckets: any[];
@@ -355,6 +357,8 @@ forecast.get('/versions/:id/data', requires('forecast:read'), async (req, res) =
     version: versionDto(v), grain, from, to, queueId: q.queueId ?? null, buckets,
     group: { id: group.id, name: group.name, serviceLevel: group.serviceLevel, answerSec: group.answerSec, shrinkage: group.shrinkage, occupancyCap: group.occupancyCap, method: group.method },
     queues: group.queues.map((x) => ({ id: x.id, name: x.name, channel: x.channel })),
+    // the people needed in these intervals include the group's allocation adjustment (1 = none)
+    allocationFactor: queueId0 === null && group.allocationAdjust ? Math.round(((await allocationFactor(p.tenantId, v, group)) as number) * 1000) / 1000 : 1,
   });
 });
 
@@ -362,7 +366,7 @@ forecast.get('/versions/:id/data', requires('forecast:read'), async (req, res) =
 
 const STAB: Record<string, string> = { HIGH: 'Steady', MEDIUM: 'Some swings', VARIABLE: 'Swings a lot' };
 const MODEL_NAME: Record<string, string> = {
-  snaive: 'Seasonal naive (same as last week)', wavg: 'Weighted weekly average', ets: 'Holt-Winters (ETS)', gbm: 'Gradient boosting (multi-feature)', combo: 'Ensemble (ETS + weekly average + boosting)', croston: 'Croston (sparse queues)', sarima: 'Seasonal ARIMA (weekly cycle, 12+ weeks of history)', arima: 'ARIMA with weekday effects (12+ weeks of history)', lstm: 'LSTM neural network (16+ weeks of steady history)',
+  snaive: 'Seasonal naive (same as last week)', wavg: 'Weighted weekly average', ets: 'Holt-Winters (ETS)', gbm: 'Gradient boosting (multi-feature)', combo: 'Ensemble (ETS + weekly average + boosting)', croston: 'Croston (sparse queues)', sarima: 'Seasonal ARIMA (weekly cycle, 12+ weeks of history)', arima: 'ARIMA with weekday effects (12+ weeks of history)', lstm: 'LSTM neural network (16+ weeks of steady history)', mstl: 'Weekly + yearly seasonality (MSTL, 2+ years of history)',
 };
 forecast.get('/versions/:id/leaderboard', requires('forecast:read'), async (req, res) => {
   const p = me(req), id = String(req.params.id), queueId = req.query.queueId ? parse(uuid, req.query.queueId) : null;
@@ -553,10 +557,11 @@ forecast.get('/versions/:id/export.csv', requires('forecast:read'), async (req, 
     rows: await tx.q<any>(`SELECT q.name AS queue, f.day::text AS day, f.slot, f.volume, f.manual, f.aht_sec, f.p10, f.p90 FROM forecast_intervals f JOIN queues q ON q.id = f.queue_id
                            WHERE f.tenant_id = :t AND f.version_id = $1 ORDER BY f.day, f.slot, q.name`, [id]),
   }));
-  const lines = ['queue,date,interval,forecast_contacts,adjusted_contacts,effective_contacts,aht_sec,low_estimate,high_estimate'];
+  const tz = (await withTenant(p.tenantId, (tx) => tx.one<any>('SELECT timezone FROM wfm_groups WHERE tenant_id = :t AND id = $1', [v.wfmGroupId])))?.timezone ?? '';      // every date and interval in the file is on the group's clock
+  const lines = ['queue,date,interval,forecast_contacts,adjusted_contacts,effective_contacts,aht_sec,low_estimate,high_estimate,time_zone'];
   for (const r of rows) {
     const t = r.slot < 0 ? 'day' : `${String(Math.floor(r.slot / 4)).padStart(2, '0')}:${String((r.slot % 4) * 15).padStart(2, '0')}`;
-    lines.push([`"${String(r.queue).replace(/"/g, '""')}"`, r.day, t, r.volume.toFixed(2), r.manual === null ? '' : r.manual.toFixed(2), (r.manual ?? r.volume).toFixed(2), r.ahtSec.toFixed(1), r.p10.toFixed(2), r.p90.toFixed(2)].join(','));
+    lines.push([`"${String(r.queue).replace(/"/g, '""')}"`, r.day, t, r.volume.toFixed(2), r.manual === null ? '' : r.manual.toFixed(2), (r.manual ?? r.volume).toFixed(2), r.ahtSec.toFixed(1), r.p10.toFixed(2), r.p90.toFixed(2), tz].join(','));
   }
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', `attachment; filename="forecast-v${v.seq}.csv"`);
@@ -619,12 +624,24 @@ forecast.post('/versions/:id/scenarios/compare', requires('forecast:read'), asyn
 
 // ---------------------------------------------------------------- capacity plan (long-term)
 
+
+forecast.get('/versions/:id/capacity/queues', requires('forecast:read'), async (req, res) => {
+  const p = me(req), id = String(req.params.id);
+  const { v, group } = await withTenant(p.tenantId, async (tx) => { const v = await loadVersion(tx, id); return { v, group: await loadGroup(tx, v.wfmGroupId) }; });
+  const plan = await allocationPlan(p.tenantId, v, group);
+  if (!plan) return void res.json({ enabled: false });
+  const { factor: _f, ...out } = plan;
+  res.json({ enabled: true, version: { id: v.id, name: v.name }, fteHoursWeek: group.fteHoursWeek, ...out });
+});
+
 forecast.get('/versions/:id/capacity', requires('forecast:read'), async (req, res) => {
   const p = me(req), id = String(req.params.id);
   const { v, group } = await withTenant(p.tenantId, async (tx) => { const v = await loadVersion(tx, id); return { v, group: await loadGroup(tx, v.wfmGroupId) }; });
   const { daily } = await versionRecords(p.tenantId, v);
   const factor = await erlangFactor(p.tenantId, group);
-  const cap = capacityFor(group, daily, factor);
+  const plan = await allocationPlan(p.tenantId, v, group, true).catch(() => null);
+  const planned = plan && plan.adjustOn && plan.factor > 1 ? plan : null;     // only when switched on, and only ever upwards
+  const cap = capacityFor(group, daily, factor).map((d: any) => (planned ? { ...d, agentHours: d.agentHours * planned.factor } : d));
   // who there is to do the work, and where the shrinkage figure comes from: the page sets need against supply and says which shrinkage it used
   const extra = await withTenant(p.tenantId, async (tx) => ({
     hc: await tx.one<{ n: number; h: number }>("SELECT count(*)::int AS n, coalesce(sum(weekly_contract_hours), 0)::float8 AS h FROM employees WHERE tenant_id = :t AND primary_group_id = $1 AND status = 'ACTIVE'", [v.wfmGroupId]),
@@ -641,6 +658,7 @@ forecast.get('/versions/:id/capacity', requires('forecast:read'), async (req, re
   }
   res.json({
     version: versionDto(v), factor: r2(factor), fteHoursWeek: group.fteHoursWeek, shrinkage: group.shrinkage,
+    allocationPlan: planned ? { pooledFte: planned.pooledFte, splitFte: planned.splitFte, adjustedFte: planned.adjustedFte, sharedShare: planned.sharedShare, efficiency: planned.efficiency } : null,
     headcount: { people: extra.hc?.n ?? 0, fte: r2((extra.hc?.h ?? 0) / group.fteHoursWeek) },
     shrinkageSource: { source: extra.cats.length ? 'CATEGORIES' : 'FLAT', effectivePct: r2(group.shrinkage * 100), flatPct: r2(extra.flat * 100), categories: extra.cats.map((c: any) => ({ name: c.name, pct: c.pct })) },
     periods: [...by.values()].map((c) => ({ period: c.period, days: c.days, volume: Math.round(c.volume), workloadHours: r2(c.workloadHours), agentHours: r2(c.agentHours),
@@ -724,7 +742,7 @@ forecast.post('/trace-staffing', requires('forecast:read'), async (req, res) => 
     serviceLevel: z.number().gt(0).lt(1).optional(), answerSec: z.number().positive().optional(), occupancyCap: z.number().gt(0.3).lte(1).optional(), shrinkage: z.number().min(0).max(0.9).optional(), method: z.enum(['erlang_c', 'erlang_a']).optional(),
   }), req.body);
   const group = await withTenant(p.tenantId, (tx) => loadGroup(tx, b.groupId));
-  const chat = group.queues.filter((q) => q.channel === 'chat');
+  const chat = group.queues.filter((q) => q.channel === 'chat' || q.channel === 'messaging' || q.channel === 'sms');
   const base = {
     channel: b.channel, service_level: b.serviceLevel ?? group.serviceLevel, answer_sec: b.answerSec ?? group.answerSec, occupancy_cap: b.occupancyCap ?? group.occupancyCap,
     method: b.method ?? group.method, patience_sec: group.patienceSec, chat_efficiency: group.chatEfficiency, concurrency: b.channel === 'chat' ? (chat.length ? sum(chat.map((q) => q.concurrency)) / chat.length : 2) : 1, open_slot: 0, close_slot: 96,

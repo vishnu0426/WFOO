@@ -92,7 +92,7 @@ export interface Employee {
   version: number;
 }
 
-export type ChannelType = 'VOICE' | 'CHAT' | 'EMAIL' | 'BACKOFFICE';
+export type ChannelType = 'VOICE' | 'VIDEO' | 'CHAT' | 'MESSAGING' | 'SMS' | 'EMAIL' | 'BACKOFFICE';
 
 export interface Skill {
   id: SkillId;

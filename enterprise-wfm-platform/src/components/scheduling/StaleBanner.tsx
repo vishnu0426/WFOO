@@ -8,6 +8,7 @@ import { useForecast } from '../../services/forecastStore';
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 type Change = { available: boolean; forecastName?: string; builtHours?: number | null; nowHours?: number; changePercent?: number | null; coverageBefore?: number | null; coverageNow?: number; material?: boolean };
 type Result = { kind: 'VERSION'; version: ScheduleVersion; note: string | null } | { kind: 'JOB'; job: { id: string }; note: string | null };
 
@@ -32,16 +33,16 @@ export const StaleBanner: React.FC<{ version: ScheduleVersion; reload: (selectId
     const short = c?.available && c.changePercent != null ? (Math.abs(c.changePercent) < 0.1 ? 'Demand is about the same as when it was built.' : `Demand is ${Math.abs(c.changePercent)}% ${up ? 'higher' : 'lower'} than when it was built${c.coverageNow != null ? `; these shifts cover ${c.coverageNow}% of it` : ''}.`) : (version.stale![0] ?? '');
     return (
       <div role="status" data-testid="stale-banner" className="relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-[#EBDDB6] bg-[#FBF3DF] px-3 py-1.5 text-[12px] text-[#6B4B00]">
-        <span className="font-semibold">May be out of date</span>
+        <span className="font-semibold">{tr("a.StaleBanner.mayBeOutOfDate")}</span>
         <span className="min-w-0 flex-1 truncate" title={short}>{short}</span>
-        {can('schedule:generate') && <Btn variant="primary" disabled={busy} onClick={regenerate}>{busy ? 'Building…' : 'Regenerate'}</Btn>}
+        {can('schedule:generate') && <Btn variant="primary" disabled={busy} onClick={regenerate}>{busy ? tr("a.StaleBanner.building") : tr("a.StaleBanner.regenerate")}</Btn>}
         <details className="group">
-          <summary className="cursor-pointer list-none underline">Why</summary>
-          <div className="absolute right-2 top-full z-40 mt-1 w-[420px] rounded-lg border border-[#E5E5E0] bg-white p-3 text-[12px] text-[#171717] shadow-lg">
+          <summary className="cursor-pointer list-none underline">{tr("a.StaleBanner.why")}</summary>
+          <div className="absolute end-2 top-full z-40 mt-1 w-[420px] rounded-lg border border-[#E5E5E0] bg-white p-3 text-[12px] text-[#171717] shadow-lg">
             <div>{version.stale!.join(' ')}</div>
-            {c?.available && c.builtHours != null && <div className="mt-1 text-[#525252]">{Math.round(c.builtHours).toLocaleString('en-US')} h then, {Math.round(c.nowHours ?? 0).toLocaleString('en-US')} h now{c.forecastName ? ` on ${c.forecastName}` : ''}.{!c.material && ' A small change: you may not need to rebuild.'}</div>}
-            <div className="mt-1 text-[#525252]">Regenerate builds a new draft with the same settings. This schedule is kept; manual changes in it are not carried over.</div>
-            {showQualityLink && <button className="mt-1 underline" onClick={() => go('schedule-quality')}>See schedule quality</button>}
+            {c?.available && c.builtHours != null && <div className="mt-1 text-[#525252]">{Math.round(c.builtHours).toLocaleString('en-US')}{' '}{tr("a.StaleBanner.hThen")}{' '}{Math.round(c.nowHours ?? 0).toLocaleString('en-US')}{' '}{tr("a.StaleBanner.hNow")}{c.forecastName ? ` on ${c.forecastName}` : ''}.{!c.material && tr("a.StaleBanner.aSmallChangeYouMay")}</div>}
+            <div className="mt-1 text-[#525252]">{tr("a.StaleBanner.regenerateBuildsANewDraft")}</div>
+            {showQualityLink && <button className="mt-1 underline" onClick={() => go('schedule-quality')}>{tr("a.StaleBanner.seeScheduleQuality")}</button>}
             {err && <div className="mt-1 text-[#BC3F3F]">{err}</div>}
           </div>
         </details>
@@ -50,19 +51,19 @@ export const StaleBanner: React.FC<{ version: ScheduleVersion; reload: (selectId
   }
   return (
     <Banner kind="warn">
-      <div><span className="font-semibold">This schedule may be out of date.</span> {version.stale!.join(' ')}</div>
+      <div><span className="font-semibold">{tr("a.StaleBanner.thisScheduleMayBeOut")}</span> {version.stale!.join(' ')}</div>
       {c?.available && c.changePercent != null && c.builtHours != null && (
         <div className="mt-1 text-[13px]">
-          {Math.abs(c.changePercent) < 0.1 ? 'The demand is about the same as when it was built' : <>Demand is <b>{Math.abs(c.changePercent)}% {up ? 'higher' : 'lower'}</b> than when it was built</>}
-          {' '}({Math.round(c.builtHours).toLocaleString('en-US')} h then, {Math.round(c.nowHours ?? 0).toLocaleString('en-US')} h now{c.forecastName ? ` on ${c.forecastName}` : ''}).
-          {c.coverageBefore != null && c.coverageNow != null && <> These shifts would cover <b>{c.coverageNow}%</b> of it{c.coverageNow !== c.coverageBefore ? ` (${c.coverageBefore}% when built)` : ''}.</>}
-          {!c.material && ' That is a small change: you may not need to rebuild.'}
+          {Math.abs(c.changePercent) < 0.1 ? tr("a.StaleBanner.theDemandIsAboutThe") : <>{tr("a.StaleBanner.demandIs")}{' '}<b>{Math.abs(c.changePercent)}% {up ? 'higher' : 'lower'}</b>{' '}{tr("a.StaleBanner.thanWhenItWasBuilt")}</>}
+          {' '}({Math.round(c.builtHours).toLocaleString('en-US')}{' '}{tr("a.StaleBanner.hThen")}{' '}{Math.round(c.nowHours ?? 0).toLocaleString('en-US')}{' '}{tr("a.StaleBanner.hNow")}{c.forecastName ? ` on ${c.forecastName}` : ''}).
+          {c.coverageBefore != null && c.coverageNow != null && <>{' '}{tr("a.StaleBanner.theseShiftsWouldCover")}{' '}<b>{c.coverageNow}%</b>{' '}{tr("a.StaleBanner.ofIt")}{c.coverageNow !== c.coverageBefore ? tr("a.StaleBanner.whenBuilt", { coverageBefore: c.coverageBefore }) : ''}.</>}
+          {!c.material && tr("a.StaleBanner.thatIsASmallChange")}
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        {can('schedule:generate') && <Btn variant="primary" disabled={busy} onClick={regenerate}>{busy ? 'Building…' : 'Regenerate on the new forecast'}</Btn>}
-        {showQualityLink && <button className="underline text-[13px]" onClick={() => go('schedule-quality')}>See schedule quality</button>}
-        <span className="text-[12px] text-[#525252]">Builds a new draft with the same settings. This schedule is kept; manual changes in it are not carried over.</span>
+        {can('schedule:generate') && <Btn variant="primary" disabled={busy} onClick={regenerate}>{busy ? tr("a.StaleBanner.building") : tr("a.StaleBanner.regenerateOnTheNewForecast")}</Btn>}
+        {showQualityLink && <button className="underline text-[13px]" onClick={() => go('schedule-quality')}>{tr("a.StaleBanner.seeScheduleQuality")}</button>}
+        <span className="text-[12px] text-[#525252]">{tr("a.StaleBanner.buildsANewDraftWith")}</span>
       </div>
       {err && <div className="mt-1 text-[#BC3F3F] text-[13px]">{err}</div>}
     </Banner>

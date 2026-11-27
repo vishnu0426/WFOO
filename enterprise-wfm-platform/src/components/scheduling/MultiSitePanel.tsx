@@ -8,16 +8,17 @@ import { Banner, Empty, Seg } from '../forecasting/ui';
 import { RollupPanel } from './RollupPanel';
 import { SunPanel } from './SunPanel';
 
+import { t as tr } from '../../i18n';
 export const MultiSitePanel: React.FC<{ tab: 'DAY' | 'SUN'; go: (sub: string) => void }> = ({ tab, go }) => {
   const { groups } = useForecast();
-  if (groups.length < 2) return <Empty title="Two or more WFM groups are needed">This page compares sites and groups. Create the groups for each site, publish a schedule for each, and they show up here together.</Empty>;
+  if (groups.length < 2) return <Empty title={tr("a.MultiSitePanel.twoOrMoreWfmGroups")}>{tr("a.MultiSitePanel.thisPageComparesSitesAnd")}</Empty>;
   // the clock view only means something when the groups are not on the same one
   const aroundTheClock = new Set(groups.map((g) => g.timezone)).size >= 2;
   const showing = tab === 'SUN' && aroundTheClock ? 'SUN' : 'DAY';
   return (
     <div className="space-y-6">
-      {aroundTheClock && <Seg options={[{ id: 'DAY', label: 'By group and day' }, { id: 'SUN', label: 'Around the clock' }]} value={showing} onChange={(v) => go(v === 'SUN' ? 'follow-the-sun' : 'multi-site')} />}
-      {tab === 'SUN' && !aroundTheClock && <Banner kind="info">Around the clock needs groups in at least two time zones. All of yours are on the same one, so the day-by-day view is shown.</Banner>}
+      {aroundTheClock && <Seg options={[{ id: 'DAY', label: tr("a.MultiSitePanel.byGroupAndDay") }, { id: 'SUN', label: tr("a.MultiSitePanel.aroundTheClock") }]} value={showing} onChange={(v) => go(v === 'SUN' ? 'follow-the-sun' : 'multi-site')} />}
+      {tab === 'SUN' && !aroundTheClock && <Banner kind="info">{tr("a.MultiSitePanel.aroundTheClockNeedsGroups")}</Banner>}
       {showing === 'SUN' ? <SunPanel /> : <RollupPanel />}
     </div>
   );

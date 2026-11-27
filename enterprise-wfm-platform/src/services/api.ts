@@ -1,3 +1,4 @@
+import { tx } from '../i18n';
 /**
  * Gateway client. Everything the forecasting modules show comes from here (Node gateway -> Python engine -> Postgres).
  * Types mirror the gateway's JSON (camelCase); the formatting helpers turn statistics into plain words.
@@ -137,6 +138,8 @@ export type OrganizationProfile = {
 export type Session = {
   /** signed in with a temporary password: only choosing a new one is allowed */
   mustChangePassword?: boolean;
+  /** two-step sign-in: on for this person, required by the organisation, and whether they must still set it up */
+  mfa?: { enabled: boolean; required: boolean; setupRequired: boolean };
   user: SessionUser;
   tenant: Tenant;
   org?: Tenant;
@@ -145,7 +148,7 @@ export type Session = {
   permissions: string[];
   enabledModules?: string[];
   /** the regions and sites this person is limited to; `restricted` is false for someone who sees the whole organisation */
-  access?: { restricted: boolean; regions: { id: string; name: string }[]; sites: { id: string; name: string }[] };
+  access?: { restricted: boolean; regions: { id: string; name: string }[]; sites: { id: string; name: string }[]; orgGroups?: { id: string; name: string }[] };
 };
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -161,7 +164,7 @@ export const storeSession = (token: string | null, session: Session | null) => {
 setScope(scopeOf(getToken()));
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string, readonly details?: unknown) { super(message); }
+  constructor(message: string, readonly status: number, readonly code?: string, readonly details?: unknown) { super(tx(message)); }
 }
 
 async function send(path: string, init: RequestInit, timeoutMs = 0): Promise<Response> {
@@ -227,8 +230,8 @@ export async function apiPage<T = any>(path: string): Promise<{ rows: T[]; total
   return { rows, total: Number.isFinite(total) && res.headers.has('X-Total-Count') ? total : rows.length };
 }
 
-export async function download(path: string, fileName: string) {
-  const r = await send(path, {});
+export async function download(path: string, fileName: string, request?: { method: string; body: unknown }) {
+  const r = await send(path, request ? { method: request.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request.body) } : {});
   if (!r.ok) return fail(r);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(await r.blob()); a.download = fileName; a.click();
@@ -309,12 +312,16 @@ export async function updateOrganization(data: Partial<OrganizationProfile>): Pr
 
 // ---------------------------------------------------------------- types
 
-export type Channel = 'VOICE' | 'CHAT' | 'EMAIL' | 'BACKOFFICE';
-export type Queue = { shapeFromQueueId?: string | null; aliases?: string[]; volumeBasis?: 'OFFERED' | 'ANSWERED'; abandonRepeatPct?: number; id: string; name: string; code: string; channel: Channel; wfmGroupId: string | null; ahtDefault: number; concurrency: number; openSlot: number; closeSlot: number; slaTargetSeconds: number; slaTargetPercent: number; turnaroundHours: number | null; skillId?: string | null };
+export type Channel = 'VOICE' | 'VIDEO' | 'CHAT' | 'MESSAGING' | 'SMS' | 'EMAIL' | 'BACKOFFICE';
+/** Live text (several conversations at once) and work worked later (items interleaved): the channels that have a capacity setting. */
+export const LIVE_TEXT: Channel[] = ['CHAT', 'MESSAGING', 'SMS'];
+export const DEFERRABLE: Channel[] = ['EMAIL', 'BACKOFFICE'];
+export const hasCapacity = (c: string) => (LIVE_TEXT as string[]).includes(c) || (DEFERRABLE as string[]).includes(c);
+export type Queue = { shapeFromQueueId?: string | null; aliases?: string[]; volumeBasis?: 'OFFERED' | 'ANSWERED'; abandonRepeatPct?: number; id: string; name: string; code: string; channel: Channel; wfmGroupId: string | null; ahtDefault: number; concurrency: number; openSlot: number; closeSlot: number; slaTargetSeconds: number; slaTargetPercent: number; turnaroundHours: number | null; skillId?: string | null; skills?: { skillId: string; name: string; minProficiency: number }[] };
 export type GroupDto = {
   id: string; name: string; code: string; description: string; timezone: string; status: 'ACTIVE' | 'INACTIVE'; queueIds: string[]; queueNames: string[]; channels: Channel[];
   serviceLevelGoal: number; serviceLevelThresholdSec: number; targetOccupancy: number; shrinkagePercent: number; chatEfficiency?: number; agentCostPerHour?: number | null; method: 'erlang_c' | 'erlang_a'; patienceSec: number;
-  blended: boolean; model: string; fteHoursWeek: number;
+  blended: boolean; model: string; fteHoursWeek: number; allocationEnabled?: boolean; allocationAdjust?: boolean; chatConcurrency?: number; messagingConcurrency?: number; smsConcurrency?: number; deferrableConcurrency?: number;
   /** The shrinkage staffing really uses: the sum of the group's categories when it has any, otherwise the flat percentage. */
   shrinkageEffectivePercent?: number; shrinkageSource?: 'CATEGORIES' | 'FLAT'; shrinkageCategories?: { name: string; pct: number }[]; historyStaleDays?: number;
   /** Weekday a pay week begins on (Monday 0 ... Sunday 6) for this group; null = the company setting. */
@@ -341,6 +348,8 @@ export type VersionMeta = {
 export type Bucket = {
   day: string; slot: number; volume: number; aht: number; p10: number; p90: number; edited: boolean;
   required: number; base: number; sl: number; occ: number; warn: boolean;
+  /** the people needed come from a staffing window (hours not forecast, or a minimum), not from the forecast */
+  fixed?: 'DEFAULT' | 'FLOOR';
   /** short-term intervals only: what really happened, the same weekday a week earlier, and people on the published schedule (null = not there yet) */
   actual?: number | null; lastWeek?: number | null; scheduled?: number | null;
   peakRequired?: number; agentHours?: number; minSl?: number; warnIntervals?: number; period?: string; days?: number;
@@ -358,6 +367,8 @@ export type VersionFull = VersionMeta & { summary: { series: Series[] }; audit: 
 export type DataResp = {
   version: VersionMeta; grain: string; from: string; to: string; buckets: Bucket[]; queues: { id: string; name: string; channel: string }[];
   group: { id: string; name: string; serviceLevel: number; answerSec: number; shrinkage: number; occupancyCap: number; method: string };
+  /** the people needed in these intervals include the group's allocation adjustment (1 = none) */
+  allocationFactor?: number;
 };
 export type LeaderRow = {
   modelId: string; modelName: string; rank: number; isRecommended: boolean; wapePercent: number; rawWapePercent?: number | null; rawBiasPercent?: number | null; rawMae?: number | null; accuracyBasis?: string; mapePercent: number; mae: number; rmse: number; biasPercent: number;
@@ -368,9 +379,9 @@ export type Leaderboard = { versionId: string; queueId: string | null; queueName
 export const MODEL_LABEL: Record<string, string> = {
   auto: 'Auto (most accurate wins)', snaive: 'Same as last week', wavg: 'Weighted weekly average', ets: 'Holt-Winters (ETS)',
   gbm: 'Gradient boosting', combo: 'Ensemble (blend of models)', croston: 'Croston (sparse queues)',
-  sarima: 'Seasonal ARIMA (SARIMA)', arima: 'ARIMA with weekday effects', lstm: 'LSTM neural network',
+  sarima: 'Seasonal ARIMA (SARIMA)', arima: 'ARIMA with weekday effects', lstm: 'LSTM neural network', mstl: 'Weekly + yearly seasonality (MSTL)',
 };
-export const CHANNEL_LABEL: Record<string, string> = { VOICE: 'Voice', CHAT: 'Chat', EMAIL: 'Email', BACKOFFICE: 'Back office' };
+export const CHANNEL_LABEL: Record<string, string> = { VOICE: 'Voice', VIDEO: 'Video', CHAT: 'Chat', MESSAGING: 'Messaging', SMS: 'SMS', EMAIL: 'Email', BACKOFFICE: 'Work item / Ticket' };
 
 // ---------------------------------------------------------------- formatting
 
@@ -452,7 +463,7 @@ export type ScheduleStats = {
   solver: SolverInfo; coverage: { percent: number; requiredSlots: number; underSlots: number; overSlots: number; underIntervals: number; criticalIntervals: number };
   hours: { paid: number; overtime: number; required: number; premium?: number }; shifts: number; people: number; violations: number; warnings?: number; uncoveredDays?: string[]; projectedDays?: string[];
 };
-export type CoverageWindow = { id: string; dayOfWeek: number; startTime: string; endTime: string; headcount: number };
+export type CoverageWindow = { id: string; dayOfWeek: number; startTime: string; endTime: string; headcount: number; kind?: 'MANUAL' | 'DEFAULT' | 'FLOOR' };
 export type ScheduleVersion = {
   id: string; seq: number; wfmGroupId: string; groupName?: string | null; name: string; status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'; kind?: 'DEMAND' | 'ROTATION'; coverageSource?: 'FORECAST' | 'MANUAL'; periodStart: string; periodEnd: string; forecastVersionId: string | null; forecastName: string | null;
   rev: number; hasChanges: boolean; stats: ScheduleStats; settings: any; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null;
@@ -617,7 +628,7 @@ export type IntegrationCatalog = Record<string, IntegrationPreset[]>;
 export type Connector = {
   id: string; wfmGroupId: string | null; category: string; method: string; preset: string; name: string; status: string; config: Record<string, string>;
   lastReceivedAt: string | null; lastError: string | null; lastSample: unknown; connectedAt: string | null; backfillStatus: string; backfillThrough: string | null; hasWebhookSecret: boolean; createdBy: string | null; createdAt: string;
-  scheduleMin: number | null; scheduleAt: string | null; scheduleDays: number[] | null; nextRunAt: string | null; rows24h?: number | null; canPull: boolean; note: string;   // whether the server can pull this source itself, and why not
+  scheduleMin: number | null; scheduleAt: string | null; scheduleDays: number[] | null; nextRunAt: string | null; rows24h?: number | null; proof?: { state: "PROVEN" | "REJECTING" | "FAILING" | "STALE" | "NOT_PROVEN"; label: string; evidence: string; next: string | null }; canPull: boolean; note: string;   // whether the server can pull this source itself, and why not
 };
 export type ConnectorCreated = Connector & { apiKey: string | null; webhookSecret: string | null; webhookUrl: string | null };
 export type IntegrationFieldMap = { targetField: string; sourcePath: string; transform: string | null };

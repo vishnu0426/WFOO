@@ -19,7 +19,7 @@ const describe = (subject: string, p: any): Omit<LiveEvent, 'id' | 'at'> | null 
     case 'data.imported': return { title: 'History import committed', description: `Interval history was updated${who}`, module: 'data-management', subSection: 'staged-imports', tone: 'success' };
     case 'integration.error': return { title: 'Integration error', description: `${p.name}: ${p.message}`, module: 'configuration', subSection: 'integration-station', tone: 'warn' };
     case 'integration.recovered': return { title: 'Integration recovered', description: `${p.name} is receiving data again`, module: 'configuration', subSection: 'integration-station', tone: 'success' };
-    case 'integration.event-type-pending': return { title: 'New event type needs a rule', description: `${p.name}: '${p.eventType}' is waiting for a rule, or it'll keep being dropped`, module: 'configuration', subSection: 'integration-station', tone: 'warn' };
+    case 'integration.event-type-pending': return { title: 'New event type needs a mapping', description: `${p.name}: '${p.eventType}' is stored, but not judged until you map it under RTA State Mapping`, module: 'configuration', subSection: 'rta-mapping', tone: 'warn' };
     default: return null;
   }
 };

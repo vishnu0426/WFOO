@@ -135,7 +135,7 @@ export const PRESETS: Preset[] = [
         'Heartbeats are ignored but count as proof the feed is alive',
       ],
     },
-    note: 'Fields as seen on this cluster\'s live traffic: agent_id (e.g. 1002@agnoshin.com), event_type, and state and reason on a ready or not-ready message; none of the messages seen carried a timestamp, so each event is stamped when it arrives (map a time field if yours sends one). The map above is filled in for you. Heartbeats are ignored but count as proof the feed is alive. A login or logout carries no state, so each new event type waits under RTA State Mapping until someone says which state it means. Match agent ids to employees under Match your queues and people, or set the employee number to the agent id.',
+    note: 'Fields as seen on this cluster\'s live traffic: agent_id (e.g. 1002@agnoshin.com), event_type, and state and reason on a ready or not-ready message; none of the messages seen carried a timestamp, so each event is stamped when it arrives (map a time field if yours sends one). The map above is filled in for you. Heartbeats are ignored but count as proof the feed is alive. A login or logout carries no state, so it is stored under its event name (for example EVT_AGENT_LOGIN); say what it means under RTA State Mapping and it is judged, including what was already stored. Match agent ids to employees under Match your queues and people, or set the employee number to the agent id.',
   },
   {
     id: 'AGNOSHIN_NATS_CDR', category: 'ACD', method: 'STREAM_SUBSCRIBE', label: 'AgnoShin ACD (NATS CDR/events)', authType: 'BASIC', writesTo: 'interval_history',

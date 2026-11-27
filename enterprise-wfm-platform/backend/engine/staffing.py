@@ -7,6 +7,9 @@ import numpy as np
 from scipy.stats import poisson
 
 CHAT_EFFICIENCY = 0.85  # the default: concurrent chats are slower than 1/c of a single chat. A group can set its own (ChannelParams.chat_efficiency)
+CONCURRENT_CHANNELS = ("chat", "messaging", "sms")   # live text: one person holds several conversations at once, each slower than a lone one (chat efficiency)
+LIVE_CHANNELS = ("voice", "video", "chat", "messaging", "sms")   # worked as it arrives; video is one at a time, like voice
+DEFERRABLE_CHANNELS = ("email", "backoffice")                    # worked later, within a turnaround; a person can interleave several items (the concurrency setting)
 MAX_AGENTS = 5000       # the search for the fewest agents stops here; an interval that still misses its target is reported as TARGET_NOT_MET, never passed off as met
 
 
@@ -208,20 +211,23 @@ def staff_intervals(req):
     out = []
     async_days = defaultdict(float)  # (channel, day) -> workload seconds
     async_slots = defaultdict(lambda: defaultdict(float))  # channel -> (day, slot) -> workload seconds, for a response-time target shorter than a day
-    live_slots = {i.slot for i in req.inputs if i.channel in ("voice", "chat") and i.volume > 0}   # when the live queues have contacts: people are in the building then
+    live_slots = {i.slot for i in req.inputs if i.channel in LIVE_CHANNELS and i.volume > 0}   # when the live queues have contacts: people are in the building then
     blend = defaultdict(lambda: [0.0, 0.0])  # (day, slot) -> [traffic in erlangs, contacts] for cross-skilled voice + chat
-    blend_params = params.get("voice") or params.get("chat")
+    blend_params = next((params[c] for c in LIVE_CHANNELS if c in params), None)
     for (ch, day, slot), (vol, work) in pooled.items():
         p = params.get(ch, default)
         if p is None:
             continue
-        if ch in ("email", "backoffice"):
+        if ch in DEFERRABLE_CHANNELS:
+            # interleaving several items (concurrency above 1) shortens the time each takes, like concurrent chats do; at 1 (the default) nothing changes
+            conc = p.concurrency if p.concurrency > 1 else 1.0
+            work = work / (conc * chat_efficiency(p)) if conc > 1 else work
             async_days[(ch, day)] += work
             async_slots[ch][(day, slot)] += work
             continue
-        if req.blend and ch in ("voice", "chat") and blend_params is not None:
+        if req.blend and ch in LIVE_CHANNELS and blend_params is not None:
             aht = work / vol if vol > 0 else 0.0
-            conc = p.concurrency if ch == "chat" and p.concurrency > 1 else 1.0
+            conc = p.concurrency if ch in CONCURRENT_CHANNELS and p.concurrency > 1 else 1.0
             eff = aht / (conc * chat_efficiency(p)) if conc > 1 else aht
             cell = blend[(day, slot)]
             cell[0] += vol * eff / interval_sec
@@ -231,7 +237,7 @@ def staff_intervals(req):
         if vol <= 0 or aht <= 0:
             out.append(wfo_out(ch, day, slot, 0, 0, 0, 1.0, 0, 0, False, status="NO_DEMAND", target=targets(p)["service_level"], met=True, limit=targets(p)["occupancy_cap"], confidence="HIGH"))
             continue
-        conc = p.concurrency if ch == "chat" and p.concurrency > 1 else 1.0
+        conc = p.concurrency if ch in CONCURRENT_CHANNELS and p.concurrency > 1 else 1.0
         eff_aht = aht / (conc * chat_efficiency(p)) if conc > 1 else aht
         traffic = vol * eff_aht / interval_sec
         method = p.method if p.method in ("erlang_c", "erlang_a") else "erlang_c"

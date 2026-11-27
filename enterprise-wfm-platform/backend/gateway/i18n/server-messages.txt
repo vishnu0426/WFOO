@@ -1,0 +1,304 @@
+backend/gateway/src/modules/scheduleRoutes.ts: "Assume the week repeats" works for one-week schedules
+backend/gateway/src/modules/scheduleRoutes.ts: A break was dropped outside the shift
+backend/gateway/src/modules/rotations.ts: A change takes effect from tomorrow at the earliest. Days already worked are not rewritten.
+backend/gateway/src/modules/ingestionRoutes.ts: A committed import cannot be discarded; roll it back instead.
+backend/gateway/src/modules/loans.ts: A loan starts today or later. Days already worked are not changed.
+backend/gateway/src/modules/forecast/routes.ts: A long-term forecast can be split by time of day for up to 31 days at a time
+backend/gateway/src/modules/scheduleRoutes.ts: A meal is at most 2 hours; use a split shift for a longer unpaid gap
+backend/gateway/src/modules/rotations.ts: A pattern needs at least two days.
+backend/gateway/src/modules/forecast/routes.ts: A percentage change must be above -100
+backend/gateway/src/modules/rotations.ts: A person can only be in one crew of this pattern
+backend/gateway/src/modules/workforceRoutes.ts: A person cannot report to themselves.
+backend/gateway/src/modules/licensing/routes.ts: A plan change is already waiting for approval.
+backend/gateway/src/modules/forecast/routes.ts: A published forecast cannot be deleted. Publish a newer one first; this one is then archived.
+backend/gateway/src/modules/scheduleRoutes.ts: A published schedule cannot be deleted. Publish a newer one first; this one is then archived.
+backend/gateway/src/modules/scheduleRoutes.ts: A published schedule uses this template. Set it to inactive instead.
+backend/gateway/src/modules/configRoutes.ts: A queue cannot borrow its own pattern.
+backend/gateway/src/modules/compliance/routes.ts: A ready-made pack cannot be changed. Copy it, then edit the copy.
+backend/gateway/src/modules/compliance/routes.ts: A ready-made pack cannot be deleted.
+backend/gateway/src/modules/orgChart.ts: A reason is needed to apply reporting lines (it is kept in the history)
+backend/gateway/src/modules/scheduleApproval.ts: A reason is required
+backend/gateway/src/modules/scheduleRoutes.ts: A reason is required to remove a shift
+backend/gateway/src/modules/forecast/refresh.ts: A refresh for this forecast is already running. Wait for it to finish.
+backend/gateway/src/modules/sites.ts: A region with that name already exists.
+backend/gateway/src/modules/scheduleJobs.ts: A rotation roster is not built from a forecast. Change the rotation instead.
+backend/gateway/src/modules/sites.ts: A site with that name already exists.
+backend/gateway/src/modules/scheduleRoutes.ts: A split shift does not use meal rules by length
+backend/gateway/src/modules/scheduleRoutes.ts: A split shift has one length: its gap and parts are fixed
+backend/gateway/src/modules/integrations/routes.ts: A start day only applies when loading history.
+backend/gateway/src/modules/rotations.ts: A weekly rotation needs at least one weekly template.
+backend/gateway/src/modules/rotations.ts: A weekly template uses a shift template that no longer exists
+backend/gateway/src/modules/workspaceRoutes.ts: A workspace needs at least one active administrator.
+backend/gateway/src/modules/workspaceRoutes.ts: A workspace with that code or web address already exists.
+backend/gateway/src/modules/leaveLedger.ts: A year can be closed once it has ended.
+backend/gateway/src/modules/rotations.ts: Add people to a crew first (Manage crew members).
+backend/gateway/src/modules/leaveLedger.ts: Adjustments can only be made for this year or next.
+backend/gateway/src/modules/developer.ts: An API key cannot manage keys or webhooks.
+backend/gateway/src/modules/payroll.ts: An approved run cannot be deleted.
+backend/gateway/src/modules/payroll.ts: An approved run is locked. Only a draft can be recalculated.
+backend/gateway/src/modules/scheduleJobs.ts: An archived schedule cannot be changed.
+backend/gateway/src/modules/scheduleRoutes.ts: An archived schedule cannot be changed. Generate a new version to make changes.
+backend/gateway/src/modules/scheduleJobs.ts: An archived schedule cannot be published.
+backend/gateway/src/modules/rotations.ts: An end date cannot be before the start date
+backend/gateway/src/modules/forecast/routes.ts: An event belongs to one site or one group, not both.
+backend/gateway/src/modules/configRoutes.ts: Another queue borrows from this one, so this one cannot borrow as well.
+backend/gateway/src/modules/payroll.ts: Approve the run before exporting it.
+backend/gateway/src/modules/selfService.ts: Approved time off that has started cannot be cancelled here. Ask your manager.
+backend/gateway/src/modules/selfService.ts: Ask for at most about a year at a time
+backend/gateway/src/modules/offRequests.ts: Ask for at most about three months at a time.
+backend/gateway/src/modules/offRequests.ts: Ask for dates within the next year.
+backend/gateway/src/modules/sites.ts: Ask for up to six weeks at a time.
+backend/gateway/src/modules/bids/routes.ts: Bidding has just closed.
+backend/gateway/src/modules/swaps.ts: Choose a colleague's shift.
+backend/gateway/src/modules/workspaceRoutes.ts: Choose a country from the list.
+backend/gateway/src/modules/rotations.ts: Choose a crew
+backend/gateway/src/modules/forecast/routes.ts: Choose a different version to compare with
+backend/gateway/src/modules/policyRoutes.ts: Choose a different workspace: this is the one you are copying from.
+backend/gateway/src/auth.ts: Choose a new password before you continue.
+backend/gateway/src/modules/platform/routes.ts: Choose a password that is different from the current one
+backend/gateway/src/modules/platform/routes.ts: Choose a plan from the catalogue.
+backend/gateway/src/modules/reports.ts: Choose a WFM group for the coverage report.
+backend/gateway/src/modules/workforceRoutes.ts: Choose at least one thing to change
+backend/gateway/src/modules/adherenceRoutes.ts: Choose at most 93 days at a time
+backend/gateway/src/modules/licensing/routes.ts: Choose one of the plans listed.
+backend/gateway/src/modules/approvals.ts: Choose someone else to cover.
+backend/gateway/src/modules/licensing/routes.ts: Choose the modules you want.
+backend/gateway/src/modules/swaps.ts: Choose the shift you would like in exchange.
+backend/gateway/src/modules/offRequests.ts: Choose what you are asking for: days off together, weekends off in a month, or both.
+backend/gateway/src/modules/leavePlanRoutes.ts: Close the round before awarding it, so nobody changes their choices part-way.
+backend/gateway/src/modules/configRoutes.ts: closeSlot must be after openSlot
+backend/gateway/src/modules/workspaceRoutes.ts: Could not find a free code for this workspace. Give it one.
+backend/gateway/src/modules/approvals.ts: Cover can be set for up to a year at a time.
+backend/gateway/src/modules/rotations.ts: Crew names must be unique
+backend/gateway/src/modules/authRoutes.ts: Current password is incorrect.
+backend/gateway/src/modules/policyRoutes.ts: Days per week and weekly hours do not fit together
+backend/gateway/src/modules/scheduleRoutes.ts: Each part of a split shift is at least 2 hours: make the shift longer or the gap shorter
+backend/gateway/src/modules/scheduleRoutes.ts: Each part of a split shift is at least 2 hours: move the gap towards the middle
+backend/gateway/src/modules/bids/routes.ts: Each pattern can be ranked once.
+backend/gateway/src/modules/platform/plans.ts: Enable at least one module.
+backend/gateway/src/modules/platform/settings.ts: Enter the address the email is sent from, for example "Enterprise WFM <noreply@yourcompany.com>".
+backend/gateway/src/modules/platform/plans.ts: Enter the number of employee seats for this negotiated plan.
+backend/gateway/src/modules/forecast/routes.ts: File exceeds 10MB; split it into several files
+backend/gateway/src/modules/ingestionRoutes.ts: File exceeds 50MB; split it into several files
+backend/gateway/src/modules/forecast/routes.ts: Four-eyes rule: the person who submitted a forecast cannot approve it.
+backend/gateway/src/modules/scheduleApproval.ts: Four-eyes rule: the person who submitted a schedule cannot approve it.
+backend/gateway/src/modules/intradayGapRoutes.ts: Gap fixes only apply to today.
+backend/gateway/src/modules/rotations.ts: Generate at most a year (366 days) at a time. Run it again to extend further.
+backend/gateway/src/modules/forecast/routes.ts: Give a group or a queue.
+backend/gateway/src/modules/offRequests.ts: Give a reason when declining a request.
+backend/gateway/src/modules/timeOffImpact.ts: Give a reason when declining requests
+backend/gateway/src/modules/swaps.ts: Give a reason when declining.
+backend/gateway/src/modules/workforceRoutes.ts: Give a reason when rejecting a request
+backend/gateway/src/modules/hrSync.ts: Give the address messages should be sent to before switching the link on.
+backend/gateway/src/modules/rotations.ts: In a weekly rotation a crew starts a whole number of weeks into the rotation, so its offset must be a multiple of 7 days.
+backend/gateway/src/modules/rotations.ts: In a weekly rotation a person starts at the beginning of a week of the rotation.
+backend/gateway/src/http.ts: Internal error
+backend/gateway/src/modules/platform/routes.ts: Invalid email or password
+backend/gateway/src/modules/authRoutes.ts: Invalid or expired emergency reset link
+backend/gateway/src/modules/platform/auth.ts: Invalid or expired platform session
+backend/gateway/src/auth.ts: Invalid or expired session
+backend/gateway/src/modules/platform/auth.ts: Invalid platform token
+backend/gateway/src/modules/integrations/routes.ts: Invalid signature
+backend/gateway/src/modules/authRoutes.ts: Invalid username or password
+backend/gateway/src/modules/i18nRoutes.ts: Language not found
+backend/gateway/src/modules/workforceRoutes.ts: Map employee number, first name and last name to a column first
+backend/gateway/src/modules/integrations/routes.ts: Missing Authorization: Bearer <connector API key>
+backend/gateway/src/modules/ingestionRoutes.ts: More than 1,000,000 rows; split the file
+backend/gateway/src/modules/orgChart.ts: More than 50,000 rows: split the file
+backend/gateway/src/modules/forecast/service.ts: Need at least 4 weeks of history before the hold-out window to run this test.
+backend/gateway/src/modules/attendance.ts: No 'clock_in' column
+backend/gateway/src/modules/attendance.ts: No 'day' column
+backend/gateway/src/modules/attendance.ts: No 'employee_number' column
+backend/gateway/src/modules/scheduleRoutes.ts: No coverage windows are set for this group. Add them under Configuration › WFM Groups before generating without a forecast.
+backend/gateway/src/modules/integrations/runner.ts: No row mapped to a known queue; name the queues exactly as they are here, add the names as aliases on the queue, or set up queue matching first
+backend/gateway/src/modules/integrations/runner.ts: No row mapped to employeeNumber + state
+backend/gateway/src/index.ts: No such endpoint
+backend/gateway/src/modules/allocationRoutes.ts: Nobody in those teams is in this group.
+backend/gateway/src/modules/scheduleJobs.ts: Nothing could be built.
+backend/gateway/src/modules/scheduleJobs.ts: Nothing is left to re-solve: every remaining week is locked or already over.
+backend/gateway/src/modules/forecast/routes.ts: Nothing to adjust in that range
+backend/gateway/src/modules/intradayRoutes.ts: One of the activities no longer exists. Reload the list and try again.
+backend/gateway/src/modules/orgGroupRoutes.ts: One of the people chosen does not exist.
+backend/gateway/src/modules/orgGroupRoutes.ts: One of the scheduling groups chosen does not exist.
+backend/gateway/src/http.ts: One of the values is not valid (check dates and numbers).
+backend/gateway/src/modules/developer.ts: One of those events does not exist. See the list of events.
+backend/gateway/src/modules/followTheSun.ts: One of those groups does not exist.
+backend/gateway/src/modules/bids/routes.ts: One of those patterns is not part of this round.
+backend/gateway/src/modules/authRoutes.ts: One of those regions, sites or organizational groups does not exist.
+backend/gateway/src/modules/configRoutes.ts: One of those skills does not exist.
+backend/gateway/src/modules/scheduleJobs.ts: Only a demand-based schedule can be re-solved. Rotation schedules follow their pattern.
+backend/gateway/src/modules/developer.ts: Only a failed delivery can be retried.
+backend/gateway/src/modules/channels.ts: Only a failed message can be tried again.
+backend/gateway/src/modules/approvals.ts: Only a manager, a scheduler or the supervisor themselves can end this cover.
+backend/gateway/src/modules/approvals.ts: Only a manager, a scheduler or the supervisor themselves can hand over a supervisor's teams.
+backend/gateway/src/modules/bids/routes.ts: Only a round that has not opened can be changed.
+backend/gateway/src/modules/workforceRoutes.ts: Only an approved absence can have its activity changed. Approve it first, or make a new request.
+backend/gateway/src/modules/loans.ts: Only people who are active can be lent.
+backend/gateway/src/modules/swaps.ts: Only shifts in the published schedule can be traded.
+backend/gateway/src/modules/swaps.ts: Only the person who asked can cancel.
+backend/gateway/src/modules/forecast/routes.ts: Only versions of the same forecast (the same group and type) can be compared
+backend/gateway/src/modules/reports.ts: Payroll reports are CSV only.
+backend/gateway/src/modules/followTheSun.ts: Pick at least two WFM groups to put on one clock.
+backend/gateway/src/modules/sites.ts: Pick between two and eight WFM groups to compare.
+backend/gateway/src/modules/followTheSun.ts: Pick up to 12 groups.
+backend/gateway/src/modules/platform/auth.ts: Platform admin account not found or disabled
+backend/gateway/src/modules/platform/auth.ts: Platform authentication required
+backend/gateway/src/auth.ts: Platform tokens cannot be used on tenant routes
+backend/gateway/src/modules/developer.ts: Put credentials in the secret, not in the address.
+backend/gateway/src/modules/forecast/refresh.ts: Refresh schedule not found
+backend/gateway/src/modules/scheduleJobs.ts: Rotation schedules are published whole.
+backend/gateway/src/modules/payroll.ts: Run up to 62 days (two months) at a time.
+backend/gateway/src/modules/hrSync.ts: Save the address first.
+backend/gateway/src/modules/workforceRoutes.ts: Say their last working day and why they are leaving.
+backend/gateway/src/modules/attendance.ts: Say what happened when the reason is "Other"
+backend/gateway/src/modules/channels.ts: Say which address the email comes from.
+backend/gateway/src/modules/compliance/routes.ts: Say which region, site, group, team or employee
+backend/gateway/src/modules/compliance/routes.ts: Say which region, site, group, team or employee this applies to
+backend/gateway/src/auth.ts: Session ended
+backend/gateway/src/modules/integrations/routes.ts: Set the connector to Active before running it.
+backend/gateway/src/modules/platform/settings.ts: Set up two-factor sign-in on your own account first (Account page), then require it for everyone.
+backend/gateway/src/modules/userMfa.ts: Set up two-step sign-in on your own account first, then require it for everyone.
+backend/gateway/src/auth.ts: Sign in required
+backend/gateway/src/modules/allocationRoutes.ts: Someone chosen is not in this group, so they cannot be given a share of its queues.
+backend/gateway/src/modules/offers/routes.ts: Someone else took the last place.
+backend/gateway/src/modules/userMfa.ts: Start the setup again to get a new key.
+backend/gateway/src/modules/scheduleRoutes.ts: Start time must look like 08:30
+backend/gateway/src/modules/scheduleRoutes.ts: Start times must look like 08:30
+backend/gateway/src/modules/developer.ts: That address is not allowed.
+backend/gateway/src/http.ts: That already exists (a unique value is duplicated).
+backend/gateway/src/modules/developer.ts: That API key has been revoked
+backend/gateway/src/modules/developer.ts: That API key has expired
+backend/gateway/src/modules/developer.ts: That API key is not valid
+backend/gateway/src/modules/platform/routes.ts: That code is not correct.
+backend/gateway/src/modules/userMfa.ts: That code is not correct. Check the time on your phone and try the next code.
+backend/gateway/src/modules/approvals.ts: That cover already exists for some of those days.
+backend/gateway/src/modules/scheduleRoutes.ts: That day is outside this schedule
+backend/gateway/src/modules/channels.ts: That event does not exist. See the list of events.
+backend/gateway/src/modules/scheduleRoutes.ts: That forecast was not found for this group
+backend/gateway/src/modules/workforceRoutes.ts: That is already the activity of this absence.
+backend/gateway/src/modules/developer.ts: That is not a valid address. It should look like https://example.com/hook
+backend/gateway/src/modules/swaps.ts: That is not your shift.
+backend/gateway/src/http.ts: That is outside the sites and regions you have access to.
+backend/gateway/src/http.ts: That is referenced by other records and cannot be changed this way.
+backend/gateway/src/modules/loans.ts: That is the person's own group.
+backend/gateway/src/modules/platform/settings.ts: That language is not available. Add its catalogue under Languages first.
+backend/gateway/src/modules/themeRoutes.ts: That language is not available. Choose one from the list.
+backend/gateway/src/modules/loans.ts: That loan has already ended.
+backend/gateway/src/modules/configRoutes.ts: That pattern is no longer in the library.
+backend/gateway/src/modules/workforceRoutes.ts: That person does not exist.
+backend/gateway/src/modules/platform/routes.ts: That plan is no longer available. Reject the request, or change the plan on the licence yourself.
+backend/gateway/src/modules/sso.ts: That provider is not in the list.
+backend/gateway/src/modules/sso.ts: That provider’s discovery document is missing endpoints.
+backend/gateway/src/modules/scheduleRoutes.ts: That schedule belongs to another WFM group
+backend/gateway/src/modules/swaps.ts: That shift is already part of a request.
+backend/gateway/src/modules/swaps.ts: That shift is already part of another request.
+backend/gateway/src/modules/configRoutes.ts: That site does not exist or is closed.
+backend/gateway/src/modules/sites.ts: That site is closed. Reopen it first, or choose another.
+backend/gateway/src/modules/workforceRoutes.ts: That WFM group does not require this skill
+backend/gateway/src/modules/offers/routes.ts: That window has already started. Offers are for time that has not begun.
+backend/gateway/src/modules/workspaceRoutes.ts: That workspace is not archived.
+backend/gateway/src/modules/forecast/routes.ts: The 15-minute view is limited to 14 days per request
+backend/gateway/src/modules/platform/routes.ts: The current password is not correct
+backend/gateway/src/modules/platform/plans.ts: The Custom plan is how negotiated deals are recorded, so it cannot be retired.
+backend/gateway/src/modules/workspaceRoutes.ts: The default workspace cannot be archived. Make another workspace the default first.
+backend/gateway/src/modules/workforceRoutes.ts: The deputy has to be a different person from the supervisor.
+backend/gateway/src/modules/workforceRoutes.ts: The end date is before the start date
+backend/gateway/src/modules/intradayRoutes.ts: The end of the stretch must be after its start
+backend/gateway/src/modules/workforceRoutes.ts: The file has a header but no data rows
+backend/gateway/src/modules/attendance.ts: The file has no data rows
+backend/gateway/src/modules/capacityPlanRoutes.ts: The forecast does not reach any month from now on.
+backend/gateway/src/modules/scheduleRoutes.ts: The gap of a split shift is unpaid
+backend/gateway/src/modules/forecast/service.ts: The history period ends before it starts.
+backend/gateway/src/modules/forecast/service.ts: The history period must end before today: today is not finished yet.
+backend/gateway/src/modules/offRequests.ts: The last date is before the first date.
+backend/gateway/src/modules/loans.ts: The last day cannot be before the first day.
+backend/gateway/src/modules/scheduleRoutes.ts: The latest start cannot be before the earliest start
+backend/gateway/src/modules/platform/routes.ts: The licence must end after it starts.
+backend/gateway/src/modules/platform/routes.ts: The licence must end in the future.
+backend/gateway/src/modules/themeRoutes.ts: The logo is too large. Use a small picture, under about 200 KB.
+backend/gateway/src/modules/themeRoutes.ts: The logo must be a PNG or JPEG picture.
+backend/gateway/src/modules/scheduleRoutes.ts: The meal is too long for this shift
+backend/gateway/src/modules/scheduleRoutes.ts: The meal was dropped outside the shift
+backend/gateway/src/modules/userMfa.ts: The password or the code from your authenticator app is not correct.
+backend/gateway/src/modules/userMfa.ts: The password or the code is not correct.
+backend/gateway/src/http.ts: The request body is not valid JSON.
+backend/gateway/src/modules/scheduleRoutes.ts: The rules cannot all be met with these people. Relax availability, contract limits or add people.
+backend/gateway/src/modules/scheduleValidation.ts: The schedule could not be checked just now (the validation service did not answer), so it was not published. Try again in a moment.
+backend/gateway/src/modules/rotations.ts: The sequence uses a shift template that no longer exists
+backend/gateway/src/modules/userMfa.ts: The sign-in step expired. Start again.
+backend/gateway/src/modules/forecast/routes.ts: The total must be zero or more
+backend/gateway/src/modules/swaps.ts: The two shifts belong to different schedules.
+backend/gateway/src/modules/scheduleRoutes.ts: The unpaid gap of a split shift is between 1 and 6 hours
+backend/gateway/src/modules/workforceRoutes.ts: The weekly contract hours cannot exceed the maximum weekly hours
+backend/gateway/src/modules/offers/routes.ts: The window must look like 14:00 to 16:00, with the end after the start.
+backend/gateway/src/modules/scheduleRoutes.ts: There are no active shift templates. Create some under Scheduling › Shift Templates.
+backend/gateway/src/modules/forecast/routes.ts: There is no interval history to split this long-term forecast by time of day. Import it under Data Management first.
+backend/gateway/src/modules/intradayGapRoutes.ts: There is no published schedule covering today.
+backend/gateway/src/modules/reports.ts: There is no published schedule for that group over these dates.
+backend/gateway/src/modules/offRequests.ts: There is no weekend in those dates.
+backend/gateway/src/modules/swaps.ts: There is nothing here for you to answer.
+backend/gateway/src/modules/offRequests.ts: These weekends have started. Ask your manager.
+backend/gateway/src/modules/authRoutes.ts: This account uses two-step sign-in, which this app cannot ask for yet. Sign in with the administrator app, or ask an administrator to clear it.
+backend/gateway/src/modules/integrations/routes.ts: This connector has nothing to test from here: the source sends its data to us.
+backend/gateway/src/modules/integrations/routes.ts: This connector hasn't received a real message yet -- there's nothing to test against.
+backend/gateway/src/modules/integrations/routes.ts: This connector is not a live subscription. Use its own test button, or send it a sample.
+backend/gateway/src/modules/integrations/routes.ts: This connector is not pulled by the server, so it cannot be scheduled. The source sends its data to us.
+backend/gateway/src/modules/integrations/routes.ts: This connector's signing secret cannot be read with the current key. Make the connector again or restore the key.
+backend/gateway/src/modules/selfService.ts: This employee already has a login
+backend/gateway/src/modules/offRequests.ts: This has already been added to your limits. Ask your manager to change it.
+backend/gateway/src/modules/ingestionRoutes.ts: This import cannot be rolled back.
+backend/gateway/src/modules/offers/routes.ts: This offer has closed.
+backend/gateway/src/modules/licensing/routes.ts: This organisation has no active licence.
+backend/gateway/src/modules/rotations.ts: This pattern's roster is published. Set the pattern to inactive instead of deleting it.
+backend/gateway/src/modules/loans.ts: This person has no home group. Put them in a WFM group first.
+backend/gateway/src/modules/integrations/routes.ts: This provider is not a live subscription, so there is no connection to try from here.
+backend/gateway/src/modules/approvals.ts: This request belongs to a team you do not supervise. A manager or scheduler can decide it.
+backend/gateway/src/modules/platform/routes.ts: This request names no modules.
+backend/gateway/src/modules/leavePlanRoutes.ts: This round has already been awarded.
+backend/gateway/src/modules/bids/routes.ts: This round is not for your group.
+backend/gateway/src/modules/leavePlanRoutes.ts: This round is not open.
+backend/gateway/src/modules/scheduleJobs.ts: This schedule is already over, so there is nothing left to rebuild.
+backend/gateway/src/modules/scheduleApproval.ts: This schedule is not under review.
+backend/gateway/src/modules/scheduleJobs.ts: This schedule is published in full. Publish it up to a date first, then the weeks after that date can be re-solved.
+backend/gateway/src/modules/scheduleJobs.ts: This schedule was not built from a forecast, so there is no call volume to simulate. Set coverage from a forecast to use the stress test.
+backend/gateway/src/modules/platform/auth.ts: This session has ended
+backend/gateway/src/modules/swaps.ts: This shift is no longer on the board.
+backend/gateway/src/modules/platform/routes.ts: This super admin account has been disabled
+backend/gateway/src/modules/forecast/service.ts: This WFM group has no queues. Add queues under Configuration first.
+backend/gateway/src/modules/offRequests.ts: Those dates have already started. Ask your manager for a change to a schedule that is already running.
+backend/gateway/src/modules/reportRoutes2.ts: to is before from.
+backend/gateway/src/modules/authRoutes.ts: Too many attempts. Try again in 15 minutes.
+backend/gateway/src/modules/passwordReset.ts: Too many tries from this device. Wait a few minutes and try again.
+backend/gateway/src/modules/userMfa.ts: Too many wrong codes. Wait 10 minutes and try again.
+backend/gateway/src/modules/sso.ts: Try sign-in first: switching single sign-on on (or switching passwords off) needs one real sign-in through this provider, so a wrong setting cannot lock people out. Use "Try sign-in", then save again.
+backend/gateway/src/modules/scheduleRoutes.ts: Two activities cannot overlap
+backend/gateway/src/modules/platform/routes.ts: Two-factor sign-in is already on for this account.
+backend/gateway/src/modules/platform/routes.ts: Two-factor sign-in is required for all Super Admins, so it cannot be turned off. Ask for the requirement to be lifted first.
+backend/gateway/src/modules/platform/routes.ts: Two-factor sign-in is required. Set it up on the Account page to continue.
+backend/gateway/src/modules/userMfa.ts: Two-step sign-in is already on for your account.
+backend/gateway/src/modules/integrations/routes.ts: Unknown preset
+backend/gateway/src/modules/userMfa.ts: Use "Turn off" on your own account, or ask another administrator.
+backend/gateway/src/modules/platform/settings.ts: Use a language code such as hi, es or pt-BR.
+backend/gateway/src/modules/forecast/routes.ts: value is required
+backend/gateway/src/modules/developer.ts: Webhook addresses must start with http:// or https://
+backend/gateway/src/modules/authRoutes.ts: WFM_ADMIN must keep users:read and users:write, otherwise nobody can manage access
+backend/gateway/src/modules/offRequests.ts: You already have a request of this kind waiting for a decision. Cancel it first to change it.
+backend/gateway/src/modules/licensing/routes.ts: You are already on this plan.
+backend/gateway/src/modules/selfService.ts: You can add preferred hours. Hours you cannot work are set by your manager.
+backend/gateway/src/modules/workspaceRoutes.ts: You cannot archive the workspace you are currently using.
+backend/gateway/src/modules/authRoutes.ts: You cannot change your own access. Ask another administrator.
+backend/gateway/src/modules/authRoutes.ts: You cannot change your own role or disable your own account
+backend/gateway/src/modules/approvals.ts: You cannot decide your own request. Your manager or scheduler can.
+backend/gateway/src/modules/workspaceRoutes.ts: You cannot disable your own workspace membership.
+backend/gateway/src/modules/workspaceRoutes.ts: You cannot remove your own workspace membership.
+backend/gateway/src/modules/authRoutes.ts: You do not have access to an active workspace in this organisation.
+backend/gateway/src/modules/authRoutes.ts: You do not have access to that workspace.
+backend/gateway/src/modules/swaps.ts: You offered this shift yourself.
+backend/gateway/src/modules/themeRoutes.ts: Your access is limited to some sites. Ask someone with access to the whole organisation to change the appearance.
+backend/gateway/src/auth.ts: Your access is limited to some sites. Ask someone with access to the whole organisation to do this.
+backend/gateway/src/modules/themeRoutes.ts: Your appearance is set by your provider and cannot be changed here.
+backend/gateway/src/modules/selfService.ts: Your login is not linked to an employee record, so there is no personal schedule to show. Ask an administrator to link it.
+backend/gateway/src/modules/passwordReset.ts: Your organisation has not turned on password reset by email or SMS. Ask your administrator for a new temporary password.
+backend/gateway/src/modules/userMfa.ts: Your organisation requires two-step sign-in, so it cannot be turned off. Ask an administrator to lift the requirement first.
+backend/gateway/src/auth.ts: Your organisation requires two-step sign-in. Set it up to continue.
+backend/gateway/src/modules/authRoutes.ts: Your organisation uses single sign-on. Use the single sign-on button.

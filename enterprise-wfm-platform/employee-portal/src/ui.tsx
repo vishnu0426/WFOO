@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { api, ApiError } from './api';
 
+import { t as tr } from './i18n';
 /** Loads `path` on mount and whenever `deps` change; `reload()` re-runs the same fetch on demand (e.g. after an action). */
 export function useLoad<T>(path: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -13,7 +14,7 @@ export function useLoad<T>(path: string | null, deps: unknown[] = []) {
     if (!path) { setData(null); return; }
     let live = true;
     setLoading(true);
-    api<T>(path).then((d) => { if (live) { setData(d); setError(''); } }).catch((e) => { if (live) setError(e instanceof ApiError ? e.message : 'Something went wrong'); }).finally(() => live && setLoading(false));
+    api<T>(path).then((d) => { if (live) { setData(d); setError(''); } }).catch((e) => { if (live) setError(e instanceof ApiError ? e.message : tr("p.ui.somethingWentWrong")); }).finally(() => live && setLoading(false));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, tick, ...deps]);
@@ -71,13 +72,13 @@ export const PasswordInput: React.FC<Omit<React.InputHTMLAttributes<HTMLInputEle
       <div className="relative">
         <input {...rest} type={shown ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" autoCorrect="off"
           onKeyUp={(e) => { setCaps(e.getModifierState?.('CapsLock') ?? false); onKeyUp?.(e); }} onBlur={(e) => { setCaps(false); onBlur?.(e); }}
-          className={`${fieldCls} pr-10 ${className}`} />
-        <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown}
-          className="absolute inset-y-0 right-0 px-3 text-[#737373] hover:text-[#171717] focus:outline-none focus-visible:text-[#171717]">
+          className={`${fieldCls} pe-10 ${className}`} />
+        <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? tr("p.ui.hidePassword") : tr("p.ui.showPassword")} aria-pressed={shown}
+          className="absolute inset-y-0 end-0 px-3 text-[#737373] hover:text-[#171717] focus:outline-none focus-visible:text-[#171717]">
           {shown ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
       </div>
-      {caps && <div className="text-[11px] font-normal text-[#8F6200] mt-1" role="status">Caps Lock is on</div>}
+      {caps && <div className="text-[11px] font-normal text-[#8F6200] mt-1" role="status">{tr("p.ui.capsLockIsOn")}</div>}
     </>
   );
 };
@@ -87,7 +88,7 @@ export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement
 export const Banner: React.FC<{ kind: 'err' | 'warn' | 'ok'; children: React.ReactNode; onClose?: () => void }> = ({ kind, children, onClose }) => (
   <div className={`flex items-start justify-between gap-3 text-[13px] rounded px-3.5 py-2.5 border ${kind === 'err' ? PILL.bad : kind === 'warn' ? PILL.warn : PILL.good}`}>
     <div>{children}</div>
-    {onClose && <button onClick={onClose} className="text-[11px] underline shrink-0">Dismiss</button>}
+    {onClose && <button onClick={onClose} className="text-[11px] underline shrink-0">{tr("p.ui.dismiss")}</button>}
   </div>
 );
 
@@ -103,7 +104,7 @@ export const Modal: React.FC<{ title?: React.ReactNode; onClose: () => void; chi
       {title && (
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#E5E5E0]">
           <h2 className="text-[15px] font-semibold text-[#171717]">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="text-[#6B6B6B] hover:text-[#171717] text-[20px] leading-none">&times;</button>
+          <button onClick={onClose} aria-label={tr("p.ui.close")} className="text-[#6B6B6B] hover:text-[#171717] text-[20px] leading-none">&times;</button>
         </div>
       )}
       <div className="p-5">{children}</div>

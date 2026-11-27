@@ -20,9 +20,9 @@ ModuleRegistry.registerModules([
 ]);
 
 export const gridTheme = themeQuartz.withParams({
-  fontFamily: 'inherit', fontSize: 13, foregroundColor: '#171717', backgroundColor: '#FFFFFF',
-  borderColor: '#E5E5E0', headerBackgroundColor: '#FAFAF8', headerTextColor: '#737373', headerFontSize: 11, headerFontWeight: 600,
-  oddRowBackgroundColor: '#FFFFFF', rowHoverColor: '#FAFAF8', accentColor: '#171717', wrapperBorderRadius: 8,
+  fontFamily: 'inherit', fontSize: 13, foregroundColor: 'var(--grid-fg)', backgroundColor: 'var(--grid-bg)',
+  borderColor: 'var(--grid-border)', headerBackgroundColor: 'var(--grid-header-bg)', headerTextColor: 'var(--grid-header-fg)', headerFontSize: 11, headerFontWeight: 600,
+  oddRowBackgroundColor: 'var(--grid-bg)', rowHoverColor: 'var(--grid-hover)', accentColor: 'var(--brand)', wrapperBorderRadius: 8,
 });
 
 export function Grid<T>({ height = 420, ...props }: AgGridReactProps<T> & { height?: number }) {

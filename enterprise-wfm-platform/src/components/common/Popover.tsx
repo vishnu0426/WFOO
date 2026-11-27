@@ -27,13 +27,13 @@ export const Popover: React.FC<{
   return (
     <div ref={box} className="relative">
       <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen((o) => !o)}
-        className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[12px] font-medium ${open ? 'border-[#171717] bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white hover:bg-[#FAFAF8]'}`}>
+        className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[12px] font-medium ${open ? 'border-brand bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white hover:bg-[#FAFAF8]'}`}>
         {label}
-        {badge > 0 && <span className="min-w-[16px] rounded-full bg-[#171717] px-1 text-center text-[10px] leading-4 text-white">{badge}</span>}
+        {badge > 0 && <span className="min-w-[16px] rounded-full bg-brand px-1 text-center text-[10px] leading-4 text-white">{badge}</span>}
         {!iconOnly && <ChevronDown className="h-3 w-3 text-[#6B6B6B]" />}
       </button>
       {open && (
-        <div role="dialog" className={`absolute z-40 mt-1.5 rounded-lg border border-[#E5E5E0] bg-white p-3 shadow-lg ${align === 'right' ? 'right-0' : 'left-0'}`} style={{ width }}>
+        <div role="dialog" className={`absolute z-40 mt-1.5 rounded-lg border border-[#E5E5E0] bg-white p-3 shadow-lg ${align === 'right' ? 'end-0' : 'start-0'}`} style={{ width }}>
           {children(() => setOpen(false))}
         </div>
       )}

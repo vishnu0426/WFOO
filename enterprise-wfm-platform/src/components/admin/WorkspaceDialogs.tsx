@@ -10,6 +10,7 @@ import { api, LicenseUsageReport, Session, Workspace } from '../../services/api'
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Field, Input, Select } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 type Country = { code: string; name: string };
 type Defaults = { code: string; name: string; timezone: string | null; currency: string | null; compliancePack: { code: string; name: string } | null; holidaysThisYear: number };
 type UserRow = { id: string; userName: string; username: string; role: string; status: string };
@@ -23,7 +24,7 @@ const Shell: React.FC<{ title: string; sub?: string; onClose: () => void; childr
     <div className="bg-white rounded-lg border border-[#E5E5E0] shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col">
       <div className="px-6 pt-5 pb-3 border-b border-[#E5E5E0] flex items-start justify-between gap-3">
         <div><h3 className="text-[16px] font-semibold text-[#171717]">{title}</h3>{sub && <p className="text-[12px] text-[#6B6B6B] mt-0.5">{sub}</p>}</div>
-        <button aria-label="Close" onClick={onClose} className="text-[#737373] hover:text-[#171717]"><X className="w-4 h-4" /></button>
+        <button aria-label={tr("a.WorkspaceDialogs.close")} onClick={onClose} className="text-[#737373] hover:text-[#171717]"><X className="w-4 h-4" /></button>
       </div>
       <div className="px-6 py-4 space-y-4 overflow-y-auto">{children}</div>
       <div className="px-6 py-3.5 border-t border-[#E5E5E0] flex items-center justify-end gap-2">{footer}</div>
@@ -76,60 +77,60 @@ export const CreateWorkspaceDialog: React.FC<{ session: Session; workspaces: Wor
   };
 
   return (
-    <Shell title="New workspace" sub="A separate operation with its own queues, schedules and people. To add a new location, add a site instead (Configuration › Organisation)." onClose={onClose}
-      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={create} disabled={!ready || busy}>{busy ? 'Creating…' : 'Create workspace'}</Btn></>}>
+    <Shell title={tr("a.WorkspaceDialogs.newWorkspace")} sub={tr("a.WorkspaceDialogs.aSeparateOperationWithIts")} onClose={onClose}
+      footer={<><Btn onClick={onClose}>{tr("a.WorkspaceDialogs.cancel")}</Btn><Btn variant="primary" onClick={create} disabled={!ready || busy}>{busy ? tr("a.WorkspaceDialogs.creating") : tr("a.WorkspaceDialogs.createWorkspace")}</Btn></>}>
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
-      {cap && <p className={`text-[12px] ${full ? 'text-[#BC3F3F]' : 'text-[#6B6B6B]'}`}>{full ? `Your plan allows ${cap.max} workspace${cap.max === 1 ? '' : 's'} and all are in use. Archive one, or ask for a plan change.` : `You are using ${cap.current} of ${cap.max} workspaces.`}</p>}
+      {cap && <p className={`text-[12px] ${full ? 'text-[#BC3F3F]' : 'text-[#6B6B6B]'}`}>{full ? `Your plan allows ${cap.max} workspace${cap.max === 1 ? '' : 's'} and all are in use. Archive one, or ask for a plan change.` : tr("a.WorkspaceDialogs.youAreUsingOfWorkspaces", { current: cap.current, max: cap.max })}</p>}
 
-      <Field label="Workspace name"><Input autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="EMEA Customer Care" /></Field>
-      <Field label="Country" hint="Optional. Fills in the time zone, currency, holidays, working week and labour-law pack.">
-        <Select value={country} onChange={(e) => setCountry(e.target.value)}><option value="">No country: use the organisation's settings</option>{(countries.data ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</Select>
+      <Field label={tr("a.WorkspaceDialogs.workspaceName")}><Input autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder={tr("a.WorkspaceDialogs.emeaCustomerCare")} /></Field>
+      <Field label={tr("a.WorkspaceDialogs.country")} hint={tr("a.WorkspaceDialogs.optionalFillsInTheTime")}>
+        <Select value={country} onChange={(e) => setCountry(e.target.value)}><option value="">{tr("a.WorkspaceDialogs.noCountryUseTheOrganisation")}</option>{(countries.data ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</Select>
       </Field>
 
       <fieldset className="space-y-2">
-        <legend className="text-[12px] font-semibold text-[#171717] mb-1">Start from</legend>
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Start from">
-          {([['EMPTY', 'Empty', 'Set it up as you go'], ['COPY', 'Another workspace', 'Copy its setup, not its people']] as const).map(([k, t, s]) => (
+        <legend className="text-[12px] font-semibold text-[#171717] mb-1">{tr("a.WorkspaceDialogs.startFrom")}</legend>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tr("a.WorkspaceDialogs.startFrom")}>
+          {([['EMPTY', tr("a.WorkspaceDialogs.empty"), tr("a.WorkspaceDialogs.setItUpAsYou")], ['COPY', tr("a.WorkspaceDialogs.anotherWorkspace"), tr("a.WorkspaceDialogs.copyItsSetupNotIts")]] as const).map(([k, t, s]) => (
             <button key={k} type="button" role="radio" aria-checked={mode === k} disabled={k === 'COPY' && sources.length === 0} onClick={() => setMode(k)}
-              className={`text-left rounded-lg border p-3 ${mode === k ? 'border-[#171717] ring-1 ring-[#171717]' : 'border-[#E5E5E0] hover:border-[#A3A3A3]'} disabled:opacity-50`}>
+              className={`text-start rounded-lg border p-3 ${mode === k ? 'border-brand ring-1 ring-brand' : 'border-[#E5E5E0] hover:border-[#A3A3A3]'} disabled:opacity-50`}>
               <div className="text-[13px] font-semibold">{t}</div><div className="text-[12px] text-[#6B6B6B]">{s}</div>
             </button>
           ))}
         </div>
         {mode === 'COPY' && (
           <div className="border border-[#E5E5E0] rounded-lg p-3 space-y-2 bg-[#FAFAF8]">
-            <Field label="Copy from"><Select value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}><option value="">Choose a workspace</option>{sources.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
-            <div className="text-[12px] font-semibold">What to copy</div>
+            <Field label={tr("a.WorkspaceDialogs.copyFrom")}><Select value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}><option value="">{tr("a.WorkspaceDialogs.chooseAWorkspace")}</option>{sources.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
+            <div className="text-[12px] font-semibold">{tr("a.WorkspaceDialogs.whatToCopy")}</div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1">
               {COPY_ITEMS.map(([k, l]) => <label key={k} className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={copy[k]} onChange={(e) => setCopy({ ...copy, [k]: e.target.checked })} />{l}</label>)}
             </div>
-            <p className="text-[12px] text-[#6B6B6B]">People, WFM groups, schedules, forecasts and history are never copied.</p>
+            <p className="text-[12px] text-[#6B6B6B]">{tr("a.WorkspaceDialogs.peopleWfmGroupsSchedulesForecasts")}</p>
           </div>
         )}
         {mode === 'EMPTY' && country && d && (
           <div className="border border-[#E5E5E0] rounded-lg p-3 space-y-1.5 bg-[#FAFAF8]">
-            <div className="text-[12px] text-[#525252]">It will start with the time zone <strong>{effTz}</strong> and the currency <strong>{effCur}</strong>.</div>
-            <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5" checked={addHolidays && d.holidaysThisYear > 0} disabled={d.holidaysThisYear === 0} onChange={(e) => setAddHolidays(e.target.checked)} /><span>Add {d.name}'s public holidays{d.holidaysThisYear ? ` (${d.holidaysThisYear} this year and next year's)` : ''}</span></label>
-            <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5" checked={applyPack && !!d.compliancePack} disabled={!d.compliancePack} onChange={(e) => setApplyPack(e.target.checked)} /><span>{d.compliancePack ? `Use the ${d.compliancePack.name} labour-law pack` : 'No ready-made labour-law pack for this country'}</span></label>
+            <div className="text-[12px] text-[#525252]">{tr("a.WorkspaceDialogs.itWillStartWithThe")}{' '}<strong>{effTz}</strong>{' '}{tr("a.WorkspaceDialogs.andTheCurrency")}{' '}<strong>{effCur}</strong>.</div>
+            <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5" checked={addHolidays && d.holidaysThisYear > 0} disabled={d.holidaysThisYear === 0} onChange={(e) => setAddHolidays(e.target.checked)} /><span>{tr("a.WorkspaceDialogs.addSPublicHolidays", { name: d.name })}{d.holidaysThisYear ? tr("a.WorkspaceDialogs.thisYearAndNextYear", { holidaysThisYear: d.holidaysThisYear }) : ''}</span></label>
+            <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5" checked={applyPack && !!d.compliancePack} disabled={!d.compliancePack} onChange={(e) => setApplyPack(e.target.checked)} /><span>{d.compliancePack ? tr("a.WorkspaceDialogs.useTheLabourLawPack", { name: d.compliancePack.name }) : tr("a.WorkspaceDialogs.noReadyMadeLabourLaw")}</span></label>
           </div>
         )}
       </fieldset>
 
       <div className="space-y-2">
-        <div className="text-[12px] font-semibold text-[#171717]">Who manages it</div>
-        <p className="text-[12px] text-[#6B6B6B]">You are added automatically. Add anyone else who should be able to work in it; more can be added later.</p>
-        <div className="flex flex-wrap gap-1.5">{admins.map((id) => { const u = users.data?.find((x) => x.id === id); return <span key={id} className="inline-flex items-center gap-1 text-[12px] bg-[#F0F4F8] border border-[#D6DEE8] rounded-full pl-2.5 pr-1.5 py-0.5">{u?.userName ?? 'User'}<button type="button" aria-label={`Remove ${u?.userName}`} onClick={() => setAdmins(admins.filter((x) => x !== id))}><X className="w-3 h-3" /></button></span>; })}</div>
-        {people.length > 0 && <Select aria-label="Add a person" value="" onChange={(e) => e.target.value && setAdmins([...admins, e.target.value])}><option value="">Add a person…</option>{people.map((u) => <option key={u.id} value={u.id}>{u.userName} ({ROLE[u.role] ?? u.role})</option>)}</Select>}
+        <div className="text-[12px] font-semibold text-[#171717]">{tr("a.WorkspaceDialogs.whoManagesIt")}</div>
+        <p className="text-[12px] text-[#6B6B6B]">{tr("a.WorkspaceDialogs.youAreAddedAutomaticallyAdd")}</p>
+        <div className="flex flex-wrap gap-1.5">{admins.map((id) => { const u = users.data?.find((x) => x.id === id); return <span key={id} className="inline-flex items-center gap-1 text-[12px] bg-[#F0F4F8] border border-[#D6DEE8] rounded-full ps-2.5 pe-1.5 py-0.5">{u?.userName ?? tr("a.WorkspaceDialogs.user")}<button type="button" aria-label={`Remove ${u?.userName}`} onClick={() => setAdmins(admins.filter((x) => x !== id))}><X className="w-3 h-3" /></button></span>; })}</div>
+        {people.length > 0 && <Select aria-label={tr("a.WorkspaceDialogs.addAPerson")} value="" onChange={(e) => e.target.value && setAdmins([...admins, e.target.value])}><option value="">{tr("a.WorkspaceDialogs.addAPerson2")}</option>{people.map((u) => <option key={u.id} value={u.id}>{u.userName} ({ROLE[u.role] ?? u.role})</option>)}</Select>}
       </div>
 
       <details className="text-[13px]">
-        <summary className="cursor-pointer text-[#525252]">Advanced settings</summary>
+        <summary className="cursor-pointer text-[#525252]">{tr("a.WorkspaceDialogs.advancedSettings")}</summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <Field label="Code" hint={name.trim() ? 'Made from the name when blank' : undefined}><Input value={code} maxLength={40} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="EMEA_CC" /></Field>
-          <Field label="Web address" hint="Lowercase letters, numbers and dashes"><Input value={slug} maxLength={60} onChange={(e) => setSlug(e.target.value.toLowerCase())} placeholder="emea-customer-care" /></Field>
-          <Field label="Time zone" hint="New WFM groups start with it"><Input list="ws-zones" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder={effTz} /><datalist id="ws-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist></Field>
-          <Field label="Currency"><Input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} placeholder={effCur} /></Field>
-          <div className="col-span-2"><Field label="Description"><Input value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} placeholder="What this operation is for" /></Field></div>
+          <Field label={tr("a.WorkspaceDialogs.code")} hint={name.trim() ? tr("a.WorkspaceDialogs.madeFromTheNameWhen") : undefined}><Input value={code} maxLength={40} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="EMEA_CC" /></Field>
+          <Field label={tr("a.WorkspaceDialogs.webAddress")} hint={tr("a.WorkspaceDialogs.lowercaseLettersNumbersAndDashes")}><Input value={slug} maxLength={60} onChange={(e) => setSlug(e.target.value.toLowerCase())} placeholder="emea-customer-care" /></Field>
+          <Field label={tr("a.WorkspaceDialogs.timeZone")} hint={tr("a.WorkspaceDialogs.newWfmGroupsStartWith")}><Input list="ws-zones" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder={effTz} /><datalist id="ws-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist></Field>
+          <Field label={tr("a.WorkspaceDialogs.currency")}><Input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} placeholder={effCur} /></Field>
+          <div className="col-span-2"><Field label={tr("a.WorkspaceDialogs.description")}><Input value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} placeholder={tr("a.WorkspaceDialogs.whatThisOperationIsFor")} /></Field></div>
         </div>
       </details>
     </Shell>
@@ -149,24 +150,24 @@ export const EditWorkspaceDialog: React.FC<{ workspace: Workspace; current: bool
   const run = async (fn: () => Promise<unknown>, msg: string) => { setBusy(true); setError(''); try { await fn(); onChanged(msg); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
 
   return (
-    <Shell title={`Edit ${workspace.name}`} onClose={onClose}
-      footer={<><Btn onClick={onClose}>Close</Btn><Btn variant="primary" disabled={!dirty || busy || !name.trim()} onClick={() => run(() => api(`/workspaces/${workspace.id}`, { method: 'PATCH', body: { name: name.trim(), description, timezone, currency: currency.toUpperCase() } }), 'Workspace updated.')}>{busy ? 'Saving…' : 'Save changes'}</Btn></>}>
+    <Shell title={tr("a.WorkspaceDialogs.edit", { name: workspace.name })} onClose={onClose}
+      footer={<><Btn onClick={onClose}>{tr("a.WorkspaceDialogs.close")}</Btn><Btn variant="primary" disabled={!dirty || busy || !name.trim()} onClick={() => run(() => api(`/workspaces/${workspace.id}`, { method: 'PATCH', body: { name: name.trim(), description, timezone, currency: currency.toUpperCase() } }), 'Workspace updated.')}>{busy ? tr("a.WorkspaceDialogs.saving") : tr("a.WorkspaceDialogs.saveChanges")}</Btn></>}>
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
-      <Field label="Workspace name"><Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></Field>
+      <Field label={tr("a.WorkspaceDialogs.workspaceName")}><Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Time zone" hint="New WFM groups start with it. Existing groups keep their own."><Input list="ws-edit-zones" value={timezone} onChange={(e) => setTimezone(e.target.value)} /><datalist id="ws-edit-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist></Field>
-        <Field label="Currency"><Input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} /></Field>
+        <Field label={tr("a.WorkspaceDialogs.timeZone")} hint={tr("a.WorkspaceDialogs.newWfmGroupsStartWith2")}><Input list="ws-edit-zones" value={timezone} onChange={(e) => setTimezone(e.target.value)} /><datalist id="ws-edit-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist></Field>
+        <Field label={tr("a.WorkspaceDialogs.currency")}><Input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} /></Field>
       </div>
-      <Field label="Description"><Input value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} /></Field>
-      <div className="text-[12px] text-[#6B6B6B]">Code <span className="font-mono">{workspace.code}</span> · address <span className="font-mono">/{workspace.slug}</span>. These are fixed once a workspace exists, because links and integrations use them.</div>
+      <Field label={tr("a.WorkspaceDialogs.description")}><Input value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} /></Field>
+      <div className="text-[12px] text-[#6B6B6B]">{tr("a.WorkspaceDialogs.code")}{' '}<span className="font-mono">{workspace.code}</span>{' '}{tr("a.WorkspaceDialogs.address")}{' '}<span className="font-mono">/{workspace.slug}</span>. These are fixed once a workspace exists, because links and integrations use them.</div>
 
       <div className="border-t border-[#E5E5E0] pt-3 space-y-2">
-        <div className="text-[13px] font-semibold text-[#171717]">{archived ? 'This workspace is archived' : 'Archive this workspace'}</div>
-        <p className="text-[12px] text-[#525252]">{archived ? 'It is hidden and nobody can open it. Everything in it is kept. Restore it to use it again (it counts against your plan again).' : 'Archiving hides it from the workspace list and stops anyone opening it. Nothing is deleted, and you can restore it at any time. It stops counting against your plan.'}</p>
-        {!archived && (workspace.isDefault ? <p className="text-[12px] text-[#8F6200]">This is the default workspace. Make another workspace the default before archiving it.</p> : current ? <p className="text-[12px] text-[#8F6200]">You are working in this workspace. Switch to another one first.</p> : null)}
+        <div className="text-[13px] font-semibold text-[#171717]">{archived ? tr("a.WorkspaceDialogs.thisWorkspaceIsArchived") : tr("a.WorkspaceDialogs.archiveThisWorkspace")}</div>
+        <p className="text-[12px] text-[#525252]">{archived ? tr("a.WorkspaceDialogs.itIsHiddenAndNobody") : tr("a.WorkspaceDialogs.archivingHidesItFromThe")}</p>
+        {!archived && (workspace.isDefault ? <p className="text-[12px] text-[#8F6200]">{tr("a.WorkspaceDialogs.thisIsTheDefaultWorkspace")}</p> : current ? <p className="text-[12px] text-[#8F6200]">{tr("a.WorkspaceDialogs.youAreWorkingInThis")}</p> : null)}
         {archived
-          ? <Btn disabled={busy} onClick={() => run(() => api(`/workspaces/${workspace.id}/restore`, { method: 'POST' }), 'Workspace restored.')}>Restore workspace</Btn>
-          : <Btn disabled={busy || workspace.isDefault || current} onClick={() => confirm(`Archive "${workspace.name}"? Nothing is deleted and you can restore it.`) && run(() => api(`/workspaces/${workspace.id}/archive`, { method: 'POST' }), 'Workspace archived.')}>Archive workspace</Btn>}
+          ? <Btn disabled={busy} onClick={() => run(() => api(`/workspaces/${workspace.id}/restore`, { method: 'POST' }), 'Workspace restored.')}>{tr("a.WorkspaceDialogs.restoreWorkspace")}</Btn>
+          : <Btn disabled={busy || workspace.isDefault || current} onClick={() => confirm(`Archive "${workspace.name}"? Nothing is deleted and you can restore it.`) && run(() => api(`/workspaces/${workspace.id}/archive`, { method: 'POST' }), 'Workspace archived.')}>{tr("a.WorkspaceDialogs.archiveWorkspace")}</Btn>}
       </div>
     </Shell>
   );

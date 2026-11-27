@@ -13,6 +13,7 @@ import { dayName, dec, ScheduleVersion, slotHHMM } from '../../services/api';
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Kpi, KpiRow, Pill, Seg, Select } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 type Slot = { day: string; slot: number; time: string; required: number; scheduled: number; delta: number };
 type Cov = {
   day: string; grain: string; slots: Slot[]; shrinkage: number; projected?: boolean;
@@ -76,39 +77,38 @@ export const CoverageView: React.FC<{ version: ScheduleVersion; versions: Schedu
 
   return (
     <section className="rounded-lg border border-[#E5E5E0] bg-white">
-      <button onClick={toggle} className="w-full flex items-center justify-between px-4 py-3 text-left">
+      <button onClick={toggle} className="w-full flex items-center justify-between px-4 py-3 text-start">
         <div>
-          <div className="text-[14px] font-semibold text-[#171717]">Coverage against the forecast</div>
-          <div className="text-[12px] text-[#6B6B6B]">How many people are scheduled against how many are needed. Click any interval to see who is working it and why others are not.</div>
+          <div className="text-[14px] font-semibold text-[#171717]">{tr("a.CoverageView.coverageAgainstTheForecast")}</div>
+          <div className="text-[12px] text-[#6B6B6B]">{tr("a.CoverageView.howManyPeopleAreScheduled")}</div>
         </div>
-        <span className="text-[12px] text-[#525252]">{open ? 'Hide' : 'Show'}</span>
+        <span className="text-[12px] text-[#525252]">{open ? tr("a.CoverageView.hide") : tr("a.CoverageView.show")}</span>
       </button>
       {open && (
         <div className="px-4 pb-4 space-y-4">
-          {version.settings?.fillsFrom && <p className="text-[12px] text-[#525252] bg-[#EDF3F8] border border-[#4F6F8F]/20 rounded px-3 py-2">This schedule fills the gaps in <b>{version.settings.fillsFrom.name}</b>. The people on that roster are counted as covering, so the chart shows both together.</p>}
+          {version.settings?.fillsFrom && <p className="text-[12px] text-[#525252] bg-[#EDF3F8] border border-[#4F6F8F]/20 rounded px-3 py-2">{tr("a.CoverageView.thisScheduleFillsTheGaps")}{' '}<b>{version.settings.fillsFrom.name}</b>. The people on that roster are counted as covering, so the chart shows both together.</p>}
           {/* the headline numbers, before any chart */}
           {sum && (
             <KpiRow>
-              <Kpi label="Covered" value={`${dec(sum.coveragePercent, 1)}%`} tone={sum.coveragePercent >= 95 ? 'good' : sum.coveragePercent >= 85 ? 'warn' : 'bad'} sub={`${dec(sum.requiredHours, 0)} h needed, ${dec(sum.scheduledHours, 0)} h scheduled`} />
-              <Kpi label="Short" value={`${dec(sum.shortHours, 0)} h`} tone={sum.shortHours === 0 ? 'good' : sum.shortHours / (sum.requiredHours || 1) > 0.05 ? 'bad' : 'warn'} sub={sum.worstShort ? `worst: ${dayName(sum.worstShort.day)} ${sum.worstShort.time}, ${sum.worstShort.short} people short` : 'nowhere short'} />
-              <Kpi label="Over" value={`${dec(sum.overHours, 0)} h`} tone={sum.overHours / (sum.requiredHours || 1) > 0.25 ? 'warn' : undefined} sub={sum.worstOver ? `${dec((sum.overHours / (sum.requiredHours || 1)) * 100, 0)}% above need · most: ${dayName(sum.worstOver.day)} ${sum.worstOver.time}, +${sum.worstOver.over}` : 'none'} />
+              <Kpi label={tr("a.CoverageView.covered")} value={`${dec(sum.coveragePercent, 1)}%`} tone={sum.coveragePercent >= 95 ? 'good' : sum.coveragePercent >= 85 ? 'warn' : 'bad'} sub={`${dec(sum.requiredHours, 0)} h needed, ${dec(sum.scheduledHours, 0)} h scheduled`} />
+              <Kpi label={tr("a.CoverageView.short")} value={`${dec(sum.shortHours, 0)} h`} tone={sum.shortHours === 0 ? 'good' : sum.shortHours / (sum.requiredHours || 1) > 0.05 ? 'bad' : 'warn'} sub={sum.worstShort ? `worst: ${dayName(sum.worstShort.day)} ${sum.worstShort.time}, ${sum.worstShort.short} people short` : tr("a.CoverageView.nowhereShort")} />
+              <Kpi label={tr("a.CoverageView.over")} value={`${dec(sum.overHours, 0)} h`} tone={sum.overHours / (sum.requiredHours || 1) > 0.25 ? 'warn' : undefined} sub={sum.worstOver ? `${dec((sum.overHours / (sum.requiredHours || 1)) * 100, 0)}% above need · most: ${dayName(sum.worstOver.day)} ${sum.worstOver.time}, +${sum.worstOver.over}` : 'none'} />
               <Kpi label={dayName(day)} value={dayRow ? `${dec(dayRow.coveragePercent, 1)}%` : '–'} tone={dayRow ? (dayRow.coveragePercent >= 95 ? 'good' : dayRow.coveragePercent >= 85 ? 'warn' : 'bad') : undefined} sub={dayRow ? `${dec(dayRow.scheduledHours, 0)} h scheduled, ${dec(dayRow.requiredHours, 0)} h needed` : ''} />
-              <Kpi label="Service level" value={ev.data?.summary ? `${Math.round(ev.data.summary.serviceLevel * 100)}%` : showSL ? '…' : '–'} sub={ev.data?.summary ? `expected, target ${Math.round(ev.data.summary.target * 100)}% in ${ev.data.summary.answerSec}s` : 'switch on “Expected service level” to estimate'} />
+              <Kpi label={tr("a.CoverageView.serviceLevel")} value={ev.data?.summary ? `${Math.round(ev.data.summary.serviceLevel * 100)}%` : showSL ? '…' : '–'} sub={ev.data?.summary ? `expected, target ${Math.round(ev.data.summary.target * 100)}% in ${ev.data.summary.answerSec}s` : tr("a.CoverageView.switchOnExpectedServiceLevel")} />
             </KpiRow>
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <Seg options={[{ id: 'DAY', label: 'Day' }, { id: 'WEEK', label: 'Whole period' }]} value={tab} onChange={(v) => setTab(v as 'DAY' | 'WEEK')} />
+            <Seg options={[{ id: 'DAY', label: tr("a.CoverageView.day") }, { id: 'WEEK', label: tr("a.CoverageView.wholePeriod") }]} value={tab} onChange={(v) => setTab(v as 'DAY' | 'WEEK')} />
             {tab === 'DAY' && (
               <>
-                <Seg options={[{ id: '15', label: '15 min' }, { id: '30', label: '30 min' }, { id: '60', label: 'Hour' }]} value={grain} onChange={setGrain} />
-                <label className="flex items-center gap-1.5 text-[12px]" title="Shrinkage is time people are scheduled but not on the phones (breaks, training, absence). Ticked, both lines show people on the phones."><input type="checkbox" checked={onPhones} onChange={(e) => setOnPhones(e.target.checked)} />People on the phones <span className="text-[#6B6B6B]">(after {Math.round((cov.data?.shrinkage ?? 0) * 100)}% shrinkage)</span></label>
-                <label className="flex items-center gap-1.5 text-[12px]" title="What share of calls would be answered in time with this many people, from the forecast volume."><input type="checkbox" checked={showSL} onChange={(e) => setShowSL(e.target.checked)} />Expected service level</label>
+                <Seg options={[{ id: '15', label: tr("a.CoverageView.15Min") }, { id: '30', label: tr("a.CoverageView.30Min") }, { id: '60', label: tr("a.CoverageView.hour") }]} value={grain} onChange={setGrain} />
+                <label className="flex items-center gap-1.5 text-[12px]" title={tr("a.CoverageView.shrinkageIsTimePeopleAre")}><input type="checkbox" checked={onPhones} onChange={(e) => setOnPhones(e.target.checked)} />{tr("a.CoverageView.peopleOnThePhones")}{' '}<span className="text-[#6B6B6B]">{tr("a.CoverageView.after")}{' '}{Math.round((cov.data?.shrinkage ?? 0) * 100)}{tr("a.CoverageView.shrinkage")}</span></label>
+                <label className="flex items-center gap-1.5 text-[12px]" title={tr("a.CoverageView.whatShareOfCallsWould")}><input type="checkbox" checked={showSL} onChange={(e) => setShowSL(e.target.checked)} />{tr("a.CoverageView.expectedServiceLevel")}</label>
                 {others.length > 0 && (
-                  <label className="flex items-center gap-1.5 text-[12px]">Compare with
-                    <Select className="!w-auto" value={compareId} onChange={(e) => setCompareId(e.target.value)}>
-                      <option value="">no other schedule</option>
-                      {others.map((v) => <option key={v.id} value={v.id}>v{v.seq} · {v.name}</option>)}
+                  <label className="flex items-center gap-1.5 text-[12px]">{tr("a.CoverageView.compareWith")}<Select className="!w-auto" value={compareId} onChange={(e) => setCompareId(e.target.value)}>
+                      <option value="">{tr("a.CoverageView.noOtherSchedule")}</option>
+                      {others.map((v) => <option key={v.id} value={v.id}>{tr("a.CoverageView.v", { seq: v.seq, name: v.name })}</option>)}
                     </Select>
                   </label>
                 )}
@@ -117,16 +117,16 @@ export const CoverageView: React.FC<{ version: ScheduleVersion; versions: Schedu
           </div>
 
           {cov.data === null && open && (cov.error ? <LoadFailed what="the coverage" error={cov.error} reload={cov.reload} /> : <Waiting what="the coverage" shape="panel" reload={cov.reload} />)}
-          {cov.data !== null && cov.error && <Banner kind="warn"><span>Could not refresh the coverage: {cov.error} The last picture is shown.</span> <Btn onClick={cov.reload}>Try again</Btn></Banner>}
+          {cov.data !== null && cov.error && <Banner kind="warn"><span>{tr("a.CoverageView.couldNotRefreshTheCoverage", { error: cov.error })}</span> <Btn onClick={cov.reload}>{tr("a.CoverageView.tryAgain")}</Btn></Banner>}
           {tab === 'DAY' && cov.data !== null && (
             <div>
               <div className="flex flex-wrap items-center gap-4 pb-2 text-[11px] text-[#525252]">
-                <Legend swatch={<span className="w-3 h-3 rounded-sm bg-[#DDF0E4] border border-[#2F7D5A]/30" />}>Covered</Legend>
-                <Legend swatch={<Swatch kind="short" />}>Short</Legend>
-                <Legend swatch={<Swatch kind="over" />}>Over</Legend>
-                <Legend swatch={<span className="w-4 h-0.5 bg-[#171717]" />}>Needed</Legend>
+                <Legend swatch={<span className="w-3 h-3 rounded-sm bg-[#DDF0E4] border border-[#2F7D5A]/30" />}>{tr("a.CoverageView.covered")}</Legend>
+                <Legend swatch={<Swatch kind="short" />}>{tr("a.CoverageView.short")}</Legend>
+                <Legend swatch={<Swatch kind="over" />}>{tr("a.CoverageView.over")}</Legend>
+                <Legend swatch={<span className="w-4 h-0.5 bg-brand" />}>{tr("a.CoverageView.needed")}</Legend>
                 {cov.data?.compare && <Legend swatch={<span className="w-4 border-t-2 border-dashed" style={{ borderColor: BLUE }} />}>v{cov.data.compare.seq}</Legend>}
-                {showSL && <Legend swatch={<span className="w-4 h-0.5" style={{ background: GREEN }} />}>Expected service level (right axis)</Legend>}
+                {showSL && <Legend swatch={<span className="w-4 h-0.5" style={{ background: GREEN }} />}>{tr("a.CoverageView.expectedServiceLevelRightAxis")}</Legend>}
               </div>
               <div style={{ height: 280 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -149,7 +149,7 @@ export const CoverageView: React.FC<{ version: ScheduleVersion; versions: Schedu
                 </ResponsiveContainer>
               </div>
               {/* how far out each interval is: easier to read than the gap between two lines */}
-              <div className="mt-1 text-[11px] text-[#6B6B6B]">How far from the need, per interval: above zero is surplus, below is a shortage.</div>
+              <div className="mt-1 text-[11px] text-[#6B6B6B]">{tr("a.CoverageView.howFarFromTheNeed")}</div>
               <div style={{ height: 120 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={rows} margin={{ top: 4, right: showSL ? 48 : 12, bottom: 0, left: 0 }} onClick={onChartClick} style={{ cursor: 'pointer' }}>
@@ -165,7 +165,7 @@ export const CoverageView: React.FC<{ version: ScheduleVersion; versions: Schedu
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              {cov.data?.projected && <p className="mt-2 text-[11px] text-[#8F6200] bg-[#F5EBD9] border border-[#E9D9B4] rounded px-2.5 py-1.5">This day is beyond the short-term forecast's reach. Its requirement is projected from the long-term forecast, so treat it with less confidence.</p>}
+              {cov.data?.projected && <p className="mt-2 text-[11px] text-[#8F6200] bg-[#F5EBD9] border border-[#E9D9B4] rounded px-2.5 py-1.5">{tr("a.CoverageView.thisDayIsBeyondThe")}</p>}
             </div>
           )}
 
@@ -201,11 +201,11 @@ const Tip: React.FC<any> = ({ active, payload, label, showSL, compareSeq }) => {
   return (
     <div className="rounded-md border border-[#E5E5E0] bg-white px-3 py-2 text-[12px] shadow-md">
       <div className="font-semibold">{label}</div>
-      <div>Needed <b>{p.needed}</b> · Scheduled <b>{p.scheduled}</b></div>
-      <div className={p.delta < 0 ? 'text-[#BC3F3F] font-medium' : p.delta > 0 ? 'text-[#8F6200]' : 'text-[#2A7553]'}>{p.delta < 0 ? `${-p.delta} short` : p.delta > 0 ? `${p.delta} over` : 'exactly covered'}</div>
+      <div>{tr("a.CoverageView.needed")}{' '}<b>{p.needed}</b>{' '}{tr("a.CoverageView.scheduled")}{' '}<b>{p.scheduled}</b></div>
+      <div className={p.delta < 0 ? 'text-[#BC3F3F] font-medium' : p.delta > 0 ? 'text-[#8F6200]' : 'text-[#2A7553]'}>{p.delta < 0 ? `${-p.delta} short` : p.delta > 0 ? `${p.delta} over` : tr("a.CoverageView.exactlyCovered")}</div>
       {p.compare !== undefined && <div className="text-[#4F6F8F]">v{compareSeq}: {p.compare}</div>}
-      {showSL && p.sl !== null && p.sl !== undefined && <div className="text-[#2A7553]">Expected service level {p.sl}%</div>}
-      <div className="text-[#6B6B6B] mt-1">Click for who is working it</div>
+      {showSL && p.sl !== null && p.sl !== undefined && <div className="text-[#2A7553]">{tr("a.CoverageView.expectedServiceLevel2", { sl: p.sl })}</div>}
+      <div className="text-[#6B6B6B] mt-1">{tr("a.CoverageView.clickForWhoIsWorking")}</div>
     </div>
   );
 };
@@ -214,7 +214,7 @@ const Tip: React.FC<any> = ({ active, payload, label, showSL, compareSeq }) => {
 export const Heatmap: React.FC<{ heat: Cov['heat']; daily: Cov['daily']; onPick: (day: string, hour: number) => void }> = ({ heat, daily, onPick }) => {
   const cell = (need: number, have: number) => {
     const d = have - need;
-    if (need === 0 && have === 0) return { bg: '#F4F4F0', text: '', tip: 'nobody needed, nobody scheduled' };
+    if (need === 0 && have === 0) return { bg: '#F4F4F0', text: '', tip: tr("a.CoverageView.nobodyNeededNobodyScheduled") };
     const rel = d / Math.max(need, 1);
     if (Math.abs(rel) <= 0.05) return { bg: '#DDF0E4', text: d === 0 ? '' : (d > 0 ? `+${d}` : `${d}`), tip: 'covered' };
     if (d < 0) return { bg: `rgba(200,74,74,${0.25 + 0.65 * Math.min(1, -rel * 2)})`, text: `${d}`, tip: 'short' };
@@ -223,30 +223,30 @@ export const Heatmap: React.FC<{ heat: Cov['heat']; daily: Cov['daily']; onPick:
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#525252]">
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: 'rgba(200,74,74,0.7)' }} />Short (−people)</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#DDF0E4]" />Within 5% of the need</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: 'rgba(217,164,65,0.5)' }} />Over (+people)</span>
-        <span>The number is people scheduled minus people needed in that hour. Click an hour for the detail.</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: 'rgba(200,74,74,0.7)' }} />{tr("a.CoverageView.shortPeople")}</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#DDF0E4]" />{tr("a.CoverageView.within5OfTheNeed")}</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: 'rgba(217,164,65,0.5)' }} />{tr("a.CoverageView.overPeople")}</span>
+        <span>{tr("a.CoverageView.theNumberIsPeopleScheduled")}</span>
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[760px]">
           <div className="grid" style={{ gridTemplateColumns: '120px repeat(24, minmax(0, 1fr)) 56px' }}>
             <div />
             {Array.from({ length: 24 }, (_, h) => <div key={h} className="text-[10px] text-[#6B6B6B] text-center pb-1">{String(h).padStart(2, '0')}</div>)}
-            <div className="text-[10px] text-[#6B6B6B] text-right pb-1">Covered</div>
+            <div className="text-[10px] text-[#6B6B6B] text-end pb-1">{tr("a.CoverageView.covered")}</div>
             {heat.map((r) => {
               const cov = daily.find((d) => d.day === r.day);
               return (
                 <React.Fragment key={r.day}>
-                  <div className="text-[12px] pr-2 py-0.5 self-center">{dayName(r.day)}</div>
+                  <div className="text-[12px] pe-2 py-0.5 self-center">{dayName(r.day)}</div>
                   {r.hours.map((h, i) => {
                     const c = cell(h.need, h.have);
                     return (
                       <button key={i} type="button" onClick={() => onPick(r.day, i)} title={`${dayName(r.day)} ${String(i).padStart(2, '0')}:00 · needed ${h.need}, scheduled ${h.have} (${c.tip})`}
-                        className="h-7 border border-white text-[10px] font-medium tabular-nums text-[#171717] hover:outline hover:outline-1 hover:outline-[#171717]" style={{ background: c.bg }}>{c.text}</button>
+                        className="h-7 border border-white text-[10px] font-medium tabular-nums text-[#171717] hover:outline hover:outline-1 hover:outline-brand" style={{ background: c.bg }}>{c.text}</button>
                     );
                   })}
-                  <div className="text-[11px] text-right tabular-nums self-center">{cov ? `${dec(cov.coveragePercent, 0)}%` : ''}</div>
+                  <div className="text-[11px] text-end tabular-nums self-center">{cov ? `${dec(cov.coveragePercent, 0)}%` : ''}</div>
                 </React.Fragment>
               );
             })}
@@ -265,28 +265,28 @@ const IntervalPanel: React.FC<{ data: Interval | null; loading: boolean; picked:
     <div className="rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] p-3 space-y-2 text-[13px]">
       <div className="flex items-center justify-between gap-2">
         <div className="font-semibold">{dayName(picked.day)} · {hhmm(picked.slot)}</div>
-        <button type="button" className="text-[12px] underline" onClick={onClose}>Close</button>
+        <button type="button" className="text-[12px] underline" onClick={onClose}>{tr("a.CoverageView.close")}</button>
       </div>
-      {loading && !data && <div className="text-[12px] text-[#6B6B6B]">Looking at who is working…</div>}
+      {loading && !data && <div className="text-[12px] text-[#6B6B6B]">{tr("a.CoverageView.lookingAtWhoIsWorking")}</div>}
       {data && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Pill tone={gap < 0 ? 'bad' : gap > 0 ? 'warn' : 'good'}>{gap < 0 ? `${-gap} short` : gap > 0 ? `${gap} over` : 'exactly covered'}</Pill>
-            <span>needed {data.needed}, scheduled {data.scheduled}</span>
+            <Pill tone={gap < 0 ? 'bad' : gap > 0 ? 'warn' : 'good'}>{gap < 0 ? `${-gap} short` : gap > 0 ? `${gap} over` : tr("a.CoverageView.exactlyCovered")}</Pill>
+            <span>{tr("a.CoverageView.neededScheduled", { needed: data.needed, scheduled: data.scheduled })}</span>
           </div>
-          {gap < 0 && could && <p className="text-[12px] text-[#525252]">{could.people} {could.people === 1 ? 'person is' : 'people are'} free and allowed to work this time, so the gap can be closed by moving one in: {could.names.slice(0, 6).join(', ')}{could.people > 6 ? '…' : ''}.</p>}
-          {gap < 0 && !could && <p className="text-[12px] text-[#525252]">Nobody who is off can take this time without breaking a rule: see the reasons below.</p>}
-          {gap > 0 && <p className="text-[12px] text-[#525252]">{gap} more {gap === 1 ? 'person is' : 'people are'} working than needed. Shortening or moving shifts that start or end here would use them where they are short.</p>}
+          {gap < 0 && could && <p className="text-[12px] text-[#525252]">{could.people} {could.people === 1 ? tr("a.CoverageView.personIs") : tr("a.CoverageView.peopleAre")}{' '}{tr("a.CoverageView.freeAndAllowedToWork")}{' '}{could.names.slice(0, 6).join(', ')}{could.people > 6 ? '…' : ''}.</p>}
+          {gap < 0 && !could && <p className="text-[12px] text-[#525252]">{tr("a.CoverageView.nobodyWhoIsOffCan")}</p>}
+          {gap > 0 && <p className="text-[12px] text-[#525252]">{gap} more {gap === 1 ? tr("a.CoverageView.personIs") : tr("a.CoverageView.peopleAre")}{' '}{tr("a.CoverageView.workingThanNeededShorteningOr")}</p>}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <div className="text-[12px] font-semibold mb-1">Working now ({data.working.length})</div>
+              <div className="text-[12px] font-semibold mb-1">{tr("a.CoverageView.workingNow", { length: data.working.length })}</div>
               <ul className="max-h-44 overflow-auto space-y-0.5 text-[12px]">
                 {data.working.slice(0, 40).map((w) => <li key={w.employeeId} className="flex justify-between gap-2"><span>{w.name}</span><span className="text-[#6B6B6B] tabular-nums">{hhmm(w.startSlot)}–{hhmm(w.endSlot % 96)}</span></li>)}
                 {data.working.length > 40 && <li className="text-[#6B6B6B]">and {data.working.length - 40} more</li>}
               </ul>
             </div>
             <div>
-              <div className="text-[12px] font-semibold mb-1">Not working, and why</div>
+              <div className="text-[12px] font-semibold mb-1">{tr("a.CoverageView.notWorkingAndWhy")}</div>
               <ul className="space-y-1 text-[12px]">
                 {data.notWorking.map((g) => (
                   <li key={g.key}>

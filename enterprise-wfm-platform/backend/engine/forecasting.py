@@ -352,7 +352,33 @@ def m_lstm(y, h, holidays=None, **_):
     return np.clip(lstm.fit_predict(y, h, holidays), 0, None)
 
 
-MODELS = {"snaive": m_snaive, "wavg": m_wavg, "ets": m_ets, "gbm": m_gbm, "croston": m_croston, "sarima": m_sarima, "arima": m_arima, "lstm": m_lstm}
+MSTL_MIN_DAYS = 2 * 365 + 28     # two whole years (and a month) of daily history: a yearly pattern cannot be told from a one-off with less
+
+
+def m_mstl(y, h, **_):
+    """Several seasonal cycles at once: the week (7 days) and the year (365 days), taken apart with MSTL (open source, statsmodels) on log volume, so a quiet summer and a year-end
+    rush are learned separately from the weekday shape instead of being averaged into it. The forecast is the level the series ends at (trend, damped so it does not run away),
+    plus the weekday effect (repeated) and the yearly effect of the same day last year. Needs MSTL_MIN_DAYS of history; with less it is Holt-Winters, so the name is never scored for a different model."""
+    from statsmodels.tsa.seasonal import MSTL
+    n = len(y)
+    if n < MSTL_MIN_DAYS or h > 365:
+        return m_ets(y, h)
+    z = np.log1p(y.astype(float).asfreq("D").ffill())
+    r = MSTL(z, periods=(7, 365), stl_kwargs={"seasonal_deg": 0}).fit()
+    weekly = np.asarray(r.seasonal["seasonal_7"], dtype=float)
+    yearly = np.asarray(r.seasonal["seasonal_365"], dtype=float)
+    trend = np.asarray(r.trend, dtype=float)
+    slope = float(np.clip((trend[-1] - trend[-29]) / 28.0, -0.01, 0.01))     # at most about 1% a day, and fading: a short run of growth is not a forecast of growth for ever
+    out = []
+    ahead = 0.0
+    for k in range(1, h + 1):
+        ahead += 0.97 ** k
+        lvl = trend[-1] + slope * ahead
+        out.append(lvl + weekly[n - 7 + ((k - 1) % 7)] + yearly[n - 365 + k - 1])
+    return np.clip(np.expm1(np.array(out)), 0, None)
+
+
+MODELS = {"mstl": m_mstl, "snaive": m_snaive, "wavg": m_wavg, "ets": m_ets, "gbm": m_gbm, "croston": m_croston, "sarima": m_sarima, "arima": m_arima, "lstm": m_lstm}
 
 
 def ets_mode(y):
@@ -401,12 +427,14 @@ def _run_model_uncached(name, key, y, h, holidays, cache):
 
 LABELS = {"snaive": "Seasonal naive", "wavg": "Weighted seasonal avg", "ets": "Holt-Winters (ETS)",
           "gbm": "Gradient boosting", "combo": "Ensemble", "croston": "Croston-SBA", "sarima": "Seasonal ARIMA (SARIMA)", "arima": "ARIMA with weekday effects",
-          "lstm": "LSTM neural network"}
+          "lstm": "LSTM neural network", "mstl": "Weekly + yearly seasonality (MSTL)"}
 
 
 def unavailable_reason(name, y):
     """Why a model is not offered for this history, in plain words."""
     n, zeros, mean = len(y), float((y == 0).mean()), float(y.mean())
+    if name == "mstl":
+        return f"it needs at least {MSTL_MIN_DAYS} days (two years) of history to learn a yearly pattern and this queue has {n} days"
     if name == "gbm":
         return f"gradient boosting needs at least 120 days of history and this queue has {n}"
     if name in ("sarima", "arima"):
@@ -430,6 +458,8 @@ def candidates(y: pd.Series):
         names += ["sarima", "arima"]
     if len(y) >= 112 and (y == 0).mean() <= 0.2 and y.mean() >= 3:     # 16+ weeks of steady volume: enough for a small network to learn the weekly shape
         names.append("lstm")
+    if len(y) >= MSTL_MIN_DAYS and (y == 0).mean() <= 0.2 and y.mean() >= 3:   # two years or more of steady volume: the weekly and the yearly cycle can both be learned
+        names.append("mstl")
     names.append("combo")
     if (y == 0).mean() > 0.2 or y.mean() < 3:
         names.append("croston")
@@ -537,7 +567,7 @@ def annual_backtest(y: pd.Series, model, holidays, cache, raw=None, event_mask=N
     """The chosen model's 4-week walk-forward forecasts from up to 8 origins, four weeks apart, back through the past year or so: [(actual, forecast, last year's movement)]. The two
     folds of the 4-week test sit in the last two months, which can miss the part of the year where the cycle turns; these cover it. Needs about 13 months of history before the earliest
     origin and at least 3 origins, otherwise []. Not run for the neural network (too slow). `basis` is the series last year's movement is read from (see `forecast_queue`); the model itself is trained on the cleaned history."""
-    if not ANNUAL_ENABLED or model == "lstm":
+    if not ANNUAL_ENABLED or model in ("lstm", "mstl"):   # the weekly+yearly model already carries the yearly cycle: applying last year's movement again would count it twice
         return []
     n = len(y)
     folds = []

@@ -7,6 +7,7 @@ import { Info } from "lucide-react";
 import { useApi } from "./hooks";
 import { ACCURACY_LABEL, accuracySub, accuracyTone, accuracyValue, type AccuracyHeadline } from "../../services/accuracyTerms";
 
+import { t as tr } from '../../i18n';
 export function useAccuracyHeadline(groupId: string | undefined) {
   return useApi<AccuracyHeadline>(groupId ? `/forecast/accuracy-headline?groupId=${groupId}` : null, [groupId]);
 }
@@ -27,11 +28,11 @@ export const AccuracyHero: React.FC<{ groupId: string }> = ({ groupId }) => {
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className="text-[13px] font-medium text-subtle-foreground">{ACCURACY_LABEL} {h && <Define text={h.definition} />}</h2>
         <span className={`num text-[36px] font-semibold leading-none ${h?.state === "SPARSE" ? "text-muted-foreground" : TONE[tone]}`} data-testid="accuracy-value">{r.loading && !h ? "…" : accuracyValue(h)}</span>
-        {h && h.deltaPts !== null && h.deltaPts !== 0 && <span className={`text-[13px] ${h.deltaPts > 0 ? "text-success" : "text-critical"}`}>{h.deltaPts > 0 ? "+" : "−"}{Math.abs(h.deltaPts).toFixed(1)} pts on the 28 days before</span>}
+        {h && h.deltaPts !== null && h.deltaPts !== 0 && <span className={`text-[13px] ${h.deltaPts > 0 ? "text-success" : "text-critical"}`}>{h.deltaPts > 0 ? "+" : "−"}{Math.abs(h.deltaPts).toFixed(1)}{' '}{tr("a.AccuracyHeadline.ptsOnThe28Days")}</span>}
       </div>
       <p className="mt-1 text-[13px] text-muted-foreground" data-testid="accuracy-sub">{h ? accuracySub(h) : ""}</p>
-      {h && h.biasPct !== null && h.accuracyPct !== null && <p className="text-[12px] text-subtle-foreground">{Math.abs(h.biasPct) < 0.5 ? "Not running high or low overall." : `Running ${Math.abs(h.biasPct).toFixed(1)}% ${h.biasPct > 0 ? "high" : "low"} overall.`} Target {h.targetPct}% or better.</p>}
-      <p className="mt-2 max-w-3xl text-[12px] text-subtle-foreground">The other figures on this page are different measures and are named for what they are: the latest week, and a test run on recent history.</p>
+      {h && h.biasPct !== null && h.accuracyPct !== null && <p className="text-[12px] text-subtle-foreground">{Math.abs(h.biasPct) < 0.5 ? tr("a.AccuracyHeadline.notRunningHighOrLow") : `Running ${Math.abs(h.biasPct).toFixed(1)}% ${h.biasPct > 0 ? "high" : "low"} overall.`}{' '}{tr("a.AccuracyHeadline.targetOrBetter", { targetPct: h.targetPct })}</p>}
+      <p className="mt-2 max-w-3xl text-[12px] text-subtle-foreground">{tr("a.AccuracyHeadline.theOtherFiguresOnThis")}</p>
     </section>
   );
 };

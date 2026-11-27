@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { filterGroups, flatten, labelFor, step, type ComboGroup } from './comboFilter';
 
+import { t as tr } from './i18n';
 const isCoarsePointer = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 export const Combobox: React.FC<{
@@ -77,7 +78,7 @@ export const Combobox: React.FC<{
               value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchPlaceholder} className="w-full bg-transparent text-[13px] outline-none placeholder:text-[#9A9A94]" />
           </div>
           <div ref={list} id={listId} role="listbox" aria-label={ariaLabel} style={{ maxHeight: box.max }} className="overflow-auto py-1">
-            {shown.length === 0 && <div className="px-3 py-3 text-[12px] text-[#6B6B6B]">Nothing matches “{query}”.</div>}
+            {shown.length === 0 && <div className="px-3 py-3 text-[12px] text-[#6B6B6B]">{tr("s.Combobox.nothingMatches", { query })}</div>}
             {shown.map((g) => (
               <div key={g.label} role="group" aria-label={g.label}>
                 <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-[#8A8A84]">{g.label}</div>

@@ -5,7 +5,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { raw } from '../../db.ts';
-import { bad, parse } from '../../http.ts';
+import { bad, notFound, parse } from '../../http.ts';
+import { checkTranslations, english, languages as listLanguages, languageExists, catalogue } from '../i18nStore.ts';
+import { languageInfo, validLanguageId } from '../languages.ts';
+import { checkBrand, FONT_IDS, MODE_IDS, PRESETS, SIZE_IDS, type Theme } from '../theme.ts';
 import { lockFields, openFields } from '../../secrets.ts';
 import { emailProvider, emailProviders, type ProviderInfo, type Settings } from '../providers.ts';
 import { checkSide, deliver, mergeValues, secretKeys } from '../channels.ts';
@@ -66,6 +69,8 @@ export async function getPlatformUrls(): Promise<UrlSetting> {
   };
 }
 
+/** The default appearance for every organisation that has not chosen its own, and what a locked organisation sees. */
+export const getPlatformTheme = () => getSetting<Partial<Theme>>('theme', {});
 export const getSecuritySetting = () => getSetting<SecuritySetting>('security', { requireMfa: false, sessionHours: 8 });
 
 const EmailBody = z.object({
@@ -74,6 +79,8 @@ const EmailBody = z.object({
   from: z.string().trim().max(200).default(''),
   values: z.record(z.string().max(60), z.string().max(4000)).default({}),
 });
+const ThemeBody = z.object({ brand: z.string().nullable(), font: z.enum(FONT_IDS as [string, ...string[]]).nullable(), preset: z.string().max(20).nullable(), mode: z.enum(MODE_IDS as [string, ...string[]]).nullable().default(null), textSize: z.enum(SIZE_IDS as [string, ...string[]]).nullable().default(null), language: z.string().refine(validLanguageId, 'Choose a language from the list.').nullable().default(null) });
+const LockBody = z.object({ organizationId: z.string().uuid(), locked: z.boolean(), reason: z.string().trim().min(3, 'Say why.').max(300) });
 const SecurityBody = z.object({ requireMfa: z.boolean(), sessionHours: z.number().int().min(1).max(24) });
 
 export function settingsRouter(audit: AuditFn, ipOf: (req: any) => string): Router {
@@ -131,6 +138,73 @@ export function settingsRouter(audit: AuditFn, ipOf: (req: any) => string): Rout
     await putSetting('security', b, who(req));
     await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'UPDATE_SETTINGS', targetEntityType: 'PLATFORM_SETTINGS', targetEntityName: 'Security', ipAddress: ipOf(req), userAgent: ua(req), details: b, status: 'SUCCESS' });
     res.json({ ok: true });
+  });
+
+  // ---- appearance: the default for every organisation, and which organisations are locked to it
+  r.get('/theme', async (_req, res) => {
+    const def = await getPlatformTheme();
+    const orgs = await raw<any>(
+      `SELECT t.id, t.name, t.code, t.theme_locked, t.theme_locked_by, t.theme_locked_at, o.brand, o.font, o.product_name, (o.tenant_id IS NOT NULL) AS has_own
+         FROM tenants t LEFT JOIN org_themes o ON o.tenant_id = t.id ORDER BY t.name`);
+    res.json({
+      default: { brand: def.brand ?? null, font: def.font ?? null, preset: def.preset ?? null, mode: def.mode ?? null, textSize: def.textSize ?? null, language: def.language ?? null },
+      organisations: orgs.map((o) => ({ id: o.id, name: o.name, code: o.code, locked: !!(o.themeLocked ?? o.theme_locked), lockedBy: o.themeLockedBy ?? o.theme_locked_by ?? null, lockedAt: o.themeLockedAt ?? o.theme_locked_at ?? null,
+        hasOwnTheme: !!(o.hasOwn ?? o.has_own), brand: o.brand ?? null })),
+    });
+  });
+  r.put('/theme', async (req, res) => {
+    const b = parse(ThemeBody, req.body);
+    if (b.language && !(await languageExists(b.language))) throw bad('That language is not available. Add its catalogue under Languages first.');
+    let brand: string | null = null;
+    if (b.brand) { const c = checkBrand(b.brand); if (!c.ok) throw bad(c.suggestion ? `${c.message} A darker shade that works: ${c.suggestion}.` : c.message); brand = c.brand; }
+    const value = { brand, font: b.font, preset: b.preset && PRESETS.some((x) => x.id === b.preset) ? b.preset : null, mode: b.mode, textSize: b.textSize, language: b.language };
+    await putSetting('theme', value, who(req));
+    await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'UPDATE_SETTINGS', targetEntityType: 'PLATFORM_SETTINGS', targetEntityName: 'Default appearance', ipAddress: ipOf(req), userAgent: ua(req), details: value, status: 'SUCCESS' });
+    res.json({ ok: true });
+  });
+  r.put('/theme/lock', async (req, res) => {
+    const b = parse(LockBody, req.body);
+    const [t] = await raw<any>('SELECT id, name, code FROM tenants WHERE id = $1', [b.organizationId]);
+    if (!t) throw notFound('Organisation');
+    await raw('UPDATE tenants SET theme_locked = $2, theme_locked_by = CASE WHEN $2 THEN $3 ELSE NULL END, theme_locked_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1', [b.organizationId, b.locked, who(req)]);
+    await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'UPDATE_SETTINGS', targetEntityType: 'ORGANISATION_APPEARANCE', targetEntityId: t.id, targetEntityName: t.name, targetTenantId: t.id, targetTenantName: t.name, targetTenantCode: t.code,
+      ipAddress: ipOf(req), userAgent: ua(req), details: { locked: b.locked, reason: b.reason }, status: 'SUCCESS' });
+    res.json({ ok: true });
+  });
+
+  // ---- languages: what exists, adding and correcting translations from a file, switching one off
+  const LangBody = z.object({ strings: z.record(z.string().max(200), z.unknown()), reason: z.string().trim().max(300).optional() });
+  const langId = (v: unknown) => { if (!validLanguageId(v) || v === 'en') throw bad('Use a language code such as hi, es or pt-BR.'); return v as string; };
+  r.get('/languages', async (_req, res) => { res.json({ languages: await listLanguages() }); });
+  r.get('/languages/:lang/export', async (req, res) => {
+    const lang = langId(req.params.lang);
+    const [en, have] = [english(), await catalogue(lang)];
+    // for a translator: every English text next to what the language has now (empty where it has nothing)
+    res.json({ language: lang, label: languageInfo(lang).label, texts: Object.fromEntries(Object.entries(en).map(([k, v]) => [k, { english: v, translation: have[k] ?? '' }])) });
+  });
+  r.post('/languages/:lang/import', async (req, res) => {
+    const lang = langId(req.params.lang), b = parse(LangBody, req.body);
+    const { ok, rejected } = checkTranslations(b.strings);
+    const keys = Object.keys(ok);
+    if (!keys.length) throw bad(rejected.length ? `Nothing could be used. For example: ${rejected[0].key}: ${rejected[0].why}.` : 'The file has no translations.');
+    for (let i = 0; i < keys.length; i += 500) {
+      const part = keys.slice(i, i + 500);
+      await raw('INSERT INTO wfm.i18n_overrides (lang, key, value, updated_by) SELECT $1, k, v, $4 FROM unnest($2::text[], $3::text[]) AS x(k, v) ON CONFLICT (lang, key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()', [lang, part, part.map((k) => ok[k]), who(req)]);
+    }
+    await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'UPDATE_SETTINGS', targetEntityType: 'PLATFORM_LANGUAGE', targetEntityName: lang, ipAddress: ipOf(req), userAgent: ua(req), details: { imported: keys.length, rejected: rejected.length, reason: b.reason }, status: 'SUCCESS' });
+    res.json({ ok: true, imported: keys.length, rejected: rejected.slice(0, 50), rejectedCount: rejected.length });
+  });
+  r.put('/languages/:lang/enabled', async (req, res) => {
+    const lang = langId(req.params.lang), b = parse(z.object({ enabled: z.boolean() }), req.body);
+    await raw('INSERT INTO wfm.i18n_languages (lang, enabled, updated_by) VALUES ($1, $2, $3) ON CONFLICT (lang) DO UPDATE SET enabled = EXCLUDED.enabled, updated_by = EXCLUDED.updated_by, updated_at = now()', [lang, b.enabled, who(req)]);
+    await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'UPDATE_SETTINGS', targetEntityType: 'PLATFORM_LANGUAGE', targetEntityName: lang, ipAddress: ipOf(req), userAgent: ua(req), details: { enabled: b.enabled }, status: 'SUCCESS' });
+    res.json({ ok: true });
+  });
+  r.delete('/languages/:lang/overrides', async (req, res) => {
+    const lang = langId(req.params.lang);
+    const n = await raw<any>('DELETE FROM wfm.i18n_overrides WHERE lang = $1 RETURNING key', [lang]);
+    await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'UPDATE_SETTINGS', targetEntityType: 'PLATFORM_LANGUAGE', targetEntityName: lang, ipAddress: ipOf(req), userAgent: ua(req), details: { removedOverrides: n.length }, status: 'SUCCESS' });
+    res.json({ ok: true, removed: n.length });
   });
 
   return r;

@@ -10,11 +10,13 @@ import { RtaMappingPanel } from './RtaMappingPanel';
 import { OptimizationPanel, SchedulingRulesPanel } from './PolicyPanels';
 import { CompliancePanel } from './CompliancePanel';
 import { SelfServicePanel } from './SelfServicePanel';
+import { HrSystemPanel } from './HrSystemPanel';
 import { IntegrationStationPanel } from './IntegrationStationPanel';
 import { WorkCalendarPanel } from './WorkCalendarPanel';
 import { OrganisationPanel } from './OrganisationPanel';
 import { HelpTip } from '../common/HelpTip';
 
+import { t as tr, tx } from '../../i18n';
 interface ConfigurationViewProps {
   activeSubSection?: string;
 }
@@ -26,6 +28,7 @@ const TABS = [
   { id: 'scheduling-rules', label: 'Scheduling Rules' },
   { id: 'work-calendar', label: 'Work Calendar' },
   { id: 'integration-station', label: 'Integration Station' },
+  { id: 'hr-system', label: 'HR System' },
   { id: 'compliance-packs', label: 'Compliance Packs' },
   { id: 'self-service-rules', label: 'Self-Service Rules' },
   { id: 'rta-mapping', label: 'RTA State Mapping' },
@@ -44,15 +47,15 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({ activeSubS
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E0] pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-[22px] font-semibold text-[#171717]">Configuration & Optimization Policy<HelpTip title="Configuration" text="WFM group service levels, activity definitions, scheduling rules, labour-law packs, what employees can do themselves, RTA state mapping and the weights the schedule generator balances." /></h1>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FAFAF8] text-[#525252] border border-[#E5E5E0]">Tenant-Scoped</span>
+            <h1 className="text-[22px] font-semibold text-[#171717]">{tr("a.ConfigurationView.configurationOptimizationPolicy")}<HelpTip title={tr("a.ConfigurationView.configuration")} text="WFM group service levels, activity definitions, scheduling rules, labour-law packs, what employees can do themselves, RTA state mapping and the weights the schedule generator balances." /></h1>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FAFAF8] text-[#525252] border border-[#E5E5E0]">{tr("a.ConfigurationView.tenantScoped")}</span>
           </div>
         </div>
 
         <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]">
           {TABS.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)} className={`px-3 py-1.5 rounded font-semibold transition-colors ${tab === t.id ? 'bg-[#FFFFFF] text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>
-              {t.label}
+              {tx(t.label)}
             </button>
           ))}
         </div>
@@ -64,6 +67,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({ activeSubS
       {tab === 'scheduling-rules' && <SchedulingRulesPanel />}
       {tab === 'work-calendar' && <WorkCalendarPanel />}
       {tab === 'integration-station' && <IntegrationStationPanel />}
+      {tab === 'hr-system' && <HrSystemPanel />}
       {tab === 'compliance-packs' && <CompliancePanel />}
       {tab === 'self-service-rules' && <SelfServicePanel />}
       {tab === 'rta-mapping' && <RtaMappingPanel />}

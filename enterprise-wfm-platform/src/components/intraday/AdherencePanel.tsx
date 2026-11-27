@@ -15,8 +15,10 @@ import { Grid } from '../forecasting/Grid';
 import { CHART, LineChart } from '../forecasting/charts';
 import { Banner, Btn, Busy, Card, Empty, Input, Kpi, KpiRow, Pill, Select, Table } from '../forecasting/ui';
 import { MultiSelect } from '../common/MultiSelect';
+import { SubStatusCard } from './SubStatusCard';
 import { ActualCell, coveredBy, ExplainBox, hm, inText, isOut, minutesToStart, shiftStartText, REFRESH_OPTIONS, refreshLabel, RUN_COLOR, STATUS, useActivityLooks, useRefreshSetting, useTick } from './adherenceShared';
 
+import { t as tx } from '../../i18n';
 const NO_TEAM = '~none';
 const SCOPE_KEY = 'rta-scope';
 const LAYOUT_KEY = 'rta-layout';
@@ -75,17 +77,17 @@ export const AdherenceScreen: React.FC<{ groupId: string; day: string }> = ({ gr
   useEffect(() => { if (tick > 0 || saved > 0) gridApi.current?.refreshInfiniteCache(); }, [tick, saved]);   // new numbers without sending the list back to the top
 
   const cols = useMemo<ColDef<AdherenceLite>[]>(() => [
-    { headerName: 'Agent', field: 'name', flex: 1.2, minWidth: 180, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && <div className="leading-tight py-1"><div className="font-semibold">{p.data.name}</div><div className="text-[12px] text-[#6B6B6B]">{p.data.team ?? 'No team'} · {p.data.employeeNumber}</div></div> },
-    { headerName: 'Shift', field: 'shift', width: 140, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && <div className="leading-tight"><div>{p.data.shift ?? '–'}</div>{p.data.timezone !== d?.timezone && <div className="text-[12px] text-[#6B6B6B]">{p.data.timezone}</div>}</div> },
-    { headerName: 'Should be', field: 'scheduled', width: 130, sortable: false, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && (p.data.status === 'NOT_STARTED' ? <span className="text-[#6B6B6B]">{shiftStartText(p.data.shift) ? `Starts at ${shiftStartText(p.data.shift)}` : '–'}</span> : <span>{schedLabel(p.data.scheduled)}</span>) },
-    { headerName: 'Actually', field: 'actual', flex: 1, minWidth: 190, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && <ActualCell a={p.data} before={p.data.status === 'NOT_STARTED'} /> },
-    { headerName: 'Status', field: 'status', width: 170, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => {
+    { headerName: tx("a.AdherencePanel.agent"), field: 'name', flex: 1.2, minWidth: 180, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && <div className="leading-tight py-1"><div className="font-semibold">{p.data.name}</div><div className="text-[12px] text-[#6B6B6B]">{p.data.team ?? tx("a.AdherencePanel.noTeam")} · {p.data.employeeNumber}</div></div> },
+    { headerName: tx("a.AdherencePanel.shift"), field: 'shift', width: 140, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && <div className="leading-tight"><div>{p.data.shift ?? '–'}</div>{p.data.timezone !== d?.timezone && <div className="text-[12px] text-[#6B6B6B]">{p.data.timezone}</div>}</div> },
+    { headerName: tx("a.AdherencePanel.shouldBe"), field: 'scheduled', width: 130, sortable: false, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && (p.data.status === 'NOT_STARTED' ? <span className="text-[#6B6B6B]">{shiftStartText(p.data.shift) ? `Starts at ${shiftStartText(p.data.shift)}` : '–'}</span> : <span>{schedLabel(p.data.scheduled)}</span>) },
+    { headerName: tx("a.AdherencePanel.actually"), field: 'actual', flex: 1, minWidth: 190, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => p.data && <ActualCell a={p.data} before={p.data.status === 'NOT_STARTED'} /> },
+    { headerName: tx("a.AdherencePanel.status"), field: 'status', width: 170, cellRenderer: (p: ICellRendererParams<AdherenceLite>) => {
       if (!p.data) return null;
       const soon = p.data.status === 'NOT_STARTED' && !day ? minutesToStart(p.data.shift, p.data.timezone) : null;       // only today has a "starts in"
-      return <div className="leading-tight"><Pill tone={STATUS[p.data.status].tone}>{STATUS[p.data.status].label}</Pill>{soon !== null && <div className="text-[12px] text-[#6B6B6B] mt-0.5">Starts in {inText(soon)}</div>}</div>;
+      return <div className="leading-tight"><Pill tone={STATUS[p.data.status].tone}>{STATUS[p.data.status].label}</Pill>{soon !== null && <div className="text-[12px] text-[#6B6B6B] mt-0.5">{tx("a.AdherencePanel.startsIn")}{' '}{inText(soon)}</div>}</div>;
     } },
-    { headerName: 'Out for', field: 'outSeconds', width: 96, type: 'rightAligned', valueFormatter: (p) => (!p.value ? '–' : p.value < 60 ? `${p.value}s` : `${Math.round(p.value / 60)} min`) },
-    { headerName: 'Adherence', field: 'dayPercent', width: 110, type: 'rightAligned', valueFormatter: (p) => (p.value === null || p.value === undefined ? '–' : `${p.value}%`) },
+    { headerName: tx("a.AdherencePanel.outFor"), field: 'outSeconds', width: 96, type: 'rightAligned', valueFormatter: (p) => (!p.value ? '–' : p.value < 60 ? `${p.value}s` : `${Math.round(p.value / 60)} min`) },
+    { headerName: tx("a.AdherencePanel.adherence"), field: 'dayPercent', width: 110, type: 'rightAligned', valueFormatter: (p) => (p.value === null || p.value === undefined ? '–' : `${p.value}%`) },
   ], [d?.timezone, day]);
 
   // saved views: a person's own filter sets
@@ -120,32 +122,31 @@ export const AdherenceScreen: React.FC<{ groupId: string; day: string }> = ({ gr
     <div className="space-y-6">
       <StaleNote state={sum} what="adherence" />
       {d.unmappedStates.length > 0 && (
-        <Banner kind="warn">
-          The phone system reported states that are not mapped to an activity: {d.unmappedStates.map((u) => `${u.state}${u.reason ? ` / ${u.reason}` : ''} (${u.agents})`).join(', ')}. Those people show as Unknown.{' '}
-          <button className="underline font-semibold" onClick={() => go('rta-mapping', 'configuration')}>Map them</button>
+        <Banner kind="warn">{tx("a.AdherencePanel.thePhoneSystemReportedStates")}{' '}{d.unmappedStates.map((u) => `${u.state}${u.reason ? ` / ${u.reason}` : ''} (${u.agents})`).join(', ')}. Those people show as Unknown.{' '}
+          <button className="underline font-semibold" onClick={() => go('rta-mapping', 'configuration')}>{tx("a.AdherencePanel.mapThem")}</button>
         </Banner>
       )}
-      {!d.publishedSchedule && <Banner kind="warn">There is no published schedule for {d.day}, so nobody can be checked against one. Publish a schedule under Scheduling.</Banner>}
+      {!d.publishedSchedule && <Banner kind="warn">{tx("a.AdherencePanel.thereIsNoPublishedSchedule", { day: d.day })}</Banner>}
       {d.myTeams.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span className="text-[#6B6B6B]">Showing</span>
+          <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.showing")}</span>
           <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]">
-            {(['mine', 'all'] as const).map((k) => <button key={k} onClick={() => chooseScope(k)} className={`px-3 py-1 rounded font-semibold ${scope === k ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{k === 'mine' ? `My teams (${d.myTeams.length})` : 'Everyone'}</button>)}
+            {(['mine', 'all'] as const).map((k) => <button key={k} onClick={() => chooseScope(k)} className={`px-3 py-1 rounded font-semibold ${scope === k ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{k === 'mine' ? tx("a.AdherencePanel.myTeams", { length: d.myTeams.length }) : tx("a.AdherencePanel.everyone")}</button>)}
           </div>
           {scope === 'mine' && <span className="text-[#6B6B6B]">{d.myTeams.join(', ')}</span>}
         </div>
       )}
       <KpiRow>
-        <Kpi label="Adherence today" value={s.dayPercent === null ? '–' : `${s.dayPercent}%`} sub={`Average across ${s.total.toLocaleString('en-US')} people${d.asOf ? `, as of ${d.asOf}` : ''}`} tone={pctTone(s.dayPercent)} />
-        <Kpi label="In adherence" value={s.inAdherence.toLocaleString('en-US')} sub={`Grace period ${d.graceSeconds >= 60 ? `${Math.round(d.graceSeconds / 60)} min` : `${d.graceSeconds}s`}`} tone="good" />
-        <Kpi label="Out of adherence" value={s.outOfAdherence.toLocaleString('en-US')} sub={s.unscheduled ? `${s.unscheduled.toLocaleString('en-US')} working unscheduled` : 'Longer than the grace period'} tone={s.outOfAdherence ? 'bad' : 'good'} />
-        <Kpi label="Not counted" value={(s.unknown + s.ignored).toLocaleString('en-US')} sub={`${s.unknown.toLocaleString('en-US')} unknown state, ${s.ignored.toLocaleString('en-US')} ignored`} tone={s.unknown ? 'warn' : undefined} />
+        <Kpi label={tx("a.AdherencePanel.adherenceToday")} value={s.dayPercent === null ? '–' : `${s.dayPercent}%`} sub={`Average across ${s.total.toLocaleString('en-US')} people${d.asOf ? `, as of ${d.asOf}` : ''}`} tone={pctTone(s.dayPercent)} />
+        <Kpi label={tx("a.AdherencePanel.inAdherence")} value={s.inAdherence.toLocaleString('en-US')} sub={`Grace period ${d.graceSeconds >= 60 ? `${Math.round(d.graceSeconds / 60)} min` : `${d.graceSeconds}s`}`} tone="good" />
+        <Kpi label={tx("a.AdherencePanel.outOfAdherence")} value={s.outOfAdherence.toLocaleString('en-US')} sub={s.unscheduled ? `${s.unscheduled.toLocaleString('en-US')} working unscheduled` : tx("a.AdherencePanel.longerThanTheGracePeriod")} tone={s.outOfAdherence ? 'bad' : 'good'} />
+        <Kpi label={tx("a.AdherencePanel.notCounted")} value={(s.unknown + s.ignored).toLocaleString('en-US')} sub={`${s.unknown.toLocaleString('en-US')} unknown state, ${s.ignored.toLocaleString('en-US')} ignored`} tone={s.unknown ? 'warn' : undefined} />
       </KpiRow>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
         {d.publishedSchedule && (
           <div className="xl:col-span-2">
-            <Card title="Published vs actual" sub="People the schedule has on shift each 15 minutes, against people actually in adherence (the whole group).">
+            <Card title={tx("a.AdherencePanel.publishedVsActual")} sub={tx("a.AdherencePanel.peopleTheScheduleHasOn")}>
               <LineChart height={210} xEvery={8} leftLabel="People" labels={d.staffing.map((x) => x.time)}
                 series={[
                   { name: 'Published', color: CHART.baseline, kind: 'dashed', values: d.staffing.map((x) => x.published) },
@@ -159,46 +160,49 @@ export const AdherenceScreen: React.FC<{ groupId: string; day: string }> = ({ gr
         </div>
       </div>
 
-      <Card title="People" sub={day ? 'A past day shows how it ended.' : refresh > 0 ? undefined : 'Refresh is off. Reload the page to update.'}
+      <Card title={tx("a.AdherencePanel.people")} sub={day ? tx("a.AdherencePanel.aPastDayShowsHow") : refresh > 0 ? undefined : tx("a.AdherencePanel.refreshIsOffReloadThe")}
         actions={<>
-          <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]" role="group" aria-label="Layout">
-            {(['list', 'timeline'] as const).map((l) => <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} className={`px-3 py-1.5 rounded font-semibold ${layout === l ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{l === 'list' ? 'List' : 'Timeline'}</button>)}
+          <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]" role="group" aria-label={tx("a.AdherencePanel.layout")}>
+            {(['list', 'timeline'] as const).map((l) => <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} className={`px-3 py-1.5 rounded font-semibold ${layout === l ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{l === 'list' ? tx("a.AdherencePanel.list") : tx("a.AdherencePanel.timeline")}</button>)}
           </div>
           {/* one control for how fresh the numbers are: whether they are live, how old they are, and how often they refresh */}
-          <div className="flex items-center gap-2 rounded border border-[#E5E5E0] bg-[#FAFAF8] py-0.5 pl-2.5 pr-1 text-[12px]" role="group" aria-label="Refresh">
-            {day ? <span className="text-[#6B6B6B]">Past day</span>
-              : refresh > 0 ? <span className="flex items-center gap-1.5 font-semibold"><span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#2A7553]" />Live{d.ageSeconds > 0 && <span className="font-normal text-[#6B6B6B]"> · {d.ageSeconds} s old</span>}</span>
-                : <span className="text-[#6B6B6B]">Refresh off</span>}
-            <select value={refresh} onChange={(e) => setRefresh(Number(e.target.value))} aria-label="How often to refresh" disabled={!!day} className="rounded bg-white px-1.5 py-1 text-[12px] outline-none disabled:opacity-50">
-              {REFRESH_OPTIONS.map((x) => <option key={x} value={x}>{x === 0 ? 'Off' : `Every ${refreshLabel(x)}`}</option>)}
+          <div className="flex items-center gap-2 rounded border border-[#E5E5E0] bg-[#FAFAF8] py-0.5 ps-2.5 pe-1 text-[12px]" role="group" aria-label={tx("a.AdherencePanel.refresh")}>
+            {day ? <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.pastDay")}</span>
+              : refresh > 0 ? <span className="flex items-center gap-1.5 font-semibold"><span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#2A7553]" />{tx("a.AdherencePanel.live")}{d.ageSeconds > 0 && <span className="font-normal text-[#6B6B6B]">{' '}{tx("a.AdherencePanel.sOld", { ageSeconds: d.ageSeconds })}</span>}</span>
+                : <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.refreshOff")}</span>}
+            <select value={refresh} onChange={(e) => setRefresh(Number(e.target.value))} aria-label={tx("a.AdherencePanel.howOftenToRefresh")} disabled={!!day} className="rounded bg-white px-1.5 py-1 text-[12px] outline-none disabled:opacity-50">
+              {REFRESH_OPTIONS.map((x) => <option key={x} value={x}>{x === 0 ? tx("a.AdherencePanel.off") : `Every ${refreshLabel(x)}`}</option>)}
             </select>
           </div>
         </>}>
         {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
         {nobody ? (
-          <Empty title={d.hasEvents ? (scope === 'mine' ? 'Nobody in your teams is scheduled or active for this day' : 'Nobody is scheduled or active in this group for this day') : 'No agent states received yet'}>
+          <Empty title={d.hasEvents ? (scope === 'mine' ? tx("a.AdherencePanel.nobodyInYourTeamsIs") : tx("a.AdherencePanel.nobodyIsScheduledOrActive")) : tx("a.AdherencePanel.noAgentStatesReceivedYet")}>
             {d.hasEvents
-              ? scope === 'mine' ? 'Switch to Everyone to see the whole group.' : 'Publish a schedule or pick another day.'
-              : <>Connect your phone or ACD system so each agent’s state appears here. <button className="underline font-semibold" onClick={() => go('integration-station', 'configuration')}>Open Integration Station</button></>}
+              ? scope === 'mine' ? tx("a.AdherencePanel.switchToEveryoneToSee") : tx("a.AdherencePanel.publishAScheduleOrPick")
+              : <>{tx("a.AdherencePanel.connectYourPhoneOrAcd")}{' '}<button className="underline font-semibold" onClick={() => go('integration-station', 'configuration')}>{tx("a.AdherencePanel.openIntegrationStation")}</button></>}
           </Empty>
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]">
-                <button onClick={() => setView('attention')} className={`px-3 py-1.5 rounded font-semibold ${view === 'attention' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>Needs attention ({attention.toLocaleString('en-US')})</button>
-                <button onClick={() => setView('everyone')} className={`px-3 py-1.5 rounded font-semibold ${view === 'everyone' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>Everyone ({s.total.toLocaleString('en-US')})</button>
+                <button onClick={() => setView('attention')} className={`px-3 py-1.5 rounded font-semibold ${view === 'attention' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{tx("a.AdherencePanel.needsAttention")}{attention.toLocaleString('en-US')})</button>
+                <button onClick={() => setView('everyone')} className={`px-3 py-1.5 rounded font-semibold ${view === 'everyone' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{tx("a.AdherencePanel.everyone2")}{s.total.toLocaleString('en-US')})</button>
               </div>
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or number" aria-label="Search people" className="!w-44" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tx("a.AdherencePanel.searchNameOrNumber")} aria-label={tx("a.AdherencePanel.searchPeople")} className="!w-44" />
               {view === 'everyone' && <MultiSelect ariaLabel="Status" allLabel="All statuses" noun={['status', 'statuses']} value={status} onChange={setStatus} options={(Object.keys(STATUS) as AdherenceStatus[]).map((k) => ({ value: k, label: STATUS[k].label }))} />}
               <MultiSelect ariaLabel="Teams" allLabel="All teams" noun={['team', 'teams']} value={teamSel} onChange={setTeamSel} options={teamOptions} />
-              {(teamSel.length > 0 || search || (view === 'everyone' && status.length > 0)) && <button className="text-[12px] underline text-[#525252]" onClick={() => { setTeamSel([]); setSearch(''); setStatus([]); }}>Clear filters</button>}
-              <div className="flex items-center gap-2 ml-auto">
-                <Select className="!w-36" aria-label="Saved views" value={pickedView} onChange={(e) => { const v = views.data?.find((x) => x.id === e.target.value); setPickedView(e.target.value); if (v) applyView(v); }}>
-                  <option value="">Saved views…</option>{views.data?.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              {(teamSel.length > 0 || search || (view === 'everyone' && status.length > 0)) && <button className="text-[12px] underline text-[#525252]" onClick={() => { setTeamSel([]); setSearch(''); setStatus([]); }}>{tx("a.AdherencePanel.clearFilters")}</button>}
+              <div className="flex items-center gap-2 ms-auto">
+                <Select className="!w-36" aria-label={tx("a.AdherencePanel.savedViews")} value={pickedView} onChange={(e) => { const v = views.data?.find((x) => x.id === e.target.value); setPickedView(e.target.value); if (v) applyView(v); }}>
+                  <option value="">{tx("a.AdherencePanel.savedViews2")}</option>{views.data?.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </Select>
-                {pickedView && <button className="text-[12px] underline text-[#BC3F3F]" onClick={() => { const v = views.data?.find((x) => x.id === pickedView); if (v) { void deleteView(v); setPickedView(''); } }}>Delete view</button>}
-                <Btn onClick={saveView} title="Save the current search and filters as a view">Save view</Btn>
-                <Btn onClick={() => download(`/intraday/adherence/export.csv?${filterQs()}`, `adherence-${d.day}.csv`).catch((e) => setError(e.message))}><Download className="w-3.5 h-3.5" />Export</Btn>
+                {pickedView && <button className="text-[12px] underline text-[#BC3F3F]" onClick={() => { const v = views.data?.find((x) => x.id === pickedView); if (v) { void deleteView(v); setPickedView(''); } }}>{tx("a.AdherencePanel.deleteView")}</button>}
+                <Btn onClick={saveView} title={tx("a.AdherencePanel.saveTheCurrentSearchAnd")}>{tx("a.AdherencePanel.saveView")}</Btn>
+                <Btn onClick={() => download(`/intraday/adherence/export.csv?${filterQs()}`, `adherence-${d.day}.csv`).catch((e) => setError(e.message))}><Download className="w-3.5 h-3.5" />{tx("a.AdherencePanel.export")}</Btn>
+                <Select className="!w-auto" aria-label={tx("a.AdherencePanel.exportByInterval")} value="" onChange={(e) => { const n = e.target.value; if (n) void download(`/intraday/adherence/export.csv?${filterQs()}&interval=${n}`, `adherence-intervals-${d.day}.csv`).catch((err) => setError(err.message)); e.target.value = ''; }}>
+                  <option value="">{tx("a.AdherencePanel.exportByInterval2")}</option><option value="15">{tx("a.AdherencePanel.every15Minutes")}</option><option value="30">{tx("a.AdherencePanel.every30Minutes")}</option><option value="60">{tx("a.AdherencePanel.everyHour")}</option>
+                </Select>
               </div>
             </div>
             {layout === 'list' ? (
@@ -208,12 +212,13 @@ export const AdherenceScreen: React.FC<{ groupId: string; day: string }> = ({ gr
             ) : (
               <TimelineView qsBase={filterQs()} resetKey={filterKey + order} order={order} onOrder={setOrder} tick={tick} saved={saved} onOpen={setSelected} />
             )}
-            <p className="text-[12px] text-[#6B6B6B]">{view === 'attention' ? 'People out of adherence past the grace period, longest first. ' : ''}Click a person to see their day and explain a stretch.{layout === 'timeline' ? ' Bars show scheduled time (behind) and what the person actually did (in front).' : ''}</p>
+            <p className="text-[12px] text-[#6B6B6B]">{view === 'attention' ? tx("a.AdherencePanel.peopleOutOfAdherencePast") : ''}{tx("a.AdherencePanel.clickAPersonToSee")}{layout === 'timeline' ? tx("a.AdherencePanel.barsShowScheduledTimeBehind") : ''}</p>
           </div>
         )}
       </Card>
 
       {selected && <AgentDrawer groupId={groupId} day={d.day} employeeId={selected} canAct={can('intraday:act')} tick={tick} onClose={() => setSelected(null)} onSaved={() => setSaved((x) => x + 1)} />}
+      <SubStatusCard qs={filterQs()} />
       <HistoryCard groupId={groupId} scope={scope} teams={teamSel} q={q} />
       <AlertSettings canEdit={can('intraday:act')} />
     </div>
@@ -228,25 +233,25 @@ const TeamTiles: React.FC<{ teams: AdherenceTeam[]; selected: string[]; onToggle
   const shown = all ? teams : teams.slice(0, TEAM_TILES);
   if (teams.length === 0) return null;
   return (
-    <Card title="Teams" sub="Worst first. Click one to list its people.">
-      <div className="grid grid-cols-2 gap-2 max-h-[17rem] overflow-y-auto pr-1">
+    <Card title={tx("a.AdherencePanel.teams")} sub={tx("a.AdherencePanel.worstFirstClickOneTo")}>
+      <div className="grid grid-cols-2 gap-2 max-h-[17rem] overflow-y-auto pe-1">
         {shown.map((t) => {
           const key = t.team ?? NO_TEAM, on = selected.length === 1 && selected[0] === key, tone = pctTone(t.dayPercent);
           const color = tone === 'good' ? '#2F7D5A' : tone === 'warn' ? '#B7791F' : tone === 'bad' ? '#C84A4A' : '#A3A3A3';
           return (
-            <button key={key} onClick={() => onToggle(key)} aria-pressed={on} title={`${t.total} people · ${t.outOfAdherence} out · ${t.unknown} no state`}
-              className={`text-left rounded-lg border p-2.5 ${on ? 'border-[#171717] bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white hover:bg-[#FAFAF8]'}`}>
-              <div className="text-[12px] font-semibold truncate">{t.team ?? 'No team'}</div>
+            <button key={key} onClick={() => onToggle(key)} aria-pressed={on} title={tx("a.AdherencePanel.peopleOutNoState", { total: t.total, outOfAdherence: t.outOfAdherence, unknown: t.unknown })}
+              className={`text-start rounded-lg border p-2.5 ${on ? 'border-brand bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white hover:bg-[#FAFAF8]'}`}>
+              <div className="text-[12px] font-semibold truncate">{t.team ?? tx("a.AdherencePanel.noTeam")}</div>
               <div className="flex items-baseline justify-between mt-0.5">
                 <span className="text-[18px] font-bold font-mono tabular-nums" style={{ color }}>{t.dayPercent === null ? '–' : `${t.dayPercent}%`}</span>
-                <span className="text-[11px] text-[#6B6B6B]">{t.total.toLocaleString('en-US')}{t.outOfAdherence > 0 && <b className="text-[#BC3F3F]"> · {t.outOfAdherence} out</b>}</span>
+                <span className="text-[11px] text-[#6B6B6B]">{t.total.toLocaleString('en-US')}{t.outOfAdherence > 0 && <b className="text-[#BC3F3F]">{' '}{tx("a.AdherencePanel.out", { outOfAdherence: t.outOfAdherence })}</b>}</span>
               </div>
               <div className="h-1 rounded bg-[#EFEFEA] mt-1.5"><div className="h-1 rounded" style={{ width: `${Math.max(0, Math.min(100, t.dayPercent ?? 0))}%`, backgroundColor: color }} /></div>
             </button>
           );
         })}
       </div>
-      {teams.length > TEAM_TILES && <button className="text-[12px] underline text-[#525252]" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer teams' : `Show all ${teams.length.toLocaleString('en-US')} teams`}</button>}
+      {teams.length > TEAM_TILES && <button className="text-[12px] underline text-[#525252]" onClick={() => setAll((a) => !a)}>{all ? tx("a.AdherencePanel.showFewerTeams") : `Show all ${teams.length.toLocaleString('en-US')} teams`}</button>}
     </Card>
   );
 };
@@ -286,16 +291,15 @@ const TimelineView: React.FC<{ qsBase: string; resetKey: string; order: string; 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[#525252]">
           {[{ c: looks.color.WORK, l: `Scheduled ${looks.name.WORK.toLowerCase()}` }, { c: looks.color.BREAK, l: `Scheduled ${looks.name.BREAK.toLowerCase()}` }, { c: looks.color.MEAL, l: `Scheduled ${looks.name.MEAL.toLowerCase()}` }].map((k) => <span key={k.l} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-[#D6D6D0]" style={{ backgroundColor: k.c }} />{k.l}</span>)}
           {[{ c: RUN_COLOR.IN, l: 'In adherence' }, { c: RUN_COLOR.OUT, l: 'Out' }, { c: RUN_COLOR.UNSCHEDULED, l: 'Unscheduled' }, { c: RUN_COLOR.UNKNOWN, l: 'No state' }, { c: '#B8B8B0', l: 'Explained' }].map((k) => <span key={k.l} className="flex items-center gap-1.5"><span className="w-3 h-1.5 rounded-full" style={{ backgroundColor: k.c }} />{k.l}</span>)}
-          {nowMin !== null && <span className="flex items-center gap-1.5"><span className="w-px h-3 bg-[#171717]" />Now</span>}
+          {nowMin !== null && <span className="flex items-center gap-1.5"><span className="w-px h-3 bg-brand" />{tx("a.AdherencePanel.now")}</span>}
         </div>
-        <label className="flex items-center gap-2 text-[12px] text-[#525252]">Order
-          <Select className="!w-48" value={order} onChange={(e) => onOrder(e.target.value as 'default' | 'name' | 'out' | 'adherence')} aria-label="Order">
-            <option value="default">Needs attention first</option><option value="out">Out the longest</option><option value="adherence">Lowest adherence</option><option value="name">Name</option>
+        <label className="flex items-center gap-2 text-[12px] text-[#525252]">{tx("a.AdherencePanel.order")}<Select className="!w-48" value={order} onChange={(e) => onOrder(e.target.value as 'default' | 'name' | 'out' | 'adherence')} aria-label={tx("a.AdherencePanel.order")}>
+            <option value="default">{tx("a.AdherencePanel.needsAttentionFirst")}</option><option value="out">{tx("a.AdherencePanel.outTheLongest")}</option><option value="adherence">{tx("a.AdherencePanel.lowestAdherence")}</option><option value="name">{tx("a.AdherencePanel.name")}</option>
           </Select>
         </label>
       </div>
       {res.error && <Banner kind="err">{res.error}</Banner>}
-      {res.loading && !d ? <Waiting what="timelines" shape="table" reload={res.reload} /> : people.length === 0 ? <Empty title="Nobody matches these filters" /> : (
+      {res.loading && !d ? <Waiting what="timelines" shape="table" reload={res.reload} /> : people.length === 0 ? <Empty title={tx("a.AdherencePanel.nobodyMatchesTheseFilters")} /> : (
         <div className="overflow-x-auto">
           <div className="min-w-[640px]">
             <div className="flex items-end gap-3 mb-1">
@@ -305,10 +309,10 @@ const TimelineView: React.FC<{ qsBase: string; resetKey: string; order: string; 
             <div className="space-y-1.5">
               {people.map((a) => (
                 <div key={a.employeeId} role="button" tabIndex={0} onClick={() => onOpen(a.employeeId)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(a.employeeId); } }}
-                  className="flex items-center gap-3 rounded cursor-pointer hover:bg-[#FAFAF8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#171717]">
+                  className="flex items-center gap-3 rounded cursor-pointer hover:bg-[#FAFAF8] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                   <div className="w-52 shrink-0 leading-tight py-0.5">
                     <div className="text-[12px] font-semibold truncate" title={a.name}>{a.name}</div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#6B6B6B]"><span className="truncate">{a.team ?? 'No team'}</span><Pill tone={STATUS[a.status].tone}>{a.status === 'OUT' && a.outMinutes ? `Out ${a.outMinutes} min` : STATUS[a.status].label}</Pill></div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#6B6B6B]"><span className="truncate">{a.team ?? tx("a.AdherencePanel.noTeam")}</span><Pill tone={STATUS[a.status].tone}>{a.status === 'OUT' && a.outMinutes ? tx("a.AdherencePanel.outMin", { outMinutes: a.outMinutes }) : STATUS[a.status].label}</Pill></div>
                   </div>
                   <div className="relative h-8 flex-1 rounded-md border border-[#E5E5E0] bg-[#FAFAF8] overflow-hidden" aria-label={`${a.name}: ${a.shift ?? 'no shift'}`}>
                     {(a.timeline?.schedule ?? []).map((x, i) => <div key={`s${i}`} title={`Scheduled ${(looks.name[x.type] ?? x.type).toLowerCase()} ${hm(x.from)}–${hm(x.to)}`} className="absolute top-0 h-full" style={{ left: pos(x.from), width: width(x.from, x.to), backgroundColor: looks.color[x.type] ?? '#E9E9E4' }} />)}
@@ -316,7 +320,7 @@ const TimelineView: React.FC<{ qsBase: string; resetKey: string; order: string; 
                       const explained = isOut(r.status) && !!coveredBy(r, a.exceptions ?? []);
                       return <div key={`a${i}`} title={`${hm(r.from)}–${hm(r.to)} ${r.label}${explained ? ' (explained)' : ''}`} className="absolute top-2.5 h-3 rounded-full" style={{ left: pos(r.from), width: width(r.from, r.to), backgroundColor: explained ? '#B8B8B0' : RUN_COLOR[r.status] }} />;
                     })}
-                    {nowMin !== null && nowMin >= lo && nowMin <= hi && <div className="absolute top-0 h-full w-px bg-[#171717]/60" style={{ left: pos(nowMin) }} />}
+                    {nowMin !== null && nowMin >= lo && nowMin <= hi && <div className="absolute top-0 h-full w-px bg-brand/60" style={{ left: pos(nowMin) }} />}
                   </div>
                 </div>
               ))}
@@ -326,9 +330,9 @@ const TimelineView: React.FC<{ qsBase: string; resetKey: string; order: string; 
       )}
       {total > TL_PAGE && (
         <div className="flex items-center gap-3 text-[12px]">
-          <Btn disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Btn>
-          <Btn disabled={(page + 1) * TL_PAGE >= total} onClick={() => setPage(page + 1)}>Next</Btn>
-          <span className="text-[#6B6B6B]">Showing {(page * TL_PAGE + 1).toLocaleString('en-US')}–{Math.min(total, (page + 1) * TL_PAGE).toLocaleString('en-US')} of {total.toLocaleString('en-US')}</span>
+          <Btn disabled={page === 0} onClick={() => setPage(page - 1)}>{tx("a.AdherencePanel.previous")}</Btn>
+          <Btn disabled={(page + 1) * TL_PAGE >= total} onClick={() => setPage(page + 1)}>{tx("a.AdherencePanel.next")}</Btn>
+          <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.showing")}{' '}{(page * TL_PAGE + 1).toLocaleString('en-US')}–{Math.min(total, (page + 1) * TL_PAGE).toLocaleString('en-US')} of {total.toLocaleString('en-US')}</span>
         </div>
       )}
     </div>
@@ -359,14 +363,14 @@ const AgentDrawer: React.FC<{ groupId: string; day: string; employeeId: string; 
   const stretches = (a?.timeline.actual ?? []).filter((r) => isOut(r.status));
 
   return (
-    <aside className="fixed inset-y-0 right-0 z-40 w-[480px] max-w-full bg-white border-l border-[#E5E5E0] shadow-xl overflow-y-auto" aria-label="Person details">
+    <aside className="fixed inset-y-0 end-0 z-40 w-[480px] max-w-full bg-white border-s border-[#E5E5E0] shadow-xl overflow-y-auto" aria-label={tx("a.AdherencePanel.personDetails")}>
       <div className="flex items-start gap-3 p-4 border-b border-[#E5E5E0]">
         <div className="flex-1 min-w-0">
           <div className="text-[16px] font-semibold truncate">{a?.name ?? '…'}</div>
           <div className="text-[12px] text-[#6B6B6B]">{a ? `${a.team ?? 'No team'} · ${a.employeeNumber} · ${a.timezone}` : ''}</div>
         </div>
         {a && <Pill tone={STATUS[a.status].tone}>{STATUS[a.status].label}</Pill>}
-        <button className="text-[#737373] hover:text-[#171717]" onClick={onClose} aria-label="Close"><X className="w-4 h-4" /></button>
+        <button className="text-[#737373] hover:text-[#171717]" onClick={onClose} aria-label={tx("a.AdherencePanel.close")}><X className="w-4 h-4" /></button>
       </div>
       <div className="p-4 space-y-5">
         {res.loading && !a && <Waiting what="this person's day" shape="lines" reload={res.reload} />}
@@ -375,13 +379,13 @@ const AgentDrawer: React.FC<{ groupId: string; day: string; employeeId: string; 
         {a && (
           <>
             <div className="grid grid-cols-2 gap-3 text-[13px]">
-              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Should be</div>{a.status === 'NOT_STARTED' ? <span className="text-[#6B6B6B]">{shiftStartText(a.shift) ? `Starts at ${shiftStartText(a.shift)}` : '–'}</span> : schedLabel(a.scheduled)}{a.scheduledUntil && <span className="text-[#6B6B6B]"> until {a.scheduledUntil}</span>}</div>
-              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Actually</div><ActualCell a={a} before={a.status === 'NOT_STARTED'} /></div>
-              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Shift</div>{a.shift ?? '–'}</div>
-              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Day so far</div>{a.status === 'NOT_STARTED' ? <span className="text-[#6B6B6B]">Not started yet</span> : <>{a.dayPercent === null ? '–' : `${a.dayPercent}%`}<span className="text-[12px] text-[#6B6B6B]"> ({a.adherentMin} of {a.scheduledMin} min)</span></>}</div>
+              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tx("a.AdherencePanel.shouldBe")}</div>{a.status === 'NOT_STARTED' ? <span className="text-[#6B6B6B]">{shiftStartText(a.shift) ? `Starts at ${shiftStartText(a.shift)}` : '–'}</span> : schedLabel(a.scheduled)}{a.scheduledUntil && <span className="text-[#6B6B6B]"> until {a.scheduledUntil}</span>}</div>
+              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tx("a.AdherencePanel.actually")}</div><ActualCell a={a} before={a.status === 'NOT_STARTED'} /></div>
+              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tx("a.AdherencePanel.shift")}</div>{a.shift ?? '–'}</div>
+              <div><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tx("a.AdherencePanel.daySoFar")}</div>{a.status === 'NOT_STARTED' ? <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.notStartedYet")}</span> : <>{a.dayPercent === null ? '–' : `${a.dayPercent}%`}<span className="text-[12px] text-[#6B6B6B]">{' '}{tx("a.AdherencePanel.ofMin", { adherentMin: a.adherentMin, scheduledMin: a.scheduledMin })}</span></>}</div>
             </div>
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">Timeline</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">{tx("a.AdherencePanel.timeline")}</div>
               <div className="relative h-4 mb-0.5">{ticks.map((t) => <span key={t} className="absolute top-0 -translate-x-1/2 text-[10px] font-mono text-[#6B6B6B]" style={{ left: pos(t) }}>{hm(t)}</span>)}</div>
               <div className="relative h-6 rounded bg-[#FAFAF8] border border-[#E5E5E0]">
                 {sched.map((x, i) => <div key={`s${i}`} title={`Scheduled ${(schedName[x.type] ?? x.type).toLowerCase()} ${hm(x.from)}–${hm(x.to)}`} className="absolute top-0 h-full opacity-70" style={{ left: pos(x.from), width: width(x.from, x.to), backgroundColor: schedColor[x.type] ?? '#E9E9E4' }} />)}
@@ -392,20 +396,20 @@ const AgentDrawer: React.FC<{ groupId: string; day: string; employeeId: string; 
               </div>
             </div>
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">Stretches out of adherence ({stretches.length})</div>
-              {stretches.length === 0 ? <p className="text-[13px] text-[#2A7553]">None today.</p> : (
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">{tx("a.AdherencePanel.stretchesOutOfAdherence", { length: stretches.length })}</div>
+              {stretches.length === 0 ? <p className="text-[13px] text-[#2A7553]">{tx("a.AdherencePanel.noneToday")}</p> : (
                 <div className="space-y-2">
                   {stretches.map((r) => {
                     const cover = coveredBy(r, a.exceptions), key = `${r.from}|${r.to}`;
                     return (
                       <div key={key} className="border border-[#E5E5E0] rounded-lg p-3 text-[13px]">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>{hm(r.from)}–{hm(r.to)} ({r.to - r.from} min) · {r.status === 'OUT' ? 'doing' : 'working unscheduled:'} <b>{r.label}</b></div>
-                          {!cover && canAct && open !== key && <Btn onClick={() => setOpen(key)}>Explain</Btn>}
+                          <div>{hm(r.from)}–{hm(r.to)} ({r.to - r.from}{' '}{tx("a.AdherencePanel.min")}{' '}{r.status === 'OUT' ? 'doing' : tx("a.AdherencePanel.workingUnscheduled")} <b>{r.label}</b></div>
+                          {!cover && canAct && open !== key && <Btn onClick={() => setOpen(key)}>{tx("a.AdherencePanel.explain")}</Btn>}
                         </div>
-                        {cover && <div className="mt-1 text-[12px] text-[#525252] flex flex-wrap items-center gap-2"><Pill tone={cover.excused ? 'good' : 'neutral'}>{cover.excused ? 'Excused' : 'Explained, counted'}</Pill>{cover.category.replace(/_/g, ' ').toLowerCase()}: {cover.note}{canAct && <button className="underline text-[#6B6B6B]" onClick={() => remove(cover.id)}>Remove</button>}</div>}
+                        {cover && <div className="mt-1 text-[12px] text-[#525252] flex flex-wrap items-center gap-2"><Pill tone={cover.excused ? 'good' : 'neutral'}>{cover.excused ? tx("a.AdherencePanel.excused") : tx("a.AdherencePanel.explainedCounted")}</Pill>{cover.category.replace(/_/g, ' ').toLowerCase()}: {cover.note}{canAct && <button className="underline text-[#6B6B6B]" onClick={() => remove(cover.id)}>{tx("a.AdherencePanel.remove")}</button>}</div>}
                         {!cover && canAct && open === key && <ExplainBox agent={a} day={day} range={r} onCancel={() => setOpen(null)} onSaved={done} />}
-                        {!cover && !canAct && <div className="text-[12px] text-[#6B6B6B] mt-1">Not explained yet.</div>}
+                        {!cover && !canAct && <div className="text-[12px] text-[#6B6B6B] mt-1">{tx("a.AdherencePanel.notExplainedYet")}</div>}
                       </div>
                     );
                   })}
@@ -413,8 +417,8 @@ const AgentDrawer: React.FC<{ groupId: string; day: string; employeeId: string; 
               )}
               {a.exceptions.filter((x) => !stretches.some((r) => x.from <= r.from && x.to >= r.to)).length > 0 && (
                 <div className="mt-3 text-[12px] text-[#525252] space-y-1">
-                  <div className="font-semibold">Other explanations</div>
-                  {a.exceptions.filter((x) => !stretches.some((r) => x.from <= r.from && x.to >= r.to)).map((x) => <div key={x.id} className="flex flex-wrap items-center gap-2">{hm(x.from)}–{hm(x.to)} <Pill tone={x.excused ? 'good' : 'neutral'}>{x.excused ? 'Excused' : 'Counted'}</Pill>{x.note}{canAct && <button className="underline text-[#6B6B6B]" onClick={() => remove(x.id)}>Remove</button>}</div>)}
+                  <div className="font-semibold">{tx("a.AdherencePanel.otherExplanations")}</div>
+                  {a.exceptions.filter((x) => !stretches.some((r) => x.from <= r.from && x.to >= r.to)).map((x) => <div key={x.id} className="flex flex-wrap items-center gap-2">{hm(x.from)}–{hm(x.to)} <Pill tone={x.excused ? 'good' : 'neutral'}>{x.excused ? tx("a.AdherencePanel.excused") : tx("a.AdherencePanel.counted")}</Pill>{x.note}{canAct && <button className="underline text-[#6B6B6B]" onClick={() => remove(x.id)}>{tx("a.AdherencePanel.remove")}</button>}</div>)}
                 </div>
               )}
             </div>
@@ -447,43 +451,43 @@ const HistoryCard: React.FC<{ groupId: string; scope: 'mine' | 'all'; teams: str
   const label = (x: number | null) => (x === null ? '–' : `${x}%`);
 
   return (
-    <Card title="Adherence over time" sub="How much of the scheduled time each person or team spent in adherence, over finished days. Uses the team, search and “my teams” choices above."
-      actions={<Btn onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</Btn>}>
+    <Card title={tx("a.AdherencePanel.adherenceOverTime")} sub={tx("a.AdherencePanel.howMuchOfTheScheduled")}
+      actions={<Btn onClick={() => setOpen((o) => !o)}>{open ? tx("a.AdherencePanel.hide") : tx("a.AdherencePanel.show")}</Btn>}>
       {open && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3 text-[13px]">
-            <label className="flex items-center gap-2">From<Input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="!w-40" /></label>
-            <label className="flex items-center gap-2">To<Input type="date" value={to} min={from} max={daysAgo(1)} onChange={(e) => e.target.value && setTo(e.target.value)} className="!w-40" /></label>
+            <label className="flex items-center gap-2">{tx("a.AdherencePanel.from")}<Input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="!w-40" /></label>
+            <label className="flex items-center gap-2">{tx("a.AdherencePanel.to")}<Input type="date" value={to} min={from} max={daysAgo(1)} onChange={(e) => e.target.value && setTo(e.target.value)} className="!w-40" /></label>
             <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]">
-              {(['team', 'agent'] as const).map((k) => <button key={k} onClick={() => setBy(k)} className={`px-3 py-1 rounded font-semibold ${by === k ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>By {k === 'team' ? 'team' : 'person'}</button>)}
+              {(['team', 'agent'] as const).map((k) => <button key={k} onClick={() => setBy(k)} className={`px-3 py-1 rounded font-semibold ${by === k ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{tx("a.AdherencePanel.by")}{' '}{k === 'team' ? 'team' : 'person'}</button>)}
             </div>
-            {[7, 14, 30].map((n) => <button key={n} className="underline text-[#525252] text-[12px]" onClick={() => { setFrom(daysAgo(n)); setTo(daysAgo(1)); }}>Last {n} days</button>)}
+            {[7, 14, 30].map((n) => <button key={n} className="underline text-[#525252] text-[12px]" onClick={() => { setFrom(daysAgo(n)); setTo(daysAgo(1)); }}>{tx("a.AdherencePanel.lastDays", { n })}</button>)}
           </div>
           {res.error && <Banner kind="err">{res.error}</Banner>}
           {(res.loading && !h) || (h && h.building > 0) ? <Busy text={h && h.building > 0 ? `Working out earlier days… ${h.building} left` : 'Loading…'} /> : null}
           {h && h.building === 0 && (
-            h.series.length === 0 ? <Empty title="No scored time in these days">Nobody had a published shift and mapped states on these days, or the days are older than the events kept.</Empty> : (
+            h.series.length === 0 ? <Empty title={tx("a.AdherencePanel.noScoredTimeInThese")}>{tx("a.AdherencePanel.nobodyHadAPublishedShift")}</Empty> : (
               <>
                 <KpiRow>
-                  <Kpi label="Adherence" value={label(h.overall.percent)} sub={`${h.overall.people.toLocaleString('en-US')} people over ${h.series.length} day${h.series.length === 1 ? '' : 's'}`} tone={pctTone(h.overall.percent)} />
-                  <Kpi label="Scheduled time" value={`${Math.round(h.overall.scheduledMin / 60).toLocaleString('en-US')} h`} sub="counted in adherence" />
+                  <Kpi label={tx("a.AdherencePanel.adherence")} value={label(h.overall.percent)} sub={`${h.overall.people.toLocaleString('en-US')} people over ${h.series.length} day${h.series.length === 1 ? '' : 's'}`} tone={pctTone(h.overall.percent)} />
+                  <Kpi label={tx("a.AdherencePanel.scheduledTime")} value={`${Math.round(h.overall.scheduledMin / 60).toLocaleString('en-US')} h`} sub={tx("a.AdherencePanel.countedInAdherence")} />
                 </KpiRow>
                 {h.series.length > 1 && <LineChart height={190} xEvery={Math.max(1, Math.ceil(h.series.length / 10))} leftLabel="%" labels={h.series.map((x) => x.day.slice(5))} series={[{ name: 'Adherence %', color: CHART.success, kind: 'line', values: h.series.map((x) => x.percent) }]} />}
                 <Table head={[by === 'team' ? 'Team' : 'Person', by === 'agent' ? 'Team' : 'People', 'Scheduled (h)', 'Adherent (h)', 'Adherence']} right={[2, 3, 4]}>
                   {h.rows.map((r, i) => (
                     <tr key={`${r.employeeId ?? r.name}-${i}`}>
-                      <td className="p-3 font-medium">{r.name || 'No team'}{by === 'agent' && r.employeeNumber && <div className="text-[12px] font-normal text-[#6B6B6B]">{r.employeeNumber}</div>}</td>
-                      <td className="p-3">{by === 'agent' ? r.team ?? 'No team' : r.people.toLocaleString('en-US')}</td>
-                      <td className="p-3 text-right font-mono">{(r.scheduledMin / 60).toFixed(1)}</td>
-                      <td className="p-3 text-right font-mono">{(r.adherentMin / 60).toFixed(1)}</td>
-                      <td className={`p-3 text-right font-mono font-semibold ${r.percent !== null && r.percent < 80 ? 'text-[#BC3F3F]' : ''}`}>{label(r.percent)}</td>
+                      <td className="p-3 font-medium">{r.name || tx("a.AdherencePanel.noTeam")}{by === 'agent' && r.employeeNumber && <div className="text-[12px] font-normal text-[#6B6B6B]">{r.employeeNumber}</div>}</td>
+                      <td className="p-3">{by === 'agent' ? r.team ?? tx("a.AdherencePanel.noTeam") : r.people.toLocaleString('en-US')}</td>
+                      <td className="p-3 text-end font-mono">{(r.scheduledMin / 60).toFixed(1)}</td>
+                      <td className="p-3 text-end font-mono">{(r.adherentMin / 60).toFixed(1)}</td>
+                      <td className={`p-3 text-end font-mono font-semibold ${r.percent !== null && r.percent < 80 ? 'text-[#BC3F3F]' : ''}`}>{label(r.percent)}</td>
                     </tr>
                   ))}
                 </Table>
                 <div className="flex items-center gap-3 text-[12px]">
-                  <Btn disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - HIST_PAGE))}>Previous</Btn>
-                  <Btn disabled={h.rows.length < HIST_PAGE} onClick={() => setOffset(offset + HIST_PAGE)}>Next</Btn>
-                  <span className="text-[#6B6B6B]">Worst first. Showing {offset + 1}–{offset + h.rows.length}.</span>
+                  <Btn disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - HIST_PAGE))}>{tx("a.AdherencePanel.previous")}</Btn>
+                  <Btn disabled={h.rows.length < HIST_PAGE} onClick={() => setOffset(offset + HIST_PAGE)}>{tx("a.AdherencePanel.next")}</Btn>
+                  <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.worstFirstShowing")}{' '}{offset + 1}–{offset + h.rows.length}.</span>
                 </div>
               </>
             )
@@ -513,12 +517,12 @@ const AlertSettings: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
   };
   if (!base) return null;
   return (
-    <Card title="Alerts" sub="Team managers get one message in their inbox listing who has been out of adherence for too long. The same event can also go to webhooks and to the roles you choose under Administration › Alerts & Reports.">
+    <Card title={tx("a.AdherencePanel.alerts")} sub="Team managers get one message in their inbox listing who has been out of adherence for too long. The same event can also go to webhooks and to the roles you choose under Administration › Alerts & Reports.">
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={enabled} disabled={!canEdit} onChange={(e) => setEnabled(e.target.checked)} className="w-4 h-4 accent-[#2F7D5A]" />Tell team managers when someone is out of adherence for</label>
-        <Input type="number" min={1} max={240} value={minutes} disabled={!canEdit || !enabled} onChange={(e) => setMinutes(Math.max(1, Math.min(240, Number(e.target.value) || 1)))} className="!w-20" aria-label="Minutes" />
+        <label className="flex items-center gap-2"><input type="checkbox" checked={enabled} disabled={!canEdit} onChange={(e) => setEnabled(e.target.checked)} className="w-4 h-4 accent-[#2F7D5A]" />{tx("a.AdherencePanel.tellTeamManagersWhenSomeone")}</label>
+        <Input type="number" min={1} max={240} value={minutes} disabled={!canEdit || !enabled} onChange={(e) => setMinutes(Math.max(1, Math.min(240, Number(e.target.value) || 1)))} className="!w-20" aria-label={tx("a.AdherencePanel.minutes")} />
         <span>minutes</span>
-        {canEdit && <Btn variant="primary" disabled={busy || !dirty} onClick={save}>Save</Btn>}
+        {canEdit && <Btn variant="primary" disabled={busy || !dirty} onClick={save}>{tx("a.AdherencePanel.save")}</Btn>}
       </div>
     </Card>
   );

@@ -17,6 +17,7 @@ import { QualityPage } from './QualityPage';
 import { CapacitySection } from './CapacitySection';
 import { ForecastsSection } from './ForecastsSection';
 
+import { t as tr, tx } from '../../i18n';
 const TITLES: Record<string, { n: number; title: string; sub: string }> = {
   'forecast-dashboard': { n: 0, title: 'Forecast Dashboard', sub: 'Expected contacts, handle time and the agents each interval needs.' },
   'all-forecasts': { n: 0, title: 'Forecasts', sub: 'Every forecast version with its status, model and accuracy.' },
@@ -54,9 +55,7 @@ export const ForecastingView: React.FC<{ activeSubSection?: string; onOpenTracea
       <div className="ref-ui relative flex-none flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-background">   {/* flex-none: with flex-1 the page grew with its content and the whole document scrolled, so nothing inside could stick */}
         <div className="px-6 pt-3 empty:hidden"><NoticeBanner /></div>
         {!ready ? <div className="p-6"><Waiting what="forecasting" shape="table" /></div> : groups.length === 0 ? (
-          <div className="p-6"><Empty title="No WFM group yet">
-            A WFM group is a set of queues that share one pool of agents. <button className="underline" onClick={() => go('wfm-groups', 'configuration')}>Create one in Configuration</button>, then import interval history.
-          </Empty></div>
+          <div className="p-6"><Empty title={tr("a.ForecastingView.noWfmGroupYet")}>{tr("a.ForecastingView.aWfmGroupIsA")}{' '}<button className="underline" onClick={() => go('wfm-groups', 'configuration')}>{tr("a.ForecastingView.createOneInConfiguration")}</button>{tr("a.ForecastingView.thenImportIntervalHistory")}</Empty></div>
         ) : body()}
       </div>
     );
@@ -66,22 +65,20 @@ export const ForecastingView: React.FC<{ activeSubSection?: string; onOpenTracea
     <div className="flex-1 flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#FFFFFF] p-6 space-y-6">
       <PageHeader
         title={meta.n ? `${meta.n} · ${meta.title}` : meta.title}
-        sub={meta.sub}
-        badge={version && usesVersion ? <Pill tone={version.status === 'PUBLISHED' ? 'good' : 'neutral'}>{version.name}</Pill> : undefined}
+        sub={tx(meta.sub)}
+        badge={version && usesVersion ? <Pill tone={version.status === 'PUBLISHED' ? 'good' : 'neutral'}>{tx(version.name)}</Pill> : undefined}
         actions={groups.length > 0 && (
           <div className="flex items-center gap-2 text-[12px] text-[#525252]">
             <Layers className="w-3.5 h-3.5 text-[#6B6B6B]" />
-            <Select value={group?.id ?? ''} onChange={(e) => setGroupId(e.target.value)} className="!w-auto" aria-label="WFM group">
-              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <Select value={group?.id ?? ''} onChange={(e) => setGroupId(e.target.value)} className="!w-auto" aria-label={tr("a.ForecastingView.wfmGroup")}>
+              {groups.map((g) => <option key={g.id} value={g.id}>{tx(g.name)}</option>)}
             </Select>
           </div>
         )}
       />
       <NoticeBanner />
       {!ready ? <Waiting what="forecasting" shape="table" /> : groups.length === 0 ? (
-        <Empty title="No WFM group yet">
-          A WFM group is a set of queues that share one pool of agents. <button className="underline" onClick={() => go('wfm-groups', 'configuration')}>Create one in Configuration</button>, then import interval history.
-        </Empty>
+        <Empty title={tr("a.ForecastingView.noWfmGroupYet")}>{tr("a.ForecastingView.aWfmGroupIsA")}{' '}<button className="underline" onClick={() => go('wfm-groups', 'configuration')}>{tr("a.ForecastingView.createOneInConfiguration")}</button>{tr("a.ForecastingView.thenImportIntervalHistory")}</Empty>
       ) : (
         <>
           {usesVersion && <VersionBar />}

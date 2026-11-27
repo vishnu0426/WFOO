@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { api, AdherenceAgent, AdherenceStatus } from '../../services/api';
 import { Banner, Btn, Input, Select } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 /** Re-fetch every `ms` while the screen is open (only for "today"; a past day never changes). */
 export const useTick = (ms: number, on: boolean) => {
   const [t, setT] = useState(0);
@@ -45,11 +46,11 @@ export const inText = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(
  * mistaken for nothing arriving; time before the shift is still not judged.
  */
 export const ActualCell: React.FC<{ a: { actual: string; state: string | null; reason: string; stateSince: string | null }; before: boolean }> = ({ a, before }) => {
-  if (!a.state) return before ? <span className="text-[#6B6B6B]">Nothing received yet</span> : <div>{a.actual}</div>;
+  if (!a.state) return before ? <span className="text-[#6B6B6B]">{tr("a.adherenceShared.nothingReceivedYet")}</span> : <div>{a.actual}</div>;
   return (
     <div className="leading-tight">
       <div className={before ? 'text-[#6B6B6B]' : ''}>{a.actual}</div>
-      <div className="text-[12px] text-[#6B6B6B]">{a.state}{a.reason ? ` / ${a.reason}` : ''}{a.stateSince ? ` since ${a.stateSince}` : ''}{before ? ' · before shift' : ''}</div>
+      <div className="text-[12px] text-[#6B6B6B]">{a.state}{a.reason ? ` / ${a.reason}` : ''}{a.stateSince ? ` since ${a.stateSince}` : ''}{before ? tr("a.adherenceShared.beforeShift") : ''}</div>
     </div>
   );
 };
@@ -104,22 +105,19 @@ export const ExplainBox: React.FC<{ agent: { employeeId: string }; day: string; 
     <div className="mt-3 pt-3 border-t border-[#E5E5E0] space-y-3">
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
       <div className="grid grid-cols-1 sm:grid-cols-[11rem_1fr] gap-3">
-        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Why
-          <Select value={category} onChange={(e) => setCategory(e.target.value as typeof category)} className="mt-1 font-normal normal-case tracking-normal text-[#171717]">
-            <option value="COACHING">Coaching</option><option value="TRAINING">Training</option><option value="SYSTEM_ISSUE">System or phone issue</option><option value="MEETING">Meeting</option><option value="OTHER">Other</option>
+        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tr("a.adherenceShared.why")}<Select value={category} onChange={(e) => setCategory(e.target.value as typeof category)} className="mt-1 font-normal normal-case tracking-normal text-[#171717]">
+            <option value="COACHING">{tr("a.adherenceShared.coaching")}</option><option value="TRAINING">{tr("a.adherenceShared.training")}</option><option value="SYSTEM_ISSUE">{tr("a.adherenceShared.systemOrPhoneIssue")}</option><option value="MEETING">{tr("a.adherenceShared.meeting")}</option><option value="OTHER">{tr("a.adherenceShared.other")}</option>
           </Select>
         </label>
-        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">What happened
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Coached on call handling until 10:40" className="mt-1 font-normal normal-case tracking-normal text-[#171717]" />
+        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tr("a.adherenceShared.whatHappened")}<Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr("a.adherenceShared.eGCoachedOnCall")} className="mt-1 font-normal normal-case tracking-normal text-[#171717]" />
         </label>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-[13px] text-[#171717] cursor-pointer">
-          <input type="checkbox" checked={excused} onChange={(e) => setExcused(e.target.checked)} className="w-4 h-4 accent-[#2F7D5A]" />Count as excused
-        </label>
+          <input type="checkbox" checked={excused} onChange={(e) => setExcused(e.target.checked)} className="w-4 h-4 accent-[#2F7D5A]" />{tr("a.adherenceShared.countAsExcused")}</label>
         <div className="flex items-center gap-2">
-          <Btn onClick={onCancel}>Cancel</Btn>
-          <Btn variant="primary" disabled={busy || note.trim().length < 3} onClick={save}>Save</Btn>
+          <Btn onClick={onCancel}>{tr("a.adherenceShared.cancel")}</Btn>
+          <Btn variant="primary" disabled={busy || note.trim().length < 3} onClick={save}>{tr("a.adherenceShared.save")}</Btn>
         </div>
       </div>
     </div>

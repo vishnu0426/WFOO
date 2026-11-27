@@ -18,7 +18,7 @@ class InvalidRequest(ValueError):
     """The request cannot be solved as sent; the message says why."""
 
 
-STAFF_CHANNELS = ("voice", "chat", "email", "backoffice")
+STAFF_CHANNELS = ("voice", "video", "chat", "messaging", "sms", "email", "backoffice")
 MAX_STAFF_INPUTS = int(os.environ.get("ENGINE_MAX_STAFF_INPUTS", "300000"))
 
 
@@ -26,7 +26,7 @@ MAX_QUEUES = int(os.environ.get("ENGINE_MAX_QUEUES", "256"))
 MAX_HISTORY_DAYS = int(os.environ.get("ENGINE_MAX_HISTORY_DAYS", "1830"))        # five years of daily history per queue
 MAX_HORIZON_DAYS = int(os.environ.get("ENGINE_MAX_HORIZON_DAYS", "800"))         # a two-year forecast and a little over
 MAX_SIM_REPLICATIONS = int(os.environ.get("ENGINE_MAX_SIM_REPLICATIONS", "500"))
-MODEL_NAMES = ("", "auto", "snaive", "wavg", "ets", "gbm", "combo", "croston", "sarima", "arima", "lstm")
+MODEL_NAMES = ("", "auto", "snaive", "wavg", "ets", "gbm", "combo", "croston", "sarima", "arima", "lstm", "mstl")
 
 
 def validate_validate_request(req):

@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { filterGroups, flatten, labelFor, step, type ComboGroup } from '../../services/comboFilter';
 
+import { t as tr } from '../../i18n';
 const isCoarsePointer = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 export const Combobox: React.FC<{
@@ -63,7 +64,7 @@ export const Combobox: React.FC<{
     <>
       <button ref={trigger} id={id} type="button" disabled={disabled} aria-label={`${ariaLabel}: ${labelFor(groups, value) || placeholder}`} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
-        className={`flex w-full items-center justify-between gap-2 rounded border bg-white p-2 text-left text-[13px] text-[#171717] disabled:bg-[#FAFAF8] disabled:text-[#6B6B6B] ${open ? 'border-[#171717]' : 'border-[#E5E5E0] hover:border-[#C9C9C2]'} ${className}`}>
+        className={`flex w-full items-center justify-between gap-2 rounded border bg-white p-2 text-start text-[13px] text-[#171717] disabled:bg-[#FAFAF8] disabled:text-[#6B6B6B] ${open ? 'border-brand' : 'border-[#E5E5E0] hover:border-[#C9C9C2]'} ${className}`}>
         <span className="truncate">{value ? labelFor(groups, value) : <span className="text-[#6B6B6B]">{placeholder}</span>}</span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-[#6B6B6B] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -77,7 +78,7 @@ export const Combobox: React.FC<{
               value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchPlaceholder} className="w-full bg-transparent text-[13px] outline-none placeholder:text-[#9A9A94]" />
           </div>
           <div ref={list} id={listId} role="listbox" aria-label={ariaLabel} style={{ maxHeight: box.max }} className="overflow-auto py-1">
-            {shown.length === 0 && <div className="px-3 py-3 text-[12px] text-[#6B6B6B]">Nothing matches “{query}”.</div>}
+            {shown.length === 0 && <div className="px-3 py-3 text-[12px] text-[#6B6B6B]">{tr("a.Combobox.nothingMatches", { query })}</div>}
             {shown.map((g) => (
               <div key={g.label} role="group" aria-label={g.label}>
                 <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-[#8A8A84]">{g.label}</div>

@@ -1,8 +1,8 @@
 # protobuf is held at 6.33.x because OR-Tools 9.15 requires protobuf below 6.34; grpcio and grpcio-tools are the newest pair that accepts it (pip refuses the older combination: ResolutionImpossible).
 # Exact versions: the engine is tested against these, and a solver library upgrade can change the schedules it produces (or its limits and memory use).
 # To upgrade one, follow UPGRADING.md: change the pin, run `python -m pytest`, compare a schedule build before and after, then commit the pin with the result.
-grpcio==1.80.1
-grpcio-tools==1.80.1
+grpcio==1.84.0
+grpcio-tools==1.84.0
 protobuf==6.33.6
 numpy==2.5.3
 pandas==3.0.5

@@ -24,6 +24,7 @@ import { SchedulesSection } from './SchedulesSection';
 import { YearPlanPanel } from './YearPlanPanel';
 import { schedulingHelp } from './pageHelp';
 
+import { t as tr, tx } from '../../i18n';
 const TITLES: Record<string, { title: string; sub: string }> = {
   'schedule-timeline': { title: 'Schedule Timeline', sub: 'Who works when, and how well it covers the forecast.' },
   'generate-schedule': { title: 'Generate Schedule', sub: 'Build a draft roster from the published forecast.' },
@@ -66,10 +67,10 @@ export const SchedulingHub: React.FC<{ activeSubSection?: string; onNavigateSubS
 
   return (
     <div className={`flex-none relative flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#FFFFFF] ${activeSubSection === 'schedule-timeline' ? 'px-6 pb-4 pt-0 space-y-3' : 'p-6 space-y-6'}`}>   {/* flex-none: with flex-1 the page grew with its content and the document scrolled, so nothing here could stick or fill the screen */}
-      <div className={activeSubSection === 'schedule-timeline' ? 'pt-3' : ''}><PageHeader compact={activeSubSection === 'schedule-timeline'} title={meta.title} sub={meta.sub} help={schedulingHelp(activeSubSection)}
+      <div className={activeSubSection === 'schedule-timeline' ? 'pt-3' : ''}><PageHeader compact={activeSubSection === 'schedule-timeline'} title={tx(meta.title)} sub={tx(meta.sub)} help={schedulingHelp(activeSubSection)}
         actions={usesGroup && groups.length > 0 && (
           <div className="flex items-center gap-2 text-[12px] text-[#525252]"><Layers className="w-3.5 h-3.5 text-[#6B6B6B]" />
-            <Select value={group?.id ?? ''} onChange={(e) => setGroupId(e.target.value)} className="!w-auto" aria-label="WFM group">{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select>
+            <Select value={group?.id ?? ''} onChange={(e) => setGroupId(e.target.value)} className="!w-auto" aria-label={tr("a.SchedulingHub.wfmGroup")}>{groups.map((g) => <option key={g.id} value={g.id}>{tx(g.name)}</option>)}</Select>
           </div>
         )} /></div>
       <NoticeBanner />
@@ -80,7 +81,7 @@ export const SchedulingHub: React.FC<{ activeSubSection?: string; onNavigateSubS
         : activeSubSection === 'multi-site' ? <MultiSitePanel tab="DAY" go={onNavigateSubSection} />
         : activeSubSection === 'follow-the-sun' ? <MultiSitePanel tab="SUN" go={onNavigateSubSection} />
         : activeSubSection === 'all-schedules' ? <SchedulesSection open={openSchedule} onChanged={() => reload()} />
-        : groups.length === 0 ? <Empty title="No WFM group yet">Create a WFM group in Configuration, add people and shift templates, then generate a schedule.</Empty>
+        : groups.length === 0 ? <Empty title={tr("a.SchedulingHub.noWfmGroupYet")}>{tr("a.SchedulingHub.createAWfmGroupIn")}</Empty>
         : activeSubSection === 'rotations' ? <RotationsPanel go={onNavigateSubSection} />
         : activeSubSection === 'generate-schedule' ? <GeneratePanel versions={versions} go={onNavigateSubSection} onCreated={(v) => reload(v.id)} />
         : activeSubSection === 'year-plan' ? <YearPlanPanel versions={versions} version={version} select={setId} reload={reload} go={onNavigateSubSection} />
@@ -100,26 +101,26 @@ const ComparePanel: React.FC<{ versions: ScheduleVersion[] }> = ({ versions }) =
   const [b, setB] = useState('');
   useEffect(() => { if (versions.length >= 2) { setA((x) => x || versions[1].id); setB((x) => x || versions[0].id); } }, [versions]);
   const cmp = useApi<Compare>(a && b && a !== b ? `/scheduling/compare?a=${a}&b=${b}` : null);
-  if (versions.length < 2) return <Empty title="Two schedules are needed">Generate at least two versions (for example with different weights) to compare them.</Empty>;
+  if (versions.length < 2) return <Empty title={tr("a.SchedulingHub.twoSchedulesAreNeeded")}>{tr("a.SchedulingHub.generateAtLeastTwoVersions")}</Empty>;
   const d = cmp.data?.delta;
   const sign = (v: number, dp = 1) => `${v > 0 ? '+' : ''}${dec(v, dp)}`;
   return (
     <div className="space-y-6">
-      <Card title="Compare two schedules" sub="B is compared with A: positive numbers mean B has more.">
+      <Card title={tr("a.SchedulingHub.compareTwoSchedules")} sub={tr("a.SchedulingHub.bIsComparedWithA")}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
-          <label className="text-[12px] font-semibold">A (baseline)<Select value={a} onChange={(e) => setA(e.target.value)} className="mt-1">{versions.map((v) => <option key={v.id} value={v.id}>{v.name} — {v.status.toLowerCase()}</option>)}</Select></label>
-          <label className="text-[12px] font-semibold">B<Select value={b} onChange={(e) => setB(e.target.value)} className="mt-1">{versions.map((v) => <option key={v.id} value={v.id}>{v.name} — {v.status.toLowerCase()}</option>)}</Select></label>
+          <label className="text-[12px] font-semibold">{tr("a.SchedulingHub.aBaseline")}<Select value={a} onChange={(e) => setA(e.target.value)} className="mt-1">{versions.map((v) => <option key={v.id} value={v.id}>{tx(v.name)} — {v.status.toLowerCase()}</option>)}</Select></label>
+          <label className="text-[12px] font-semibold">B<Select value={b} onChange={(e) => setB(e.target.value)} className="mt-1">{versions.map((v) => <option key={v.id} value={v.id}>{tx(v.name)} — {v.status.toLowerCase()}</option>)}</Select></label>
         </div>
-        {a === b && <p className="text-[12px] text-[#6B6B6B]">Choose two different schedules.</p>}
+        {a === b && <p className="text-[12px] text-[#6B6B6B]">{tr("a.SchedulingHub.chooseTwoDifferentSchedules")}</p>}
         {cmp.loading && <Busy text="Comparing…" />}
         {cmp.data && d && (
           <>
             <KpiRow>
-              <Kpi label="Forecast covered" value={`${sign(d.coveragePercent)} pts`} tone={d.coveragePercent > 0 ? 'good' : d.coveragePercent < 0 ? 'bad' : undefined} sub={`${dec(cmp.data.a.version.stats.coverage.percent, 1)}% → ${dec(cmp.data.b.version.stats.coverage.percent, 1)}%`} />
-              <Kpi label="Paid hours" value={sign(d.paidHours, 0)} sub={`${dec(cmp.data.a.version.stats.hours.paid, 0)} → ${dec(cmp.data.b.version.stats.hours.paid, 0)}`} />
-              <Kpi label="Above contract" value={`${sign(d.overtimeHours, 0)}h`} tone={d.overtimeHours > 0 ? 'warn' : undefined} />
-              <Kpi label="Rule violations" value={sign(d.violations, 0)} tone={d.violations > 0 ? 'bad' : d.violations < 0 ? 'good' : undefined} />
-              <Kpi label="Shifts" value={sign(d.shifts, 0)} sub={`${cmp.data.shiftsChanged.same} identical, ${cmp.data.shiftsChanged.onlyInA} only in A, ${cmp.data.shiftsChanged.onlyInB} only in B`} />
+              <Kpi label={tr("a.SchedulingHub.forecastCovered")} value={`${sign(d.coveragePercent)} pts`} tone={d.coveragePercent > 0 ? 'good' : d.coveragePercent < 0 ? 'bad' : undefined} sub={`${dec(cmp.data.a.version.stats.coverage.percent, 1)}% → ${dec(cmp.data.b.version.stats.coverage.percent, 1)}%`} />
+              <Kpi label={tr("a.SchedulingHub.paidHours")} value={sign(d.paidHours, 0)} sub={`${dec(cmp.data.a.version.stats.hours.paid, 0)} → ${dec(cmp.data.b.version.stats.hours.paid, 0)}`} />
+              <Kpi label={tr("a.SchedulingHub.aboveContract")} value={`${sign(d.overtimeHours, 0)}h`} tone={d.overtimeHours > 0 ? 'warn' : undefined} />
+              <Kpi label={tr("a.SchedulingHub.ruleViolations")} value={sign(d.violations, 0)} tone={d.violations > 0 ? 'bad' : d.violations < 0 ? 'good' : undefined} />
+              <Kpi label={tr("a.SchedulingHub.shifts")} value={sign(d.shifts, 0)} sub={tr("a.SchedulingHub.identicalOnlyInAOnly", { same: cmp.data.shiftsChanged.same, onlyInA: cmp.data.shiftsChanged.onlyInA, onlyInB: cmp.data.shiftsChanged.onlyInB })} />
             </KpiRow>
             <LineChart height={240} leftLabel="% of forecast covered" labels={cmp.data.a.daily.map((x) => x.day.slice(5))}
               series={[{ name: cmp.data.a.version.name, color: CHART.baseline, kind: 'dashed', values: cmp.data.a.daily.map((x) => x.coveragePercent) }, { name: cmp.data.b.version.name, color: CHART.forecast, values: cmp.data.b.daily.map((x) => x.coveragePercent) }]} />

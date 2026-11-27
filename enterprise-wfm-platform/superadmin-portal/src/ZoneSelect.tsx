@@ -7,6 +7,7 @@ import { Combobox } from './Combobox';
 import { canonicalZone, zoneList } from './timeZones';
 import type { ComboGroup } from './comboFilter';
 
+import { t as tr } from './i18n';
 const COMMON = ['UTC', 'Africa/Nairobi', 'Africa/Lagos', 'Africa/Johannesburg', 'Africa/Cairo', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Manila', 'Asia/Tokyo', 'Australia/Sydney', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Toronto'];
 
 export const ZoneSelect: React.FC<{ value: string; onChange: (zone: string) => void; id?: string; disabled?: boolean; className?: string }> = ({ value, onChange, id, disabled, className }) => {
@@ -18,8 +19,8 @@ export const ZoneSelect: React.FC<{ value: string; onChange: (zone: string) => v
     const common = COMMON.map((c) => all.find((z) => z.id === c)).filter(Boolean) as typeof all;
     const regions = [...new Set(all.filter((z) => z.id !== 'UTC').map((z) => z.region))];
     return [
-      ...(current && !known.has(current) ? [{ label: 'Current', items: [{ value: current, label: current, keywords: current }] }] : []),
-      { label: 'Common', items: common.map(item) },
+      ...(current && !known.has(current) ? [{ label: tr("s.ZoneSelect.current"), items: [{ value: current, label: current, keywords: current }] }] : []),
+      { label: tr("s.ZoneSelect.common"), items: common.map(item) },
       ...regions.map((r) => ({ label: r, items: all.filter((z) => z.region === r && z.id !== 'UTC').map(item) })),
     ];
   }, [current]);

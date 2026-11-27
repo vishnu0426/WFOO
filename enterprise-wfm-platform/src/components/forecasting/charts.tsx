@@ -5,16 +5,17 @@
  */
 import React, { useId, useMemo, useState } from 'react';
 
+import { t as tx } from '../../i18n';
 /** The design-token palette (same values as the reference): hue and line style both differ (solid, dashed, step, bars). */
 export const CHART = {
   forecast: '#4F6F8F',            // chart-2 in the design tokens: expected volume
-  range: '#EDF3F8',               // info-bg: the confidence band
-  actual: '#171717',              // foreground: what really happened
+  range: 'var(--chart-range)',    // info-bg: the confidence band
+  actual: 'var(--brand)',         // the organisation's brand colour (black by default): what really happened. A CSS variable, so a theme change repaints the chart without a reload
   reforecast: '#7A62A8',          // forecast corrected with today's actuals
   agents: '#C84A4A',              // critical: agents required
-  scheduled: '#171717',           // people scheduled
-  baseline: '#DBDBD6',            // border-strong: reference / previous
-  bars: '#E5E5E0',                // quiet bars behind the lines (last week, scheduled)
+  scheduled: 'var(--brand)',      // people scheduled
+  baseline: 'var(--chart-baseline)', // border-strong: reference / previous
+  bars: 'var(--chart-bars)',      // quiet bars behind the lines (last week, scheduled)
   success: '#2F7D5A',
   bad: '#C84A4A',
 } as const;
@@ -124,15 +125,15 @@ export const LineChart: React.FC<{
         </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={L} x2={W - R} y1={T + (H - T - B) * (1 - t)} y2={T + (H - T - B) * (1 - t)} stroke="#E8E8E3" strokeDasharray={t === 0 ? undefined : '2 4'} />
-            <text x={L - 8} y={T + (H - T - B) * (1 - t) + 4} textAnchor="end" fontSize="11" fill="#737373">{Math.round(maxL * t).toLocaleString()}</text>
-            {series.some((s) => s.axis === 'right') && <text x={W - R + 8} y={T + (H - T - B) * (1 - t) + 4} fontSize="11" fill="#737373">{Math.round(maxR * t)}</text>}
+            <line x1={L} x2={W - R} y1={T + (H - T - B) * (1 - t)} y2={T + (H - T - B) * (1 - t)} stroke="var(--chart-grid)" strokeDasharray={t === 0 ? undefined : '2 4'} />
+            <text x={L - 8} y={T + (H - T - B) * (1 - t) + 4} textAnchor="end" fontSize="11" fill="var(--chart-axis)">{Math.round(maxL * t).toLocaleString()}</text>
+            {series.some((s) => s.axis === 'right') && <text x={W - R + 8} y={T + (H - T - B) * (1 - t) + 4} fontSize="11" fill="var(--chart-axis)">{Math.round(maxR * t)}</text>}
           </g>
         ))}
-        {leftLabel && <text x={L} y={10} fontSize="11" fill="#737373" textAnchor="start" transform="translate(-40,0)">{leftLabel}</text>}
-        {rightLabel && <text x={W - R} y={10} fontSize="11" fill="#737373" textAnchor="end" transform="translate(40,0)">{rightLabel}</text>}
+        {leftLabel && <text x={L} y={10} fontSize="11" fill="var(--chart-axis)" textAnchor="start" transform="translate(-40,0)">{leftLabel}</text>}
+        {rightLabel && <text x={W - R} y={10} fontSize="11" fill="var(--chart-axis)" textAnchor="end" transform="translate(40,0)">{rightLabel}</text>}
         {labels.map((lb, i) => i % every === 0 && (
-          <text key={i} x={x(i)} y={H - 10} fontSize="10.5" fill="#737373" textAnchor="middle">{lb}</text>
+          <text key={i} x={x(i)} y={H - 10} fontSize="10.5" fill="var(--chart-axis)" textAnchor="middle">{lb}</text>
         ))}
         {bandPath && <path d={bandPath} fill={bandColor} />}
         {series.map((s, k) => s.area && s.kind !== 'bar' && <path key={`a-${s.name}`} d={areaPath(s)} fill={`url(#${uid}-a${k})`} />)}
@@ -143,14 +144,14 @@ export const LineChart: React.FC<{
           <path key={s.name} d={path(s)} fill="none" stroke={s.color} strokeWidth={s.width ?? 2.4} strokeDasharray={s.kind === 'dashed' ? '6 5' : undefined} strokeLinejoin="round" />
         ))}
         {markers?.map((m, i) => m && series[0]?.values[i] != null && (
-          <circle key={i} cx={x(i)} cy={y(series[0].values[i] as number, series[0].axis)} r={4.5} fill="#B7791F" stroke="#fff" strokeWidth={1.5} />
+          <circle key={i} cx={x(i)} cy={y(series[0].values[i] as number, series[0].axis)} r={4.5} fill="#B7791F" stroke="var(--chart-surface)" strokeWidth={1.5} />
         ))}
-        {selected !== null && selected !== hover && <line x1={x(selected)} x2={x(selected)} y1={T} y2={base} stroke="#171717" strokeWidth={1.5} strokeDasharray="4 3" />}
+        {selected !== null && selected !== hover && <line x1={x(selected)} x2={x(selected)} y1={T} y2={base} stroke="var(--brand)" strokeWidth={1.5} strokeDasharray="4 3" />}
         {at !== null && (
           <g>
-            <line x1={x(at)} x2={x(at)} y1={T} y2={base} stroke="#171717" strokeOpacity=".3" />
+            <line x1={x(at)} x2={x(at)} y1={T} y2={base} stroke="var(--brand)" strokeOpacity=".3" />
             {series.filter((s) => s.kind !== 'bar' && s.values[at] != null).map((s) => (
-              <circle key={s.name} cx={x(at)} cy={y(s.values[at] as number, s.axis)} r={5} fill="#fff" stroke={s.color} strokeWidth={2.5} />
+              <circle key={s.name} cx={x(at)} cy={y(s.values[at] as number, s.axis)} r={5} fill="var(--chart-surface)" stroke={s.color} strokeWidth={2.5} />
             ))}
           </g>
         )}
@@ -167,25 +168,25 @@ export const LineChart: React.FC<{
           ))}
           {band && band.lo[hover] != null && (
             <div className="flex items-center justify-between gap-4 text-[#525252]">
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: bandColor, outline: '1px solid rgba(0,0,0,.12)' }} />{band.name ?? 'Likely range'}</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: bandColor, outline: '1px solid rgba(0,0,0,.12)' }} />{band.name ?? tx("a.charts.likelyRange")}</span>
               <b className="tabular-nums font-medium text-[#171717]">{Math.round(band.lo[hover] as number)} to {Math.round(band.hi[hover] as number)}</b>
             </div>
           )}
           {tooltip && <div className="mt-1 pt-1 border-t border-[#EEEEE9]">{tooltip(hover)}</div>}
-          {onPointClick && <div className="mt-1 text-[11px] text-[#4F6F8F]">Click to see how this is worked out</div>}
+          {onPointClick && <div className="mt-1 text-[11px] text-[#4F6F8F]">{tx("a.charts.clickToSeeHowThis")}</div>}
         </div>
       )}
-      {legend === 'below' && <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#525252] mt-1 pl-1">
+      {legend === 'below' && <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#525252] mt-1 ps-1">
         {all.map((s) => {
           const hidden = off.includes(s.name);
           return (
-            <button key={s.name} type="button" title={hidden ? 'Show' : 'Hide'} onClick={() => setOff(hidden ? off.filter((x) => x !== s.name) : [...off, s.name])}
+            <button key={s.name} type="button" title={hidden ? tx("a.charts.show") : tx("a.charts.hide")} onClick={() => setOff(hidden ? off.filter((x) => x !== s.name) : [...off, s.name])}
               className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-[#F3F3EF] ${hidden ? 'opacity-40 line-through' : ''}`}>
               <span className="inline-block rounded-sm" style={{ background: s.kind === 'dashed' ? 'transparent' : s.color, borderTop: s.kind === 'dashed' ? `2px dashed ${s.color}` : undefined, width: 14, height: s.kind === 'bar' ? 9 : 3 }} />{s.name}
             </button>
           );
         })}
-        {band && <span className="flex items-center gap-1.5 px-1.5"><span className="w-3.5 h-2.5 rounded-sm inline-block" style={{ background: bandColor, outline: '1px solid rgba(0,0,0,.1)' }} />{band.name ?? 'Likely range'}</span>}
+        {band && <span className="flex items-center gap-1.5 px-1.5"><span className="w-3.5 h-2.5 rounded-sm inline-block" style={{ background: bandColor, outline: '1px solid rgba(0,0,0,.1)' }} />{band.name ?? tx("a.charts.likelyRange")}</span>}
       </div>}
     </div>
   );
@@ -202,20 +203,20 @@ export const AccuracyGrid: React.FC<{ cells: { day: string; hour: number; actual
       <table className="w-full text-center text-[11.5px] border-collapse">
         <thead>
           <tr className="bg-[#FAFAF8] border-b border-[#E5E5E0]">
-            <th className="p-2 text-left text-[#6B6B6B] font-semibold sticky left-0 bg-[#FAFAF8]">Day</th>
+            <th className="p-2 text-start text-[#6B6B6B] font-semibold sticky start-0 bg-[#FAFAF8]">{tx("a.charts.day")}</th>
             {hours.map((h) => <th key={h} className="p-2 font-mono text-[#525252] font-semibold">{String(h).padStart(2, '0')}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-[#E5E5E0]">
           {days.map((d) => (
             <tr key={d}>
-              <td className="p-2 text-left font-semibold text-[#171717] whitespace-nowrap sticky left-0 bg-white">{dayLabel(d)}</td>
+              <td className="p-2 text-start font-semibold text-[#171717] whitespace-nowrap sticky start-0 bg-white">{dayLabel(d)}</td>
               {hours.map((h) => {
                 const c = byKey.get(`${d}|${h}`);
                 if (!c || c.actual <= 0) return <td key={h} className="p-1.5 text-[#6B6B6B]">–</td>;
                 const miss = Math.abs(c.forecast - c.actual) / c.actual;
                 return (
-                  <td key={h} className={`p-1.5 font-semibold tabular-nums font-mono ${tone(miss)}`} title={`Forecast ${c.forecast} · actual ${c.actual}`}>
+                  <td key={h} className={`p-1.5 font-semibold tabular-nums font-mono ${tone(miss)}`} title={tx("a.charts.forecastActual", { forecast: c.forecast, actual: c.actual })}>
                     {Math.round(miss * 100)}%
                   </td>
                 );
@@ -225,9 +226,9 @@ export const AccuracyGrid: React.FC<{ cells: { day: string; hour: number; actual
         </tbody>
       </table>
       <div className="flex items-center gap-4 px-3 py-2 text-[11px] text-[#525252] border-t border-[#E5E5E0] bg-[#FAFAF8]">
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-xs bg-[#EAF5EF] border border-[#2F7D5A]/30" />Under 8% off</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-xs bg-[#FFF5DD] border border-[#B7791F]/30" />8–15% off</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-xs bg-[#FCEBEC] border border-[#C84A4A]/30" />Over 15% off</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-xs bg-[#EAF5EF] border border-[#2F7D5A]/30" />{tx("a.charts.under8Off")}</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-xs bg-[#FFF5DD] border border-[#B7791F]/30" />{tx("a.charts.815Off")}</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-xs bg-[#FCEBEC] border border-[#C84A4A]/30" />{tx("a.charts.over15Off")}</span>
       </div>
     </div>
   );

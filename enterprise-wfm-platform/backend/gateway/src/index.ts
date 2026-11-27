@@ -23,6 +23,11 @@ import { platform as platformRoutes } from './modules/platform/routes.ts';
 import { organization as organizationRoutes, workspaces as workspaceRoutes } from './modules/workspaceRoutes.ts';
 import { config as configRoutes } from './modules/configRoutes.ts';
 import { groupAdmin } from './modules/groupAdminRoutes.ts';
+import { orgGroups } from './modules/orgGroupRoutes.ts';
+import { themeRoutes } from './modules/themeRoutes.ts';
+import { mfaRoutes } from './modules/userMfa.ts';
+import { i18nRoutes } from './modules/i18nRoutes.ts';
+import { allocation } from './modules/allocationRoutes.ts';
 import { policy as policyRoutes } from './modules/policyRoutes.ts';
 import { holidayCalendar } from './modules/holidays.ts';
 import { compliance as complianceRoutes } from './modules/compliance/routes.ts';
@@ -57,6 +62,11 @@ import { scheduling, invalidateLive } from './modules/scheduleRoutes.ts';
 import { scheduleApprovalRoutes } from './modules/scheduleApproval.ts';
 import { planRoutes, startScheduleWorker, stopScheduleWorker } from './modules/scheduleJobs.ts';
 import { developer, startWebhooks, stopWebhooks } from './modules/developer.ts';
+import { hr, startHrSync, stopHrSync } from './modules/hrSync.ts';
+import { plan as capacityPlan } from './modules/capacityPlanRoutes.ts';
+import { leavePlan, leaveBidsSelf } from './modules/leavePlanRoutes.ts';
+import { adhoc, warehouse } from './modules/reportRoutes2.ts';
+import { assistant } from './modules/assistantRoutes.ts';
 import { ssoPublic, ssoAdmin } from './modules/sso.ts';
 import { scim } from './modules/scim.ts';
 import { payroll } from './modules/payroll.ts';
@@ -117,7 +127,8 @@ app.use(helmet());
 app.use((req, res, next) => { if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') res.on('finish', () => { if (res.statusCode < 400) invalidateLive(); }); next(); });
 app.use(compression());                    // a 6,000-person schedule is ~15 MB of JSON; it crosses the wire at a tenth of that
 app.use(cors({ origin: config.corsOrigin, exposedHeaders: ['X-Total-Count', 'X-Page-Limit', 'X-Request-Id', 'traceparent'] }));       // a browser on another origin can only read a header listed here
-app.use(express.json({ limit: '14mb' }));   // CSV imports are posted as text (up to 10MB)
+app.use('/api/v1/data/imports', express.json({ limit: '64mb' }));   // CSV imports are posted as text (a file up to 50MB); only this route takes a body that large
+app.use(express.json({ limit: '14mb' }));
 app.use((req, res, next) => {
   // a caller's request id is kept only when it is a plain token (it ends up in log lines); the trace continues the caller's when it sent a valid traceparent
   const given = String(req.headers['x-request-id'] || '');
@@ -153,12 +164,17 @@ const api = Router();
 // check with us before using it (never serve data that was edited a moment ago from the browser's own cache). Lists the code itself defines override this below.
 api.use((req, res, next) => { if (req.method === 'GET' || req.method === 'HEAD') res.setHeader('Cache-Control', 'private, no-cache'); next(); });
 api.use('/platform', platformRoutes);          // platform / super admin routes (own authentication)
+api.use(i18nRoutes);                       // the language catalogues the apps download (no sign-in: the sign-in screen needs them)
 api.use(publicAuth);                       // sign-in is the only unauthenticated route
 api.use(passwordResetPublic);              // and the forgotten-password code (email or SMS), which is part of signing in
 api.use('/auth/sso', ssoPublic);            // sign in through the organisation's identity provider
 api.use('/integrations', integrationsPublic); // connector-key/webhook-signed ingest: a relay script or a vendor webhook, no user session
 api.use(authenticate);
 api.use(authed);                           // me, logout, users, RBAC matrix
+api.use(mfaRoutes);                       // two-step sign-in for the people of an organisation
+api.use(themeRoutes);                     // organisation appearance: /theme
+api.use('/config', orgGroups);            // organizational groups: bundles of scheduling groups and people
+api.use('/config', allocation);           // allocation of agents' time between queues
 api.use('/config', groupAdmin);            // group summary, impact, members, history, clone, file import (before the plain routes: /groups/summary is not an id)
 api.use('/license', licenseRoutes);        // licensing, subscription, and capacity governance
 api.use('/organization', organizationRoutes); // organisation profile
@@ -174,6 +190,7 @@ api.use('/me/team', teamToday);               // who is working today: team lead
 api.use('/me/bids', bidsMe);                 // shift bidding, the person's side
 api.use('/me/offers', offersMe);             // voluntary time off and overtime offers, the person's side
 api.use('/me/swaps', swapsMe);               // shift swaps and the giveaway board, the person's side
+api.use('/me/leave-bids', leaveBidsSelf); // a person's own bids (before /me so the longer path is matched first)
 api.use('/me', selfServiceRoutes);           // the signed-in person's own schedule, requests and inbox
 api.use('/self-service/offer-policy', offerPolicyRoutes);   // how offers are ordered
 api.use('/self-service', leaveAdmin);          // closing a leave year, and adjusting a person's days by hand
@@ -199,6 +216,12 @@ api.use('/scheduling/swaps', swapsAdmin);   // swap requests waiting for a manag
 api.use('/scheduling/rotations', rotations); // rotating rosters (4-on-4-off, DuPont...), materialized into real shifts
 api.use('/sso', ssoAdmin);                 // single sign-on settings
 api.use('/developer', developer);         // API keys and webhooks
+api.use('/leave-plan', leavePlan);       // yearly leave planning and vacation bidding rounds
+api.use('/assistant', assistant);         // the planner assistant: plain-language questions answered from the group's own data
+api.use('/adhoc', adhoc);                 // the ad hoc report builder
+api.use('/export', warehouse);            // data-warehouse / BI export, in slices
+api.use('/plan', capacityPlan);           // absence, attrition, hiring classes and the month-by-month headcount plan
+api.use('/hr', hr);                       // the HR system link: leave codes, people, and what was sent
 api.use('/scheduling/follow-the-sun', followTheSun); // several sites on one clock
 api.use('/scheduling', scheduleApprovalRoutes);    // submit, approve and send back a draft; what publishing changes for each person
 api.use('/scheduling', planRoutes);        // long plans: background jobs, windowed publish, year view, rotation lines
@@ -231,10 +254,10 @@ await consume('ingest-worker', 'wfm.*.ingest.interval', async (payload, tokens) 
   await ingestLive(tenantId, parsed.data.rows, { source: 'NATS' });
 });
 
-server.listen(config.port, () => { console.log(`[gateway] http://localhost:${config.port}  (health: /health, api: /api/v1)`); if (config.role === 'web') { console.log('[gateway] role web: background jobs run in the jobs process'); return; } startOfferTicker(); startApprovalTicker(); startAttendanceDigest(); startBidTicker(); startLearningTicker(); startForecastRefresh(); startScheduleWorker(); startWebhooks().catch((e) => console.error('[webhooks]', e.message)); startChannelSender(); startReportTimer(); startConnectorScheduler(); startAdherenceWatch(); });
+server.listen(config.port, () => { console.log(`[gateway] http://localhost:${config.port}  (health: /health, api: /api/v1)`); if (config.role === 'web') { console.log('[gateway] role web: background jobs run in the jobs process'); return; } startOfferTicker(); startApprovalTicker(); startAttendanceDigest(); startBidTicker(); startLearningTicker(); startForecastRefresh(); startScheduleWorker(); startWebhooks().catch((e) => console.error('[webhooks]', e.message)); startHrSync(); startChannelSender(); startReportTimer(); startConnectorScheduler(); startAdherenceWatch(); });
 
 let stopping = false;
-const shutdown = async (why = 'shutdown') => { if (stopping) return; stopping = true; console.log(`[gateway] shutting down (${why})`); setTimeout(() => { console.error('[gateway] shutdown took over 15 s; exiting'); process.exit(1); }, 15000).unref(); stopScheduleWorker(); stopWebhooks(); stopChannelSender(); stopReportTimer(); stopConnectorScheduler(); stopAdherenceWatch(); server.close(); await stopAllSubscriptions(); await closeAll(); await pool.end(); process.exit(0); };
+const shutdown = async (why = 'shutdown') => { if (stopping) return; stopping = true; console.log(`[gateway] shutting down (${why})`); setTimeout(() => { console.error('[gateway] shutdown took over 15 s; exiting'); process.exit(1); }, 15000).unref(); stopScheduleWorker(); stopWebhooks(); stopHrSync(); stopChannelSender(); stopReportTimer(); stopConnectorScheduler(); stopAdherenceWatch(); server.close(); await stopAllSubscriptions(); await closeAll(); await pool.end(); process.exit(0); };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) process.on(sig, () => { void shutdown(sig); });   // SIGHUP / SIGBREAK: a closed terminal window or Ctrl+Break on Windows
 // Whatever ends the process leaves one line saying so, with the memory it held. A kill the system does not announce (out of memory, End Task) cannot be logged,
 // but the missing "exited" line next to a high heap figure in the line above points at it.

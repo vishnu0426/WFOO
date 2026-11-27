@@ -1,0 +1,17 @@
+employee-portal\src\App.tsx: Home
+employee-portal\src\App.tsx: Schedule
+employee-portal\src\App.tsx: Team
+employee-portal\src\App.tsx: Approvals
+employee-portal\src\App.tsx: Requests
+employee-portal\src\App.tsx: Vacation bids
+employee-portal\src\App.tsx: Inbox
+employee-portal\src\App.tsx: Me
+employee-portal\src\pages\Requests.tsx: Time off
+employee-portal\src\pages\Requests.tsx: Days off
+employee-portal\src\pages\Requests.tsx: Swaps
+employee-portal\src\pages\Requests.tsx: Opportunities
+employee-portal\src\YourClock.tsx: Starts the next day on your clock
+employee-portal\src\YourClock.tsx: Starts the day before on your clock
+employee-portal\src\YourClock.tsx: Ends the next day on your clock
+employee-portal\src\YourClock.tsx: On your clock
+employee-portal\src\YourClock.tsx: Planned in

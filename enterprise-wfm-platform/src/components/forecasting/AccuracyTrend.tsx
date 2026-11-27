@@ -12,6 +12,7 @@ import { PERIOD_PRESETS } from '../../services/periods';
 import { CHART, LineChart } from './charts';
 import { Banner, Busy, Card, Pill, Seg, Table } from './ui';
 
+import { t as tx } from '../../i18n';
 type Week = { weekStart: string; days: number; actual: number; forecast: number; wapeDaily: number; wape15: number; bias: number };
 type Trend = { queueId: string; name: string; weeks: Week[]; latest: Week | null; direction: 'IMPROVING' | 'STEADY' | 'WORSENING'; status: 'GOOD' | 'CHECK' | 'POOR' | 'NO_DATA'; consistentBias: 'HIGH' | 'LOW' | null; message: string };
 type Resp = { weekStart: number; weeks: number; limits: { good: number; poor: number; bias: number }; total: Trend; queues: Trend[] };
@@ -26,15 +27,15 @@ export const AccuracyTrend: React.FC = () => {
   const t = r.data;
   const flagged = (t?.queues ?? []).filter((q) => q.direction === 'WORSENING' || q.status === 'POOR' || q.consistentBias);
   return (
-    <Card title="Accuracy over time" sub="How the published forecasts did week by week, once their days had passed. The figure is each week's daily miss (one week is not the same measure as Forecast accuracy, which covers 28 days); weeks with fewer than four days of data are left out."
+    <Card title={tx("a.AccuracyTrend.accuracyOverTime")} sub={tx("a.AccuracyTrend.howThePublishedForecastsDid")}
       actions={<Seg options={PERIOD_PRESETS.map((p) => ({ id: String(p.weeks), label: p.label }))} value={String(weeks)} onChange={(v) => setWeeks(Number(v))} />}>
       {r.loading && !t && <Waiting what="the accuracy trend" shape="panel" reload={r.reload} />}
       {r.error && <Banner kind="warn">{r.error}</Banner>}
-      {t && t.total.weeks.length === 0 && <p className="text-[13px] text-[#6B6B6B]">Nothing to show yet: publish a short-term forecast and let at least four of its days pass.</p>}
-      {t && t.total.weeks.length === 1 && <p className="text-[13px] text-[#525252]" data-testid="trend-sparse"><b>Needs 2+ completed weeks</b> to draw a trend. One week so far, shown in the table below.</p>}
+      {t && t.total.weeks.length === 0 && <p className="text-[13px] text-[#6B6B6B]">{tx("a.AccuracyTrend.nothingToShowYetPublish")}</p>}
+      {t && t.total.weeks.length === 1 && <p className="text-[13px] text-[#525252]" data-testid="trend-sparse"><b>{tx("a.AccuracyTrend.needs2CompletedWeeks")}</b>{' '}{tx("a.AccuracyTrend.toDrawATrendOne")}</p>}
       {t && t.total.weeks.length > 0 && (
         <>
-          {flagged.length > 0 && <Banner kind="warn"><span className="font-semibold">Needs a look: </span>{flagged.map((q) => q.name).join(', ')}. {flagged[0].message}</Banner>}
+          {flagged.length > 0 && <Banner kind="warn"><span className="font-semibold">{tx("a.AccuracyTrend.needsALook")}{' '}</span>{flagged.map((q) => q.name).join(', ')}. {flagged[0].message}</Banner>}
           {t.total.weeks.length >= 2 && <LineChart
             height={220} leftLabel="Average daily miss (%)" labels={t.total.weeks.map((w) => w.weekStart.slice(5))}
             series={[
@@ -42,17 +43,17 @@ export const AccuracyTrend: React.FC = () => {
               { name: `Good below ${Math.round(t.limits.good * 100)}%`, color: CHART.success, kind: 'dashed', values: t.total.weeks.map(() => t.limits.good * 100) },
               { name: `Poor from ${Math.round(t.limits.poor * 100)}%`, color: CHART.bad, kind: 'dashed', values: t.total.weeks.map(() => t.limits.poor * 100) },
             ]}
-            tooltip={(i) => { const w = t.total.weeks[i]; return <div className="text-[#525252]">Week of {dayYear(w.weekStart)}: forecast <b className="font-mono text-[#171717]">{w.forecast.toLocaleString()}</b>, actual <b className="font-mono text-[#171717]">{w.actual.toLocaleString()}</b> ({lean(w.bias)})</div>; }}
+            tooltip={(i) => { const w = t.total.weeks[i]; return <div className="text-[#525252]">{tx("a.AccuracyTrend.weekOf")}{' '}{dayYear(w.weekStart)}{tx("a.AccuracyTrend.forecast")}{' '}<b className="font-mono text-[#171717]">{w.forecast.toLocaleString()}</b>{tx("a.AccuracyTrend.actual")}{' '}<b className="font-mono text-[#171717]">{w.actual.toLocaleString()}</b> ({lean(w.bias)})</div>; }}
           />}
           <Table head={['Queue', 'Latest week', 'Daily miss, latest week', '15-min miss, latest week', 'Over / under', 'Trend', 'State']} right={[2, 3, 4]}>
             {[t.total, ...t.queues].map((q) => (
               <React.Fragment key={q.queueId}>
                 <tr>
-                  <td className="p-3 font-medium">{q.name}</td>
+                  <td className="p-3 font-medium">{tx(q.name)}</td>
                   <td className="p-3">{q.latest ? dayYear(q.latest.weekStart) : '–'}</td>
-                  <td className="p-3 text-right font-mono">{q.latest ? pct(q.latest.wapeDaily, 1) : '–'}</td>
-                  <td className="p-3 text-right font-mono">{q.latest ? pct(q.latest.wape15, 1) : '–'}</td>
-                  <td className="p-3 text-right font-mono">{q.latest ? lean(q.latest.bias) : '–'}</td>
+                  <td className="p-3 text-end font-mono">{q.latest ? pct(q.latest.wapeDaily, 1) : '–'}</td>
+                  <td className="p-3 text-end font-mono">{q.latest ? pct(q.latest.wape15, 1) : '–'}</td>
+                  <td className="p-3 text-end font-mono">{q.latest ? lean(q.latest.bias) : '–'}</td>
                   <td className="p-3"><Pill tone={DIR[q.direction].tone}>{DIR[q.direction].label}</Pill></td>
                   <td className="p-3"><Pill tone={STATUS[q.status].tone}>{STATUS[q.status].label}</Pill></td>
                 </tr>

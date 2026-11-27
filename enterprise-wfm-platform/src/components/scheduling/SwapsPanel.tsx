@@ -12,6 +12,7 @@ import { useForecast } from '../../services/forecastStore';
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Empty, Pill } from '../forecasting/ui';
 
+import { t as tr, tx } from '../../i18n';
 type Verdict = { ok: boolean; auto: boolean; blockers: string[]; warnings: string[]; extraGapSlots: number; coverageBefore: number; coverageAfter: number };
 type Shift = { shiftId: string; day: string; startTime: string; endTime: string };
 type Swap = {
@@ -39,7 +40,7 @@ export const SwapsPanel: React.FC = () => {
     let reason = '';
     if (!approve) { reason = (prompt('Why is this being declined? The people involved will see it.') ?? '').trim(); if (reason.length < 3) return; }
     setBusy(s.id); setError(''); setNotice('');
-    try { await api(`/scheduling/swaps/${s.id}/decide`, { method: 'POST', body: { approve, reason } }); setNotice(approve ? 'Approved. The published schedule has been updated.' : 'Declined.'); setTick((t) => t + 1); }
+    try { await api(`/scheduling/swaps/${s.id}/decide`, { method: 'POST', body: { approve, reason } }); setNotice(approve ? tr("a.SwapsPanel.approvedThePublishedScheduleHas") : tr("a.SwapsPanel.declined")); setTick((t) => t + 1); }
     catch (e: any) { setError(e.message); } finally { setBusy(''); }
   };
 
@@ -47,15 +48,15 @@ export const SwapsPanel: React.FC = () => {
     <div className="space-y-6">
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
       {notice && <Banner kind="ok" onClose={() => setNotice('')}>{notice}</Banner>}
-      <Card title="Shift swaps" sub="Requests from colleagues to trade shifts. Approving changes the published schedule and tells both people."
+      <Card title={tr("a.SwapsPanel.shiftSwaps")} sub={tr("a.SwapsPanel.requestsFromColleaguesToTrade")}
         actions={<div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]">
-          {([['PENDING_APPROVAL', 'Needs approval'], ['', 'All requests']] as const).map(([id, label]) => (
+          {([['PENDING_APPROVAL', tr("a.SwapsPanel.needsApproval")], ['', tr("a.SwapsPanel.allRequests")]] as const).map(([id, label]) => (
             <button key={id} onClick={() => setFilter(id)} className={`px-3 py-1.5 rounded font-semibold ${filter === id ? 'bg-white shadow-xs text-[#171717]' : 'text-[#6B6B6B]'}`}>{label}</button>
           ))}
         </div>}>
         {list.loading && !list.data && <Waiting what="swaps" shape="table" reload={list.reload} />}
         {list.error && <Banner kind="err">{list.error}</Banner>}
-        {list.data && list.data.length === 0 && <Empty title={filter ? 'Nothing is waiting' : 'No swap requests yet'}>{filter ? 'Requests that need a manager show up here.' : 'When colleagues trade shifts in the app, the requests are listed here.'}</Empty>}
+        {list.data && list.data.length === 0 && <Empty title={filter ? tr("a.SwapsPanel.nothingIsWaiting") : tr("a.SwapsPanel.noSwapRequestsYet")}>{filter ? tr("a.SwapsPanel.requestsThatNeedAManager") : tr("a.SwapsPanel.whenColleaguesTradeShiftsIn")}</Empty>}
         <div className="space-y-3">
           {(list.data ?? []).map((s) => {
             const c = s.checks ?? {}, st = STATUS[s.status] ?? { label: s.status, tone: 'neutral' as const };
@@ -63,11 +64,11 @@ export const SwapsPanel: React.FC = () => {
               <div key={s.id} className="border border-[#E5E5E0] rounded-lg p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Pill tone={st.tone}>{st.label}</Pill>
+                    <Pill tone={st.tone}>{tx(st.label)}</Pill>
                     <span className="font-semibold text-[14px]">{s.kind === 'SWAP' ? `${s.requesterName} and ${s.partnerName}` : `${s.requesterName} gives away a shift${s.partnerName ? ` to ${s.partnerName}` : ''}`}</span>
-                    {s.autoApproved && <Pill tone="info">Approved by the rules</Pill>}
-                    {s.decidedLevel && <Pill tone="info">{s.decidedLevel === 'SUPERVISOR' ? 'Decided by the supervisor' : 'Decided by a manager'}</Pill>}
-                    {s.escalatedAt && s.status === 'PENDING_APPROVAL' && <Pill tone="warn">Overdue: the managers have been told</Pill>}
+                    {s.autoApproved && <Pill tone="info">{tr("a.SwapsPanel.approvedByTheRules")}</Pill>}
+                    {s.decidedLevel && <Pill tone="info">{s.decidedLevel === 'SUPERVISOR' ? tr("a.SwapsPanel.decidedByTheSupervisor") : tr("a.SwapsPanel.decidedByAManager")}</Pill>}
+                    {s.escalatedAt && s.status === 'PENDING_APPROVAL' && <Pill tone="warn">{tr("a.SwapsPanel.overdueTheManagersHaveBeen")}</Pill>}
                   </div>
                   <span className="text-[11px] text-[#6B6B6B]">{when(s.updatedAt)} · {s.versionName}</span>
                 </div>
@@ -78,17 +79,17 @@ export const SwapsPanel: React.FC = () => {
                 {s.note && <p className="text-[12px] text-[#525252]">“{s.note}”</p>}
                 {(c.blockers?.length || c.warnings?.length || c.coverageBefore !== undefined) && (
                   <div className="text-[12px] space-y-1">
-                    {c.blockers?.map((m, i) => <div key={i} className="text-[#BC3F3F]">Blocked: {m}</div>)}
+                    {c.blockers?.map((m, i) => <div key={i} className="text-[#BC3F3F]">{tr("a.SwapsPanel.blocked", { m })}</div>)}
                     {c.warnings?.map((m, i) => <div key={i} className="text-[#8F6200]">! {m}</div>)}
-                    {c.ok && !c.warnings?.length && <div className="text-[#2A7553]">Every rule is met</div>}
-                    {c.coverageBefore !== undefined && <div className="text-[#6B6B6B]">Coverage {dec(c.coverageBefore)}% to {dec(c.coverageAfter ?? c.coverageBefore)}%</div>}
+                    {c.ok && !c.warnings?.length && <div className="text-[#2A7553]">{tr("a.SwapsPanel.everyRuleIsMet")}</div>}
+                    {c.coverageBefore !== undefined && <div className="text-[#6B6B6B]">{tr("a.SwapsPanel.coverage")}{' '}{dec(c.coverageBefore)}{tr("a.SwapsPanel.to")}{' '}{dec(c.coverageAfter ?? c.coverageBefore)}%</div>}
                   </div>
                 )}
                 {s.decisionReason && <p className="text-[12px] text-[#525252]">{s.decidedBy ? `${s.decidedBy}: ` : ''}{s.decisionReason}</p>}
                 {s.status === 'PENDING_APPROVAL' && canDecide && (
                   <div className="flex gap-2">
-                    <Btn variant="primary" disabled={busy === s.id || c.ok === false} onClick={() => decide(s, true)}><Check className="w-3.5 h-3.5" />Approve</Btn>
-                    <Btn disabled={busy === s.id} onClick={() => decide(s, false)}><X className="w-3.5 h-3.5" />Decline</Btn>
+                    <Btn variant="primary" disabled={busy === s.id || c.ok === false} onClick={() => decide(s, true)}><Check className="w-3.5 h-3.5" />{tr("a.SwapsPanel.approve")}</Btn>
+                    <Btn disabled={busy === s.id} onClick={() => decide(s, false)}><X className="w-3.5 h-3.5" />{tr("a.SwapsPanel.decline")}</Btn>
                   </div>
                 )}
               </div>

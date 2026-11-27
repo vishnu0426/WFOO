@@ -12,6 +12,7 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Pill, Select } from '../forecasting/ui';
 import { applyBrush, brushProblem, copyWeek, DAY_NAMES, daySummary, describeBrush, rectangle, sameWeek, type Brush, type DayState, type Win } from './availabilityRules';
 
+import { t as tx } from '../../i18n';
 type Person = { id: string; name: string; employeeNumber: string; teamName: string | null; windows: (Win & { id?: string })[]; dated: number };
 type Grid = { total: number; people: Person[] };
 const PAGE = 100;
@@ -93,55 +94,55 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
   };
 
   const empty = useMemo(() => people.filter((p) => p.windows.length === 0 && p.dated === 0).length, [people]);     // what is saved, not what is being edited
-  const chip = (on: boolean) => `px-2.5 py-1.5 rounded-md border text-[12px] font-semibold ${on ? 'border-[#171717] bg-[#171717] text-white' : 'border-[#E5E5E0] bg-white text-[#171717] hover:bg-[#FAFAF8]'}`;
+  const chip = (on: boolean) => `px-2.5 py-1.5 rounded-md border text-[12px] font-semibold ${on ? 'border-brand bg-brand text-white' : 'border-[#E5E5E0] bg-white text-[#171717] hover:bg-[#FAFAF8]'}`;
   const needTimes = brush?.type === 'AVAILABLE' || brush?.type === 'PREFERRED';
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-[12px] font-semibold w-56">Team<Select aria-label="Team" disabled={dirty > 0} value={teamId ?? ''} onChange={(e) => { setTeamId(e.target.value); setOffset(0); }}><option value="">Everyone</option>{teams.data?.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.memberCount})</option>)}</Select></label>
-        {Array.isArray(groups) && groups.length > 0 && <label className="text-[12px] font-semibold w-52">WFM group<Select aria-label="WFM group" disabled={dirty > 0} value={groupId} onChange={(e) => { setGroupId(e.target.value); setOffset(0); }}><option value="">Any group</option>{groups.map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></label>}
-        <label className="text-[12px] font-semibold w-52">Find a person<input aria-label="Find a person" disabled={dirty > 0} className="mt-1 block w-full rounded-md border border-[#E5E5E0] px-2.5 py-2 text-[13px] font-normal" placeholder="Name or number" value={find} onChange={(e) => { setFind(e.target.value); setOffset(0); }} /></label>
-        <div className="ml-auto text-[12px] text-[#6B6B6B]">{grid.data ? `${grid.data.total.toLocaleString('en-US')} ${grid.data.total === 1 ? 'person' : 'people'}` : ''}{grid.data && people.length ? ` · ${people.length - empty} of ${people.length} shown have availability entered` : ''}</div>
+        <label className="text-[12px] font-semibold w-56">{tx("a.AvailabilityGrid.team")}<Select aria-label={tx("a.AvailabilityGrid.team")} disabled={dirty > 0} value={teamId ?? ''} onChange={(e) => { setTeamId(e.target.value); setOffset(0); }}><option value="">{tx("a.AvailabilityGrid.everyone")}</option>{teams.data?.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.memberCount})</option>)}</Select></label>
+        {Array.isArray(groups) && groups.length > 0 && <label className="text-[12px] font-semibold w-52">{tx("a.AvailabilityGrid.wfmGroup")}<Select aria-label={tx("a.AvailabilityGrid.wfmGroup")} disabled={dirty > 0} value={groupId} onChange={(e) => { setGroupId(e.target.value); setOffset(0); }}><option value="">{tx("a.AvailabilityGrid.anyGroup")}</option>{groups.map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></label>}
+        <label className="text-[12px] font-semibold w-52">{tx("a.AvailabilityGrid.findAPerson")}<input aria-label={tx("a.AvailabilityGrid.findAPerson")} disabled={dirty > 0} className="mt-1 block w-full rounded-md border border-[#E5E5E0] px-2.5 py-2 text-[13px] font-normal" placeholder={tx("a.AvailabilityGrid.nameOrNumber")} value={find} onChange={(e) => { setFind(e.target.value); setOffset(0); }} /></label>
+        <div className="ms-auto text-[12px] text-[#6B6B6B]">{grid.data ? `${grid.data.total.toLocaleString('en-US')} ${grid.data.total === 1 ? 'person' : 'people'}` : ''}{grid.data && people.length ? ` · ${people.length - empty} of ${people.length} shown have availability entered` : ''}</div>
       </div>
 
       {canWrite && (
-        <div className="rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] p-3 space-y-3" role="group" aria-label="Paint availability">
+        <div className="rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] p-3 space-y-3" role="group" aria-label={tx("a.AvailabilityGrid.paintAvailability")}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-semibold text-[#6B6B6B] mr-1">Paint</span>
-            <button type="button" className={chip(brush === null)} aria-pressed={brush === null} onClick={() => setBrush(null)}>Select cells</button>
-            <button type="button" className={chip(brush?.type === 'ANY')} aria-pressed={brush?.type === 'ANY'} onClick={() => setBrush(activeBrush('ANY'))}>Any time</button>
-            <button type="button" className={chip(brush?.type === 'OFF')} aria-pressed={brush?.type === 'OFF'} onClick={() => setBrush(activeBrush('OFF'))}>Off all day</button>
-            <button type="button" className={chip(brush?.type === 'AVAILABLE')} aria-pressed={brush?.type === 'AVAILABLE'} onClick={() => setBrush(activeBrush('AVAILABLE'))}>Only available…</button>
-            <button type="button" className={chip(brush?.type === 'PREFERRED')} aria-pressed={brush?.type === 'PREFERRED'} onClick={() => setBrush(activeBrush('PREFERRED'))}>Prefers…</button>
+            <span className="text-[12px] font-semibold text-[#6B6B6B] me-1">{tx("a.AvailabilityGrid.paint")}</span>
+            <button type="button" className={chip(brush === null)} aria-pressed={brush === null} onClick={() => setBrush(null)}>{tx("a.AvailabilityGrid.selectCells")}</button>
+            <button type="button" className={chip(brush?.type === 'ANY')} aria-pressed={brush?.type === 'ANY'} onClick={() => setBrush(activeBrush('ANY'))}>{tx("a.AvailabilityGrid.anyTime")}</button>
+            <button type="button" className={chip(brush?.type === 'OFF')} aria-pressed={brush?.type === 'OFF'} onClick={() => setBrush(activeBrush('OFF'))}>{tx("a.AvailabilityGrid.offAllDay")}</button>
+            <button type="button" className={chip(brush?.type === 'AVAILABLE')} aria-pressed={brush?.type === 'AVAILABLE'} onClick={() => setBrush(activeBrush('AVAILABLE'))}>{tx("a.AvailabilityGrid.onlyAvailable")}</button>
+            <button type="button" className={chip(brush?.type === 'PREFERRED')} aria-pressed={brush?.type === 'PREFERRED'} onClick={() => setBrush(activeBrush('PREFERRED'))}>{tx("a.AvailabilityGrid.prefers")}</button>
             {needTimes && (
               <span className="flex items-center gap-1.5 text-[12px]">
-                <input aria-label="From" type="time" step={900} value={from} onChange={(e) => setFrom(e.target.value)} className="rounded border border-[#E5E5E0] px-1.5 py-1 bg-white" />to
-                <input aria-label="To" type="time" step={900} value={to === '24:00' ? '23:59' : to} onChange={(e) => setTo(e.target.value === '23:59' ? '24:00' : e.target.value)} className="rounded border border-[#E5E5E0] px-1.5 py-1 bg-white" />
+                <input aria-label={tx("a.AvailabilityGrid.from")} type="time" step={900} value={from} onChange={(e) => setFrom(e.target.value)} className="rounded border border-[#E5E5E0] px-1.5 py-1 bg-white" />to
+                <input aria-label={tx("a.AvailabilityGrid.to")} type="time" step={900} value={to === '24:00' ? '23:59' : to} onChange={(e) => setTo(e.target.value === '23:59' ? '24:00' : e.target.value)} className="rounded border border-[#E5E5E0] px-1.5 py-1 bg-white" />
               </span>
             )}
           </div>
           <p className="text-[12px] text-[#525252]">
-            {brush === null ? 'Click or drag over cells to select them, then choose what to paint. Or pick what to paint first and drag to paint straight away.' : problem ? <span className="text-[#BC3F3F]">{problem}</span> : `Click or drag over cells to set them to “${describeBrush(live()!)}”.`}
+            {brush === null ? tx("a.AvailabilityGrid.clickOrDragOverCells") : problem ? <span className="text-[#BC3F3F]">{problem}</span> : `Click or drag over cells to set them to “${describeBrush(live()!)}”.`}
             {brush === null && sel.size > 0 && <> <b>{sel.size}</b> selected. </>}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {sel.size > 0 && brush === null && <span className="text-[12px] text-[#525252]">{sel.size} {sel.size === 1 ? 'cell' : 'cells'} selected. Now choose what to paint.</span>}
-            {sel.size > 0 && brush !== null && <Btn variant="primary" disabled={!!problem} onClick={paintSelected}>Paint {sel.size} selected {sel.size === 1 ? 'cell' : 'cells'}</Btn>}
-            {sel.size > 0 && <button className="text-[12px] underline" onClick={() => setSel(new Set())}>Clear selection</button>}
+            {sel.size > 0 && brush === null && <span className="text-[12px] text-[#525252]">{sel.size} {sel.size === 1 ? 'cell' : 'cells'}{' '}{tx("a.AvailabilityGrid.selectedNowChooseWhatTo")}</span>}
+            {sel.size > 0 && brush !== null && <Btn variant="primary" disabled={!!problem} onClick={paintSelected}>{tx("a.AvailabilityGrid.paintSelected", { size: sel.size })}{' '}{sel.size === 1 ? 'cell' : 'cells'}</Btn>}
+            {sel.size > 0 && <button className="text-[12px] underline" onClick={() => setSel(new Set())}>{tx("a.AvailabilityGrid.clearSelection")}</button>}
           </div>
           <div className="flex flex-wrap items-center gap-3 border-t border-[#E5E5E0] pt-3">
-            <span className="text-[12px] font-semibold text-[#6B6B6B]">For the people ticked</span>
+            <span className="text-[12px] font-semibold text-[#6B6B6B]">{tx("a.AvailabilityGrid.forThePeopleTicked")}</span>
             {DAY_NAMES.map((d, i) => <button key={d} type="button" aria-pressed={days.has(i)} className={chip(days.has(i))} onClick={() => setDays((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })}>{d}</button>)}
-            <Btn variant="primary" disabled={!brush || !!problem || picked.size === 0 || days.size === 0} onClick={applyToPicked}>Apply to {picked.size} selected {picked.size === 1 ? 'person' : 'people'}</Btn>
-            <span className="text-[12px] text-[#6B6B6B]">uses the paint above{brush ? `: ${describeBrush(live()!)}` : ' (choose one)'}</span>
+            <Btn variant="primary" disabled={!brush || !!problem || picked.size === 0 || days.size === 0} onClick={applyToPicked}>{tx("a.AvailabilityGrid.applyToSelected", { size: picked.size })}{' '}{picked.size === 1 ? 'person' : 'people'}</Btn>
+            <span className="text-[12px] text-[#6B6B6B]">{tx("a.AvailabilityGrid.usesThePaintAbove")}{brush ? `: ${describeBrush(live()!)}` : tx("a.AvailabilityGrid.chooseOne")}</span>
           </div>
           {source && (
             <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E5E0] pt-3 text-[12px]">
-              <span>Copying <b>{source.name}</b>’s week:</span>
-              <Btn disabled={picked.size === 0} onClick={() => pasteTo(people.filter((p) => picked.has(p.id)))}>Paste to {picked.size} selected</Btn>
-              <Btn onClick={() => pasteTo(people)}>Paste to everyone shown</Btn>
-              <button className="underline" onClick={() => setSource(null)}>Stop copying</button>
+              <span>{tx("a.AvailabilityGrid.copying")}{' '}<b>{source.name}</b>{tx("a.AvailabilityGrid.sWeek")}</span>
+              <Btn disabled={picked.size === 0} onClick={() => pasteTo(people.filter((p) => picked.has(p.id)))}>{tx("a.AvailabilityGrid.pasteToSelected", { size: picked.size })}</Btn>
+              <Btn onClick={() => pasteTo(people)}>{tx("a.AvailabilityGrid.pasteToEveryoneShown")}</Btn>
+              <button className="underline" onClick={() => setSource(null)}>{tx("a.AvailabilityGrid.stopCopying")}</button>
             </div>
           )}
         </div>
@@ -150,21 +151,21 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
       {dirty > 0 && (
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-[#B7791F]/30 bg-[#FFF5DD] px-3.5 py-2.5" role="status">
-          <span className="text-[13px] font-semibold text-[#171717]">{dirty} {dirty === 1 ? 'person has' : 'people have'} unsaved changes.</span>
-          <Btn variant="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : `Save ${dirty} ${dirty === 1 ? 'person' : 'people'}`}</Btn>
-          <Btn disabled={busy} onClick={() => { setDraft({}); setSel(new Set()); }}>Discard</Btn>
+          <span className="text-[13px] font-semibold text-[#171717]">{dirty} {dirty === 1 ? tx("a.AvailabilityGrid.personHas") : tx("a.AvailabilityGrid.peopleHave")}{' '}{tx("a.AvailabilityGrid.unsavedChanges")}</span>
+          <Btn variant="primary" disabled={busy} onClick={() => void save()}>{busy ? tx("a.AvailabilityGrid.saving") : `Save ${dirty} ${dirty === 1 ? 'person' : 'people'}`}</Btn>
+          <Btn disabled={busy} onClick={() => { setDraft({}); setSel(new Set()); }}>{tx("a.AvailabilityGrid.discard")}</Btn>
         </div>
       )}
 
-      {grid.data === null ? (grid.error ? <Banner kind="err">{grid.error} <button className="underline font-semibold" onClick={grid.reload}>Try again</button></Banner> : <div role="status" aria-busy="true" className="text-[13px] text-[#6B6B6B]">Loading the team…</div>)
-        : people.length === 0 ? <div className="rounded-lg border border-dashed border-[#E5E5E0] p-8 text-center text-[13px] text-[#6B6B6B]">{find || groupId || teamId ? 'Nobody matches. Try another team or a different search.' : 'No people yet. Add people under Employees.'}</div> : (
+      {grid.data === null ? (grid.error ? <Banner kind="err">{grid.error} <button className="underline font-semibold" onClick={grid.reload}>{tx("a.AvailabilityGrid.tryAgain")}</button></Banner> : <div role="status" aria-busy="true" className="text-[13px] text-[#6B6B6B]">{tx("a.AvailabilityGrid.loadingTheTeam")}</div>)
+        : people.length === 0 ? <div className="rounded-lg border border-dashed border-[#E5E5E0] p-8 text-center text-[13px] text-[#6B6B6B]">{find || groupId || teamId ? tx("a.AvailabilityGrid.nobodyMatchesTryAnotherTeam") : tx("a.AvailabilityGrid.noPeopleYetAddPeople")}</div> : (
         <div className="overflow-x-auto rounded-lg border border-[#E5E5E0]">
-          <table className="w-full border-collapse text-[13px]" aria-label="Weekly availability by person">
+          <table className="w-full border-collapse text-[13px]" aria-label={tx("a.AvailabilityGrid.weeklyAvailabilityByPerson")}>
             <thead>
-              <tr className="bg-[#FAFAF8] text-left text-[11px] uppercase tracking-wider text-[#737373]">
-                {canWrite && <th className="w-10 p-2"><input type="checkbox" aria-label="Tick everyone shown" checked={people.length > 0 && people.every((p) => picked.has(p.id))} onChange={(e) => setPicked(e.target.checked ? new Set(people.map((p) => p.id)) : new Set())} /></th>}
-                <th className="p-2 min-w-[11rem]">Person</th>
-                {DAY_NAMES.map((d, i) => <th key={d} className="p-0 text-center"><button type="button" className="w-full p-2 font-semibold uppercase hover:bg-[#F0F0EC]" title={`Select ${d} for everyone shown`} onClick={() => setSel((s) => { const n = new Set(s); const all = people.every((_, r) => n.has(key(r, i))); people.forEach((_, r) => (all ? n.delete(key(r, i)) : n.add(key(r, i)))); return n; })}>{d}</button></th>)}
+              <tr className="bg-[#FAFAF8] text-start text-[11px] uppercase tracking-wider text-[#737373]">
+                {canWrite && <th className="w-10 p-2"><input type="checkbox" aria-label={tx("a.AvailabilityGrid.tickEveryoneShown")} checked={people.length > 0 && people.every((p) => picked.has(p.id))} onChange={(e) => setPicked(e.target.checked ? new Set(people.map((p) => p.id)) : new Set())} /></th>}
+                <th className="p-2 min-w-[11rem]">{tx("a.AvailabilityGrid.person")}</th>
+                {DAY_NAMES.map((d, i) => <th key={d} className="p-0 text-center"><button type="button" className="w-full p-2 font-semibold uppercase hover:bg-[#F0F0EC]" title={tx("a.AvailabilityGrid.selectForEveryoneShown", { d })} onClick={() => setSel((s) => { const n = new Set(s); const all = people.every((_, r) => n.has(key(r, i))); people.forEach((_, r) => (all ? n.delete(key(r, i)) : n.add(key(r, i)))); return n; })}>{d}</button></th>)}
                 <th className="p-2 w-40" />
               </tr>
             </thead>
@@ -173,8 +174,8 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
                 const wk = weekOf(p), edited = draft[p.id] && !sameWeek(draft[p.id], baseOf(p));
                 return (
                   <tr key={p.id} className="border-t border-[#F0F0EC]">
-                    {canWrite && <td className="p-2"><input type="checkbox" aria-label={`Tick ${p.name}`} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} /></td>}
-                    <td className="p-2"><div className="font-semibold leading-tight">{p.name}{edited && <span className="ml-1.5 text-[11px] font-semibold text-[#8F6200]">edited</span>}</div><div className="text-[11px] text-[#6B6B6B]">{p.employeeNumber}{p.dated > 0 && <span title="Rules that apply only between two dates are not shown here: open the person to see them"> · {p.dated} dated {p.dated === 1 ? 'rule' : 'rules'}</span>}</div></td>
+                    {canWrite && <td className="p-2"><input type="checkbox" aria-label={tx("a.AvailabilityGrid.tick", { name: p.name })} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} /></td>}
+                    <td className="p-2"><div className="font-semibold leading-tight">{p.name}{edited && <span className="ms-1.5 text-[11px] font-semibold text-[#8F6200]">edited</span>}</div><div className="text-[11px] text-[#6B6B6B]">{p.employeeNumber}{p.dated > 0 && <span title={tx("a.AvailabilityGrid.rulesThatApplyOnlyBetween")}>{' '}{tx("a.AvailabilityGrid.dated", { dated: p.dated })}{' '}{p.dated === 1 ? 'rule' : 'rules'}</span>}</div></td>
                     {DAY_NAMES.map((d, day) => {
                       const s = daySummary(wk, day), k = key(row, day), on = sel.has(k) || hover.has(k);
                       return (
@@ -182,13 +183,13 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
                           <button type="button" aria-label={`${p.name}, ${d}: ${s.label}`} aria-pressed={sel.has(k)} data-cell={k}
                             onPointerDown={(e) => down(row, day, e)} onPointerEnter={() => enter(row, day)} onPointerUp={() => up(row, day)}
                             onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && canWrite) { e.preventDefault(); if (live()) paint([{ row, day }]); else setSel((x) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n; }); } }}
-                            className={`w-full h-10 px-1 rounded text-[12px] font-medium select-none touch-none ${CELL[s.state]} ${on ? 'ring-2 ring-[#171717] ring-inset' : ''} ${canWrite ? 'cursor-pointer' : 'cursor-default'}`}>{s.label}</button>
+                            className={`w-full h-10 px-1 rounded text-[12px] font-medium select-none touch-none ${CELL[s.state]} ${on ? 'ring-2 ring-brand ring-inset' : ''} ${canWrite ? 'cursor-pointer' : 'cursor-default'}`}>{s.label}</button>
                         </td>
                       );
                     })}
-                    <td className="p-2 text-right whitespace-nowrap">
-                      {canWrite && <button className="text-[12px] underline mr-3" onClick={() => setSource(p)} title="Copy this week to other people">Copy week</button>}
-                      <button className="text-[12px] underline" onClick={() => onOpenDetail(p.id)}>Details</button>
+                    <td className="p-2 text-end whitespace-nowrap">
+                      {canWrite && <button className="text-[12px] underline me-3" onClick={() => setSource(p)} title={tx("a.AvailabilityGrid.copyThisWeekToOther")}>{tx("a.AvailabilityGrid.copyWeek")}</button>}
+                      <button className="text-[12px] underline" onClick={() => onOpenDetail(p.id)}>{tx("a.AvailabilityGrid.details")}</button>
                     </td>
                   </tr>
                 );
@@ -198,13 +199,13 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#525252]">
-        <span className="font-semibold">Key</span>
-        {([['ANY', 'Any time'], ['AVAILABLE', 'Only these hours'], ['PREFERRED', 'Prefers'], ['OFF', 'Off'], ['BLOCKED', 'Not these hours'], ['MIXED', 'Several rules']] as [DayState, string][]).map(([s, l]) => <span key={s} className="flex items-center gap-1.5"><span className={`inline-block w-4 h-4 rounded border border-[#E5E5E0] ${CELL[s].split(' ').filter((c) => c.startsWith('bg-')).join(' ')}`} />{l}</span>)}
+        <span className="font-semibold">{tx("a.AvailabilityGrid.key")}</span>
+        {([['ANY', tx("a.AvailabilityGrid.anyTime")], ['AVAILABLE', tx("a.AvailabilityGrid.onlyTheseHours")], ['PREFERRED', tx("a.AvailabilityGrid.prefers")], ['OFF', tx("a.AvailabilityGrid.off")], ['BLOCKED', tx("a.AvailabilityGrid.notTheseHours")], ['MIXED', tx("a.AvailabilityGrid.severalRules")]] as [DayState, string][]).map(([s, l]) => <span key={s} className="flex items-center gap-1.5"><span className={`inline-block w-4 h-4 rounded border border-[#E5E5E0] ${CELL[s].split(' ').filter((c) => c.startsWith('bg-')).join(' ')}`} />{l}</span>)}
       </div>
       {(grid.data?.total ?? 0) > PAGE && (
-        <div className="flex items-center gap-2 text-[12px]"><Btn disabled={offset === 0 || dirty > 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous {PAGE}</Btn><Btn disabled={offset + PAGE >= (grid.data?.total ?? 0) || dirty > 0} onClick={() => setOffset(offset + PAGE)}>Next {PAGE}</Btn><span className="text-[#6B6B6B]">{offset + 1}–{Math.min(offset + PAGE, grid.data!.total)} of {grid.data!.total.toLocaleString('en-US')}</span></div>
+        <div className="flex items-center gap-2 text-[12px]"><Btn disabled={offset === 0 || dirty > 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{tx("a.AvailabilityGrid.previous", { PAGE })}</Btn><Btn disabled={offset + PAGE >= (grid.data?.total ?? 0) || dirty > 0} onClick={() => setOffset(offset + PAGE)}>{tx("a.AvailabilityGrid.next", { PAGE })}</Btn><span className="text-[#6B6B6B]">{offset + 1}–{Math.min(offset + PAGE, grid.data!.total)} of {grid.data!.total.toLocaleString('en-US')}</span></div>
       )}
-      <Pill tone="neutral">Windows that apply only between two dates are kept as they are; open Details to edit them.</Pill>
+      <Pill tone="neutral">{tx("a.AvailabilityGrid.windowsThatApplyOnlyBetween")}</Pill>
     </div>
   );
 };

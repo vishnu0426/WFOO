@@ -11,9 +11,108 @@ import { useForecast } from '../../services/forecastStore';
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Card, Empty, Field, Input, Pill, Select, Table } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 type Form = { id: string | null; state: string; reason: string; activityId: string };   // activityId '' = not working
 const blank = (): Form => ({ id: null, state: '', reason: '', activityId: '' });
 const COMMON = ['Available', 'On call', 'After-call work', 'Not Ready', 'On hold', 'Logged Out'];
+
+type Unmapped = { state: string; reason: string; count: number; people: number; lastAt: string; suggestion: { kind: 'ACTIVITY' | 'NOT_WORKING' | 'NONE'; activityId: string | null; activityName: string | null; why: string } };
+const SKIP = '__skip';          // the row's choice before anyone has picked an activity
+const rowKey = (u: Unmapped) => `${u.state}\u0000${u.reason}`;
+const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+
+/**
+ * States the phone system has sent that no mapping covers. They are stored as they arrive, so a mapping added here also judges them. The
+ * system proposes an activity where there is real evidence; a person reviews the proposals and confirms. Nothing is added until then, and
+ * the last add can be undone.
+ */
+const UnmappedStates: React.FC<{ acts: Activity[]; onChanged: () => void; tick: number }> = ({ acts, onChanged, tick }) => {
+  const { can, setNotice } = useForecast();
+  const list = useApi<Unmapped[]>('/intraday/state-map/unmapped', [tick]);
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<Record<string, string>>({});          // row key -> activity id, '' = not working, SKIP = leave it
+  const [on, setOn] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [undo, setUndo] = useState<{ ids: string[]; added: number } | null>(null);
+  const active = acts.filter((a) => a.status === 'ACTIVE');
+  const rows = list.data ?? [];
+  const start = () => {
+    const p: Record<string, string> = {}, o: Record<string, boolean> = {};
+    for (const u of rows) { const s = u.suggestion; p[rowKey(u)] = s.kind === 'ACTIVITY' ? (s.activityId ?? SKIP) : s.kind === 'NOT_WORKING' ? '' : SKIP; o[rowKey(u)] = s.kind !== 'NONE'; }
+    setPick(p); setOn(o); setOpen(true);
+  };
+  const chosen = rows.filter((u) => on[rowKey(u)] && pick[rowKey(u)] !== SKIP);
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const out = await api<{ added: number; skipped: number; ids: string[] }>('/intraday/state-map/bulk', { method: 'POST', body: { rows: chosen.map((u) => ({ state: u.state, reason: u.reason, activityId: pick[rowKey(u)] || null })) } });
+      setUndo({ ids: out.ids, added: out.added }); setOpen(false); onChanged(); list.reload();
+    } catch (e: any) { setNotice({ kind: 'err', text: e.message }); } finally { setBusy(false); }
+  };
+  const doUndo = async () => {
+    if (!undo) return;
+    try { await api('/intraday/state-map/bulk-undo', { method: 'POST', body: { ids: undo.ids } }); setUndo(null); onChanged(); list.reload(); }
+    catch (e: any) { setNotice({ kind: 'err', text: e.message }); }
+  };
+  const w = can('config:write');
+
+  if (!undo && (list.data === null || rows.length === 0)) return null;
+  return (
+    <div className="border border-[#E9D9B4] bg-[#FFF9EC] rounded-lg p-4 space-y-3">
+      {undo && (
+        <Banner kind="info">{tx("a.RtaMappingPanel.addedMapping", { added: undo.added })}{undo.added === 1 ? '' : 's'}. People in those states are judged from now, and from the events already stored.{' '}
+          <button className="underline font-semibold" onClick={doUndo}>{tx("a.RtaMappingPanel.undo")}</button>
+        </Banner>
+      )}
+      {rows.length > 0 && (
+        <>
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <div className="text-[13px] font-semibold">{tx("a.RtaMappingPanel.unmappedStates", { length: rows.length })}</div>
+              <p className="text-[12px] text-[#6B6B6B] max-w-3xl">{tx("a.RtaMappingPanel.yourPhoneSystemSentThese")}</p>
+            </div>
+            {w && !open && <Btn variant="primary" onClick={start}>{tx("a.RtaMappingPanel.reviewSuggestions")}</Btn>}
+          </div>
+          {open ? (
+            <div className="space-y-3">
+              <Table head={['', 'State', 'Reason code', 'Seen', 'Counts as', 'Why']}>
+                {rows.map((u) => {
+                  const k = rowKey(u), s = u.suggestion;
+                  return (
+                    <tr key={k} className={on[k] ? '' : 'opacity-60'}>
+                      <td className="p-3"><input type="checkbox" aria-label={tx("a.RtaMappingPanel.add", { state: u.state, reason: u.reason })} checked={!!on[k] && pick[k] !== SKIP} disabled={pick[k] === SKIP} onChange={(e) => setOn((o) => ({ ...o, [k]: e.target.checked }))} /></td>
+                      <td className="p-3 font-semibold font-mono text-[12px]">{u.state}</td>
+                      <td className="p-3 font-mono text-[12px]">{u.reason || <span className="text-[#6B6B6B]">none</span>}</td>
+                      <td className="p-3 text-[12px] text-[#6B6B6B]">{tx("a.RtaMappingPanel.x", { count: u.count, people: u.people })}{' '}{u.people === 1 ? 'person' : 'people'} · {ago(u.lastAt)}</td>
+                      <td className="p-3">
+                        <Select value={pick[k] ?? SKIP} onChange={(e) => { const v = e.target.value; setPick((p) => ({ ...p, [k]: v })); setOn((o) => ({ ...o, [k]: v !== SKIP })); }}>
+                          <option value={SKIP}>{tx("a.RtaMappingPanel.choose")}</option>
+                          <option value="">{tx("a.RtaMappingPanel.notWorkingLoggedOutUnavailable")}</option>
+                          {active.map((a) => <option key={a.id} value={a.id}>{a.name} ({ACTIVITY_CATEGORY_LABEL[a.category]})</option>)}
+                        </Select>
+                      </td>
+                      <td className="p-3 text-[12px] text-[#6B6B6B]">{s.kind === 'NONE' ? <Pill tone="warn">{tx("a.RtaMappingPanel.needsYou")}</Pill> : <Pill tone="info">{tx("a.RtaMappingPanel.suggested")}</Pill>} {s.why}</td>
+                    </tr>
+                  );
+                })}
+              </Table>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Btn variant="primary" disabled={busy || chosen.length === 0} onClick={apply}>{tx("a.RtaMappingPanel.addMapping", { length: chosen.length })}{chosen.length === 1 ? '' : 's'}</Btn>
+                <Btn onClick={() => setOpen(false)}>{tx("a.RtaMappingPanel.cancel")}</Btn>
+                <span className="text-[11px] text-[#6B6B6B]">{tx("a.RtaMappingPanel.onlyTickedRowsWithAn")}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="text-[12px] text-[#6B6B6B]">
+              {rows.slice(0, 4).map((u) => <span key={rowKey(u)} className="inline-block me-3 font-mono">{u.state}{u.reason ? ` / ${u.reason}` : ''} <span className="font-sans">{tx("a.RtaMappingPanel.x2", { count: u.count })}</span></span>)}
+              {rows.length > 4 && <span>and {rows.length - 4} more</span>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
 
 export const RtaMappingPanel: React.FC = () => {
   const { can, setNotice } = useForecast();
@@ -38,37 +137,38 @@ export const RtaMappingPanel: React.FC = () => {
   const none = (acts.data?.length ?? 0) === 0;
 
   return (
-    <Card title="RTA state mapping" sub="Say what each state your phone system reports means as an activity. Real-time adherence compares that activity with what the schedule says the person should be doing. A mapping with a reason code wins over the same state without one."
-      actions={w && <Btn variant="primary" disabled={none} onClick={() => { setError(''); setF(blank()); }}><Plus className="w-3.5 h-3.5" />Add mapping</Btn>}>
-      {none && <Banner kind="info">Define your activities first (Configuration › Activity Definitions), then map states to them here.</Banner>}
+    <Card title={tx("a.RtaMappingPanel.rtaStateMapping")} sub={tx("a.RtaMappingPanel.sayWhatEachStateYour")}
+      actions={w && <Btn variant="primary" disabled={none} onClick={() => { setError(''); setF(blank()); }}><Plus className="w-3.5 h-3.5" />{tx("a.RtaMappingPanel.addMapping2")}</Btn>}>
+      {none && <Banner kind="info">{tx("a.RtaMappingPanel.defineYourActivitiesFirstConfiguration")}</Banner>}
+      {!none && <UnmappedStates acts={acts.data ?? []} tick={tick} onChanged={() => setTick((t) => t + 1)} />}
       {f && (
         <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Field label="State from the phone system" hint="Exactly as it sends it, for example Available or Not Ready">
-              <Input list="rta-common" value={f.state} onChange={(e) => set('state', e.target.value)} placeholder="e.g. Not Ready" />
+            <Field label={tx("a.RtaMappingPanel.stateFromThePhoneSystem")} hint={tx("a.RtaMappingPanel.exactlyAsItSendsIt")}>
+              <Input list="rta-common" value={f.state} onChange={(e) => set('state', e.target.value)} placeholder={tx("a.RtaMappingPanel.eGNotReady")} />
               <datalist id="rta-common">{COMMON.map((s) => <option key={s} value={s} />)}</datalist>
             </Field>
-            <Field label="Reason code (optional)" hint="Leave empty to match any reason"><Input value={f.reason} onChange={(e) => set('reason', e.target.value)} placeholder="e.g. Lunch" /></Field>
-            <Field label="Counts as">
+            <Field label={tx("a.RtaMappingPanel.reasonCodeOptional")} hint={tx("a.RtaMappingPanel.leaveEmptyToMatchAny")}><Input value={f.reason} onChange={(e) => set('reason', e.target.value)} placeholder={tx("a.RtaMappingPanel.eGLunch")} /></Field>
+            <Field label={tx("a.RtaMappingPanel.countsAs")}>
               <Select value={f.activityId} onChange={(e) => set('activityId', e.target.value)}>
-                <option value="">Not working (logged out, unavailable)</option>
+                <option value="">{tx("a.RtaMappingPanel.notWorkingLoggedOutUnavailable")}</option>
                 {acts.data?.filter((a) => a.status === 'ACTIVE').map((a) => <option key={a.id} value={a.id}>{a.name} ({ACTIVITY_CATEGORY_LABEL[a.category]})</option>)}
               </Select>
             </Field>
           </div>
           {error && <Banner kind="err">{error}</Banner>}
-          <div className="flex gap-2"><Btn variant="primary" disabled={!f.state.trim()} onClick={save}>Save mapping</Btn><Btn onClick={() => setF(null)}>Cancel</Btn></div>
+          <div className="flex gap-2"><Btn variant="primary" disabled={!f.state.trim()} onClick={save}>{tx("a.RtaMappingPanel.saveMapping")}</Btn><Btn onClick={() => setF(null)}>{tx("a.RtaMappingPanel.cancel")}</Btn></div>
         </div>
       )}
       {map.error && <Banner kind="err">{map.error}</Banner>}
-      {map.data === null ? (map.error ? <LoadFailed what="the state mappings" error={map.error} reload={map.reload} /> : <Waiting what="the state mappings" shape="table" reload={map.reload} />) : map.data.length === 0 && !f ? <Empty title="No state mappings yet">Add one for each state your phone system reports (Available, On call, Not Ready with each reason code, Logged Out). Until a state is mapped it shows as Unknown on the adherence screen.</Empty> : (
+      {map.data === null ? (map.error ? <LoadFailed what="the state mappings" error={map.error} reload={map.reload} /> : <Waiting what="the state mappings" shape="table" reload={map.reload} />) : map.data.length === 0 && !f ? <Empty title={tx("a.RtaMappingPanel.noStateMappingsYet")}>{tx("a.RtaMappingPanel.addOneForEachState")}</Empty> : (
         <Table head={['State', 'Reason code', 'Counts as', '']}>
           {map.data?.map((m) => (
             <tr key={m.id}>
               <td className="p-3 font-semibold">{m.state}</td>
-              <td className="p-3">{m.reason || <span className="text-[#6B6B6B]">Any</span>}</td>
-              <td className="p-3">{m.activityId ? m.activityName : <Pill>Not working</Pill>}</td>
-              <td className="p-3 text-right whitespace-nowrap">{w && <><button className="text-[12px] underline mr-3" onClick={() => { setError(''); setF({ id: m.id, state: m.state, reason: m.reason, activityId: m.activityId ?? '' }); }}>Edit</button><button aria-label="Remove mapping" className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => del(m)}><Trash2 className="w-4 h-4 inline" /></button></>}</td>
+              <td className="p-3">{m.reason || <span className="text-[#6B6B6B]">{tx("a.RtaMappingPanel.any")}</span>}</td>
+              <td className="p-3">{m.activityId ? m.activityName : <Pill>{tx("a.RtaMappingPanel.notWorking")}</Pill>}</td>
+              <td className="p-3 text-end whitespace-nowrap">{w && <><button className="text-[12px] underline me-3" onClick={() => { setError(''); setF({ id: m.id, state: m.state, reason: m.reason, activityId: m.activityId ?? '' }); }}>{tx("a.RtaMappingPanel.edit")}</button><button aria-label={tx("a.RtaMappingPanel.removeMapping")} className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => del(m)}><Trash2 className="w-4 h-4 inline" /></button></>}</td>
             </tr>
           ))}
         </Table>

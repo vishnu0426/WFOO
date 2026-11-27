@@ -5,7 +5,7 @@ import warnings
 
 import wfm_pb2 as wfm__pb2
 
-GRPC_GENERATED_VERSION = '1.80.1'
+GRPC_GENERATED_VERSION = '1.84.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class EngineStub(object):
+class EngineStub:
     """Stateless workforce-planning engine (Python). Called by the Node gateway over gRPC.
     """
 
@@ -70,9 +70,14 @@ class EngineStub(object):
                 request_serializer=wfm__pb2.ValidateRequest.SerializeToString,
                 response_deserializer=wfm__pb2.ValidateResponse.FromString,
                 _registered_method=True)
+        self.MultiSkill = channel.unary_unary(
+                '/wfm.Engine/MultiSkill',
+                request_serializer=wfm__pb2.MultiSkillRequest.SerializeToString,
+                response_deserializer=wfm__pb2.MultiSkillResponse.FromString,
+                _registered_method=True)
 
 
-class EngineServicer(object):
+class EngineServicer:
     """Stateless workforce-planning engine (Python). Called by the Node gateway over gRPC.
     """
 
@@ -123,6 +128,13 @@ class EngineServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def MultiSkill(self, request, context):
+        """How many people a group needs when its agents work several queues: skills-based routing played out, between "everyone shared" and "each queue on its own".
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_EngineServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -161,6 +173,11 @@ def add_EngineServicer_to_server(servicer, server):
                     request_deserializer=wfm__pb2.ValidateRequest.FromString,
                     response_serializer=wfm__pb2.ValidateResponse.SerializeToString,
             ),
+            'MultiSkill': grpc.unary_unary_rpc_method_handler(
+                    servicer.MultiSkill,
+                    request_deserializer=wfm__pb2.MultiSkillRequest.FromString,
+                    response_serializer=wfm__pb2.MultiSkillResponse.SerializeToString,
+            ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
             'wfm.Engine', rpc_method_handlers)
@@ -169,7 +186,7 @@ def add_EngineServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class Engine(object):
+class Engine:
     """Stateless workforce-planning engine (Python). Called by the Node gateway over gRPC.
     """
 
@@ -352,6 +369,33 @@ class Engine(object):
             '/wfm.Engine/Validate',
             wfm__pb2.ValidateRequest.SerializeToString,
             wfm__pb2.ValidateResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def MultiSkill(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/wfm.Engine/MultiSkill',
+            wfm__pb2.MultiSkillRequest.SerializeToString,
+            wfm__pb2.MultiSkillResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -18,6 +18,7 @@ import { LIBRARY, savedToPreset, type SavedTemplate } from './rotationLibrary';
 import { RotationLibrary } from './RotationBrowser';
 import { HelpTip } from '../common/HelpTip';
 
+import { t as tx } from '../../i18n';
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DOW_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const addDays = (s: string, n: number) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -48,7 +49,7 @@ export const RotationsPanel: React.FC<{ go: (sub: string) => void }> = ({ go }) 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn(); setTick((t) => t + 1); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const remove = (p: RotationPattern) => confirm(`Delete "${p.name}"?`) && run(async () => { await api(`/scheduling/rotations/${p.id}`, { method: 'DELETE' }); setSel(''); });
 
-  if (!group) return <Empty title="No WFM group yet" />;
+  if (!group) return <Empty title={tx("a.RotationsPanel.noWfmGroupYet")} />;
   if (patterns.loading && !patterns.data) return <Waiting what="rotation patterns" shape="table" reload={patterns.reload} />;
   if (patterns.error && !patterns.data) return <LoadFailed what="rotation patterns" error={patterns.error} reload={patterns.reload} />;
 
@@ -56,15 +57,15 @@ export const RotationsPanel: React.FC<{ go: (sub: string) => void }> = ({ go }) 
     <div className="space-y-6">
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
 
-      <Card title="Rotation patterns" sub="Fixed repeating cycles (4-on-4-off, DuPont, Pitman...) rather than schedules matched to a forecast."
-        actions={canWrite && <Btn variant="primary" onClick={() => { setCreating(true); setSel(''); }}><Plus className="w-3.5 h-3.5" />New pattern</Btn>}>
-        {!patterns.data?.length && !creating ? <Empty title="No rotation patterns yet">Create one for crews that work a fixed cycle instead of a forecast-driven schedule.</Empty> : (
+      <Card title={tx("a.RotationsPanel.rotationPatterns")} sub={tx("a.RotationsPanel.fixedRepeatingCycles4On")}
+        actions={canWrite && <Btn variant="primary" onClick={() => { setCreating(true); setSel(''); }}><Plus className="w-3.5 h-3.5" />{tx("a.RotationsPanel.newPattern")}</Btn>}>
+        {!patterns.data?.length && !creating ? <Empty title={tx("a.RotationsPanel.noRotationPatternsYet")}>{tx("a.RotationsPanel.createOneForCrewsThat")}</Empty> : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {(patterns.data ?? []).map((p) => (
-              <button key={p.id} onClick={() => { setCreating(false); setSel(p.id); }} className={`text-left p-3 rounded-lg border ${sel === p.id && !creating ? 'border-[#171717] bg-[#FAFAF8]' : 'border-[#E5E5E0] hover:bg-[#FAFAF8]'}`}>
-                <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-[13px]">{p.name}</span>{p.kind === 'WEEKLY' && <Pill tone="info">Weekly</Pill>}{p.status === 'INACTIVE' && <Pill tone="neutral">Inactive</Pill>}</div>
-                <div className="text-[11px] text-[#6B6B6B] mt-1">{p.kind === 'WEEKLY' ? `${p.cycleDays / 7}-week rotation` : `${p.cycleDays}-day cycle`} · {p.crews.length} crew{p.crews.length === 1 ? '' : 's'} · {p.memberCount} people</div>
-                <div className="text-[11px] text-[#6B6B6B]">{p.materializedThrough ? `Generated through ${dayYear(p.materializedThrough)}` : 'Not generated yet'}</div>
+              <button key={p.id} onClick={() => { setCreating(false); setSel(p.id); }} className={`text-start p-3 rounded-lg border ${sel === p.id && !creating ? 'border-brand bg-[#FAFAF8]' : 'border-[#E5E5E0] hover:bg-[#FAFAF8]'}`}>
+                <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-[13px]">{p.name}</span>{p.kind === 'WEEKLY' && <Pill tone="info">{tx("a.RotationsPanel.weekly")}</Pill>}{p.status === 'INACTIVE' && <Pill tone="neutral">{tx("a.RotationsPanel.inactive")}</Pill>}</div>
+                <div className="text-[11px] text-[#6B6B6B] mt-1">{p.kind === 'WEEKLY' ? `${p.cycleDays / 7}-week rotation` : tx("a.RotationsPanel.dayCycle", { cycleDays: p.cycleDays })}{' '}{tx("a.RotationsPanel.crew", { length: p.crews.length })}{p.crews.length === 1 ? '' : 's'}{' '}{tx("a.RotationsPanel.people", { memberCount: p.memberCount })}</div>
+                <div className="text-[11px] text-[#6B6B6B]">{p.materializedThrough ? `Generated through ${dayYear(p.materializedThrough)}` : tx("a.RotationsPanel.notGeneratedYet")}</div>
               </button>
             ))}
           </div>
@@ -139,7 +140,7 @@ const NewPatternForm: React.FC<{ groupId: string; templates: ShiftTemplate[]; on
       const made = await api<SavedTemplate>('/scheduling/rotations/templates', { method: 'POST', body });
       setKind(made.kind); setLibTick((t) => t + 1);
       setTimeout(() => setPresetId(`lib:${made.id}`), 0);
-    } catch (e: any) { setError(e.message || 'Could not read that file.'); }
+    } catch (e: any) { setError(e.message || tx("a.RotationsPanel.couldNotReadThatFile")); }
   };
 
   const create = async () => {
@@ -161,25 +162,24 @@ const NewPatternForm: React.FC<{ groupId: string; templates: ShiftTemplate[]; on
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   return (
-    <Card title="New pattern">
+    <Card title={tx("a.RotationsPanel.newPattern")}>
       <div className="space-y-4">
         <div>
-          <div className="text-[12px] font-semibold mb-1.5">How does it repeat?<HelpTip title="How it repeats" text={kind === 'DAY_CYCLE' ? 'A sequence of days, each a shift or a day off, that repeats, such as 4-on-4-off, 2-2-3 or DuPont. Crews run the same cycle a few days apart.' : 'Weekly templates, each worked for one or more weeks before the next, such as a week of days then a week of lates. Crews run it a whole number of weeks apart.'} /></div>
-          <Seg options={[{ id: 'DAY_CYCLE', label: 'Daily cycle (e.g. 4-on-4-off)' }, { id: 'WEEKLY', label: 'Weekly rotation (e.g. days, lates, nights)' }]} value={kind} onChange={(v) => setKind(v as 'DAY_CYCLE' | 'WEEKLY')} />
+          <div className="text-[12px] font-semibold mb-1.5">{tx("a.RotationsPanel.howDoesItRepeat")}<HelpTip title={tx("a.RotationsPanel.howItRepeats")} text={kind === 'DAY_CYCLE' ? 'A sequence of days, each a shift or a day off, that repeats, such as 4-on-4-off, 2-2-3 or DuPont. Crews run the same cycle a few days apart.' : 'Weekly templates, each worked for one or more weeks before the next, such as a week of days then a week of lates. Crews run it a whole number of weeks apart.'} /></div>
+          <Seg options={[{ id: 'DAY_CYCLE', label: tx("a.RotationsPanel.dailyCycleEG4") }, { id: 'WEEKLY', label: tx("a.RotationsPanel.weeklyRotationEGDays") }]} value={kind} onChange={(v) => setKind(v as 'DAY_CYCLE' | 'WEEKLY')} />
         </div>
 
         <div>
           <div className="flex items-center gap-3 mb-1.5">
-            <div className="text-[12px] font-semibold">Start from a ready-made pattern<HelpTip title="Ready-made patterns" text="Pick one to fill everything in, or leave it unselected and build your own on the next screen." /></div>
-            <label className="ml-auto text-[12px] underline cursor-pointer">Import from a file<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
+            <div className="text-[12px] font-semibold">{tx("a.RotationsPanel.startFromAReadyMade")}<HelpTip title={tx("a.RotationsPanel.readyMadePatterns")} text="Pick one to fill everything in, or leave it unselected and build your own on the next screen." /></div>
+            <label className="ms-auto text-[12px] underline cursor-pointer">{tx("a.RotationsPanel.importFromAFile")}<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
           </div>
           <RotationLibrary presets={presets} selectedId={presetId} onSelect={setPresetId} onDeleteSaved={removeSaved} />
         </div>
 
         {preset && (
           <details className="border border-[#E5E5E0] rounded-lg px-3 py-2">
-            <summary className="text-[13px] cursor-pointer">
-              Shifts used: {preset.letters.map((l) => `${l.label} is ${active.find((t) => t.id === pick[l.letter])?.name ?? 'not chosen'}`).join(', ')}. <span className="underline text-[#525252]">Change</span>
+            <summary className="text-[13px] cursor-pointer">{tx("a.RotationsPanel.shiftsUsed")}{' '}{preset.letters.map((l) => `${l.label} is ${active.find((t) => t.id === pick[l.letter])?.name ?? 'not chosen'}`).join(', ')}. <span className="underline text-[#525252]">{tx("a.RotationsPanel.change")}</span>
             </summary>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mt-3">
               {preset.letters.map((l) => (
@@ -192,19 +192,19 @@ const NewPatternForm: React.FC<{ groupId: string; templates: ShiftTemplate[]; on
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-start">
-          <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'WEEKLY' ? 'Days, lates, nights' : '4-on-4-off nights'} /></Field>
-          {kind === 'DAY_CYCLE' && !preset && <Field label="Cycle length (days)" tip="The number of days before the pattern repeats. Example: 8 for a 4-on-4-off pattern."><Input type="number" min={2} max={84} disabled={!!preset} value={cycleDays} onChange={(e) => setCycleDays(Math.max(2, Math.min(84, Number(e.target.value) || 2)))} /></Field>}
-          <Field label="First day of the pattern" tip={kind === 'WEEKLY' ? `Must be a ${DOW_LONG[payStart]}, the first day of the pay week.` : 'The day the cycle starts counting from.'}>
+          <Field label={tx("a.RotationsPanel.name")}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'WEEKLY' ? tx("a.RotationsPanel.daysLatesNights") : tx("a.RotationsPanel.4On4OffNights")} /></Field>
+          {kind === 'DAY_CYCLE' && !preset && <Field label={tx("a.RotationsPanel.cycleLengthDays")} tip={tx("a.RotationsPanel.theNumberOfDaysBefore")}><Input type="number" min={2} max={84} disabled={!!preset} value={cycleDays} onChange={(e) => setCycleDays(Math.max(2, Math.min(84, Number(e.target.value) || 2)))} /></Field>}
+          <Field label={tx("a.RotationsPanel.firstDayOfThePattern")} tip={kind === 'WEEKLY' ? `Must be a ${DOW_LONG[payStart]}, the first day of the pay week.` : tx("a.RotationsPanel.theDayTheCycleStarts")}>
             <Input type="date" value={anchorDate} onChange={(e) => setAnchorDate(kind === 'WEEKLY' ? onOrAfter(e.target.value, payStart) : e.target.value)} />
           </Field>
-          <div className="flex gap-2 md:pt-[22px]"><Btn variant="primary" disabled={busy || !name.trim() || !active.length} onClick={create}>Create</Btn><Btn onClick={onCancel}>Cancel</Btn></div>
+          <div className="flex gap-2 md:pt-[22px]"><Btn variant="primary" disabled={busy || !name.trim() || !active.length} onClick={create}>{tx("a.RotationsPanel.create")}</Btn><Btn onClick={onCancel}>{tx("a.RotationsPanel.cancel")}</Btn></div>
         </div>
       </div>
       <details className="mt-3 text-[12px]">
-        <summary className="cursor-pointer text-[#525252]">More options</summary>
-        <label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={observesHolidays} onChange={(e) => setObservesHolidays(e.target.checked)} />Leave days off on public holidays<HelpTip text="Turn this off for crews that work through public holidays." /></label>
+        <summary className="cursor-pointer text-[#525252]">{tx("a.RotationsPanel.moreOptions")}</summary>
+        <label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={observesHolidays} onChange={(e) => setObservesHolidays(e.target.checked)} />{tx("a.RotationsPanel.leaveDaysOffOnPublic")}<HelpTip text="Turn this off for crews that work through public holidays." /></label>
       </details>
-      {!active.length && <p className="text-[12px] text-[#BC3F3F] mt-2">Create a shift template first (Scheduling › Shift Templates).</p>}
+      {!active.length && <p className="text-[12px] text-[#BC3F3F] mt-2">{tx("a.RotationsPanel.createAShiftTemplateFirst")}</p>}
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
     </Card>
   );
@@ -264,7 +264,7 @@ const PatternDetail: React.FC<{
   const publish = () => run(async () => { await api(`/scheduling/versions/${pattern.versionId}/publish`, { method: 'POST' }); });
 
   const opts = (
-    <>{<option value="">Off</option>}{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</>
+    <>{<option value="">{tx("a.RotationsPanel.off")}</option>}{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</>
   );
   const setStep = (i: number, change: Partial<RotationStep>) => setSteps((ss) => ss.map((s, j) => (j === i ? { ...s, ...change } : s)));
   const totalWeeks = steps.reduce((n, s) => n + s.weeks, 0);
@@ -273,17 +273,17 @@ const PatternDetail: React.FC<{
     <div className="space-y-6">
       <Card title={pattern.name} sub={weekly ? `Week 1 starts ${dayYear(pattern.anchorDate)}, a ${DOW_LONG[dowOf(pattern.anchorDate)]}. Each crew works the same ${totalWeeks}-week rotation, starting a whole number of weeks apart.` : `Cycle day 0 is ${dayYear(pattern.anchorDate)}. Each crew works the same sequence, offset by its own number of days.`}
         actions={canWrite && <>
-          <Btn onClick={toLibrary} disabled={busy || dirty}>Save to library</Btn>
-          <Btn onClick={exportFile} disabled={busy}>Export</Btn>
-          <Btn onClick={toggleActive} disabled={busy}>{pattern.status === 'ACTIVE' ? 'Set inactive' : 'Set active'}</Btn>
-          <Btn onClick={onDelete} disabled={busy}><Trash2 className="w-3.5 h-3.5" />Delete</Btn>
+          <Btn onClick={toLibrary} disabled={busy || dirty}>{tx("a.RotationsPanel.saveToLibrary")}</Btn>
+          <Btn onClick={exportFile} disabled={busy}>{tx("a.RotationsPanel.export")}</Btn>
+          <Btn onClick={toggleActive} disabled={busy}>{pattern.status === 'ACTIVE' ? tx("a.RotationsPanel.setInactive") : tx("a.RotationsPanel.setActive")}</Btn>
+          <Btn onClick={onDelete} disabled={busy}><Trash2 className="w-3.5 h-3.5" />{tx("a.RotationsPanel.delete")}</Btn>
         </>}>
         {!weekly && (
           <div className="overflow-x-auto border border-[#E5E5E0] rounded-lg">
             <table className="text-[12px]">
-              <thead className="bg-[#FAFAF8] text-[#6B6B6B] border-b border-[#E5E5E0]"><tr><th className="p-2 text-left w-24">Cycle day</th>{seq.map((_, i) => <th key={i} className="p-2 text-center min-w-[100px]">{i + 1}</th>)}</tr></thead>
+              <thead className="bg-[#FAFAF8] text-[#6B6B6B] border-b border-[#E5E5E0]"><tr><th className="p-2 text-start w-24">{tx("a.RotationsPanel.cycleDay")}</th>{seq.map((_, i) => <th key={i} className="p-2 text-center min-w-[100px]">{i + 1}</th>)}</tr></thead>
               <tbody><tr>
-                <td className="p-2 font-semibold">Shift</td>
+                <td className="p-2 font-semibold">{tx("a.RotationsPanel.shift")}</td>
                 {seq.map((tplId, i) => (
                   <td key={i} className="p-1.5">
                     <Select disabled={!canWrite} value={tplId ?? ''} onChange={(e) => setSeq((s) => s.map((x, j) => (j === i ? (e.target.value || null) : x)))}>{opts}</Select>
@@ -299,16 +299,16 @@ const PatternDetail: React.FC<{
             {steps.map((s, i) => (
               <div key={i} className="border border-[#E5E5E0] rounded-lg p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold text-[#6B6B6B] w-14">Step {i + 1}</span>
+                  <span className="text-[11px] font-semibold text-[#6B6B6B] w-14">{tx("a.RotationsPanel.step")}{' '}{i + 1}</span>
                   <Input disabled={!canWrite} value={s.name} onChange={(e) => setStep(i, { name: e.target.value })} className="max-w-[200px]" />
-                  <span className="text-[12px] text-[#6B6B6B]">worked for</span>
+                  <span className="text-[12px] text-[#6B6B6B]">{tx("a.RotationsPanel.workedFor")}</span>
                   <Input disabled={!canWrite} type="number" min={1} max={12} value={s.weeks} onChange={(e) => setStep(i, { weeks: Math.max(1, Math.min(12, Number(e.target.value) || 1)) })} className="max-w-[80px]" />
                   <span className="text-[12px] text-[#6B6B6B]">week{s.weeks === 1 ? '' : 's'}</span>
                   {canWrite && (
-                    <span className="ml-auto flex items-center gap-1">
-                      <button type="button" aria-label="Move up" disabled={i === 0} className="p-1 text-[#6B6B6B] hover:text-[#171717] disabled:opacity-30" onClick={() => setSteps((ss) => { const c = [...ss]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })}><ArrowUp className="w-4 h-4" /></button>
-                      <button type="button" aria-label="Move down" disabled={i === steps.length - 1} className="p-1 text-[#6B6B6B] hover:text-[#171717] disabled:opacity-30" onClick={() => setSteps((ss) => { const c = [...ss]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })}><ArrowDown className="w-4 h-4" /></button>
-                      {steps.length > 1 && <button type="button" aria-label="Remove step" className="p-1 text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => setSteps((ss) => ss.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>}
+                    <span className="ms-auto flex items-center gap-1">
+                      <button type="button" aria-label={tx("a.RotationsPanel.moveUp")} disabled={i === 0} className="p-1 text-[#6B6B6B] hover:text-[#171717] disabled:opacity-30" onClick={() => setSteps((ss) => { const c = [...ss]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })}><ArrowUp className="w-4 h-4" /></button>
+                      <button type="button" aria-label={tx("a.RotationsPanel.moveDown")} disabled={i === steps.length - 1} className="p-1 text-[#6B6B6B] hover:text-[#171717] disabled:opacity-30" onClick={() => setSteps((ss) => { const c = [...ss]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })}><ArrowDown className="w-4 h-4" /></button>
+                      {steps.length > 1 && <button type="button" aria-label={tx("a.RotationsPanel.removeStep")} className="p-1 text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => setSteps((ss) => ss.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>}
                     </span>
                   )}
                 </div>
@@ -322,13 +322,13 @@ const PatternDetail: React.FC<{
                 </div>
               </div>
             ))}
-            {canWrite && steps.length < 12 && <Btn onClick={() => setSteps((ss) => [...ss, blankStep(ss.length + 1)])}><Plus className="w-3.5 h-3.5" />Add a weekly template</Btn>}
-            {totalWeeks > 12 && <p className="text-[12px] text-[#BC3F3F]">The rotation is {totalWeeks} weeks; the longest is 12.</p>}
+            {canWrite && steps.length < 12 && <Btn onClick={() => setSteps((ss) => [...ss, blankStep(ss.length + 1)])}><Plus className="w-3.5 h-3.5" />{tx("a.RotationsPanel.addAWeeklyTemplate")}</Btn>}
+            {totalWeeks > 12 && <p className="text-[12px] text-[#BC3F3F]">{tx("a.RotationsPanel.theRotationIsWeeksThe", { totalWeeks })}</p>}
           </div>
         )}
 
         <div className="space-y-2">
-          <div className="text-[13px] font-semibold">Crews</div>
+          <div className="text-[13px] font-semibold">{tx("a.RotationsPanel.crews")}</div>
           {crews.map((c, i) => (
             <div key={i} className="flex items-center gap-2">
               <Input disabled={!canWrite} value={c.name} onChange={(e) => setCrews((cs) => cs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className="max-w-[180px]" />
@@ -336,30 +336,30 @@ const PatternDetail: React.FC<{
               {weekly ? (
                 <>
                   <Input disabled={!canWrite} type="number" min={0} max={Math.max(0, totalWeeks - 1)} value={c.offsetDays / 7} onChange={(e) => setCrews((cs) => cs.map((x, j) => (j === i ? { ...x, offsetDays: Math.max(0, Math.min(totalWeeks - 1, Math.round(Number(e.target.value) || 0))) * 7 } : x)))} className="max-w-[90px]" />
-                  <span className="text-[11px] text-[#6B6B6B]">weeks into the rotation</span>
+                  <span className="text-[11px] text-[#6B6B6B]">{tx("a.RotationsPanel.weeksIntoTheRotation")}</span>
                 </>
               ) : (
                 <>
                   <Input disabled={!canWrite} type="number" min={0} max={pattern.cycleDays - 1} value={c.offsetDays} onChange={(e) => setCrews((cs) => cs.map((x, j) => (j === i ? { ...x, offsetDays: Math.max(0, Math.min(pattern.cycleDays - 1, Number(e.target.value) || 0)) } : x)))} className="max-w-[90px]" />
-                  <span className="text-[11px] text-[#6B6B6B]">days into the cycle</span>
+                  <span className="text-[11px] text-[#6B6B6B]">{tx("a.RotationsPanel.daysIntoTheCycle")}</span>
                 </>
               )}
               {canWrite && crews.length > 1 && <button className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => setCrews((cs) => cs.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>}
             </div>
           ))}
-          {canWrite && <Btn onClick={() => setCrews((cs) => [...cs, { name: `Crew ${String.fromCharCode(65 + cs.length)}`, offsetDays: 0 }])}><Plus className="w-3.5 h-3.5" />Add crew</Btn>}
+          {canWrite && <Btn onClick={() => setCrews((cs) => [...cs, { name: `Crew ${String.fromCharCode(65 + cs.length)}`, offsetDays: 0 }])}><Plus className="w-3.5 h-3.5" />{tx("a.RotationsPanel.addCrew")}</Btn>}
         </div>
 
-        <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" disabled={!canWrite} checked={observesHolidays} onChange={(e) => setObservesHolidays(e.target.checked)} />Skip generating a work shift on days marked as a holiday</label>
+        <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" disabled={!canWrite} checked={observesHolidays} onChange={(e) => setObservesHolidays(e.target.checked)} />{tx("a.RotationsPanel.skipGeneratingAWorkShift")}</label>
 
         {libMsg && <p className="text-[12px] text-[#525252]">{libMsg}</p>}
         {canWrite && rostered && dirty && (
           <div className="border border-[#E5E5E0] rounded-lg bg-[#FAFAF8] p-3 flex flex-wrap items-end gap-3">
-            <Field label="Change takes effect from" hint={`Shifts from this day to ${dayYear(pattern.materializedThrough!)} are rewritten. Earlier days stay as they were.${weekly ? ` Must be a ${DOW_LONG[payStart]}.` : ''}`}><Input type="date" min={addDays(todayIso(), 1)} value={effFrom} onChange={(e) => setEffFrom(weekly ? onOrAfter(e.target.value, payStart) : e.target.value)} /></Field>
-            <Field label="Reason (optional)"><Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} className="min-w-[240px]" /></Field>
+            <Field label={tx("a.RotationsPanel.changeTakesEffectFrom")} hint={`Shifts from this day to ${dayYear(pattern.materializedThrough!)} are rewritten. Earlier days stay as they were.${weekly ? ` Must be a ${DOW_LONG[payStart]}.` : ''}`}><Input type="date" min={addDays(todayIso(), 1)} value={effFrom} onChange={(e) => setEffFrom(weekly ? onOrAfter(e.target.value, payStart) : e.target.value)} /></Field>
+            <Field label={tx("a.RotationsPanel.reasonOptional")}><Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} className="min-w-[240px]" /></Field>
           </div>
         )}
-        {canWrite && <div className="flex items-center gap-2"><Btn variant="primary" disabled={busy || !dirty} onClick={save}>{rostered ? 'Save change from this date' : 'Save changes'}</Btn>{dirty && <span className="text-[12px] text-[#8F6200]">Unsaved changes</span>}</div>}
+        {canWrite && <div className="flex items-center gap-2"><Btn variant="primary" disabled={busy || !dirty} onClick={save}>{rostered ? tx("a.RotationsPanel.saveChangeFromThisDate") : tx("a.RotationsPanel.saveChanges")}</Btn>{dirty && <span className="text-[12px] text-[#8F6200]">{tx("a.RotationsPanel.unsavedChanges")}</span>}</div>}
       </Card>
 
       <HistoryCard pattern={pattern} tick={histTick} />
@@ -372,17 +372,17 @@ const PatternDetail: React.FC<{
 
       {pattern.versionId && <FillCard pattern={pattern} canGenerate={canWrite} go={go} />}
 
-      <Card title="Generate the roster" sub="Turns the pattern into real shifts, as far ahead as you like. Safe to run again later to extend it further.">
+      <Card title={tx("a.RotationsPanel.generateTheRoster")} sub={tx("a.RotationsPanel.turnsThePatternIntoReal")}>
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Generate through"><Input type="date" value={through} onChange={(e) => setThrough(e.target.value)} /></Field>
-          <Btn variant="primary" disabled={busy || !pattern.memberCount || dirty} onClick={materialize}>Generate</Btn>
-          {ver && ver.status === 'DRAFT' && canWrite && <Btn variant="success" disabled={busy} onClick={publish}>Publish roster</Btn>}
-          {ver && <Pill tone={ver.status === 'PUBLISHED' ? 'good' : 'warn'}>{ver.status === 'PUBLISHED' ? 'Published' : 'Draft'}</Pill>}
+          <Field label={tx("a.RotationsPanel.generateThrough")}><Input type="date" value={through} onChange={(e) => setThrough(e.target.value)} /></Field>
+          <Btn variant="primary" disabled={busy || !pattern.memberCount || dirty} onClick={materialize}>{tx("a.RotationsPanel.generate")}</Btn>
+          {ver && ver.status === 'DRAFT' && canWrite && <Btn variant="success" disabled={busy} onClick={publish}>{tx("a.RotationsPanel.publishRoster")}</Btn>}
+          {ver && <Pill tone={ver.status === 'PUBLISHED' ? 'good' : 'warn'}>{ver.status === 'PUBLISHED' ? tx("a.RotationsPanel.published") : tx("a.RotationsPanel.draft")}</Pill>}
         </div>
-        {!pattern.memberCount && <p className="text-[12px] text-[#BC3F3F] mt-2">Add people to a crew above first.</p>}
-        {dirty && <p className="text-[12px] text-[#8F6200] mt-2">Save the changes to the pattern first.</p>}
+        {!pattern.memberCount && <p className="text-[12px] text-[#BC3F3F] mt-2">{tx("a.RotationsPanel.addPeopleToACrew")}</p>}
+        {dirty && <p className="text-[12px] text-[#8F6200] mt-2">{tx("a.RotationsPanel.saveTheChangesToThe")}</p>}
         {result && <p className="text-[12px] text-[#2A7553] mt-2">{result}</p>}
-        {pattern.versionId && <p className="text-[12px] mt-2">Open <button className="underline" onClick={() => go('schedule-timeline')}>Schedule Timeline</button> and pick "{pattern.name}" from the version list to see, edit or drag the shifts.</p>}
+        {pattern.versionId && <p className="text-[12px] mt-2">{tx("a.RotationsPanel.open")}{' '}<button className="underline" onClick={() => go('schedule-timeline')}>{tx("a.RotationsPanel.scheduleTimeline")}</button>{' '}{tx("a.RotationsPanel.andPickFromTheVersion", { name: pattern.name })}</p>}
       </Card>
     </div>
   );
@@ -393,9 +393,9 @@ const HistoryCard: React.FC<{ pattern: RotationPattern; tick: number }> = ({ pat
   const rev = useApi<RotationRevision[]>(`/scheduling/rotations/${pattern.id}/revisions`, [pattern.id, pattern.version, tick]);
   if (!rev.data?.length) return null;
   return (
-    <Card title="Change history" sub={pattern.effectiveFrom ? `The current definition applies from ${dayYear(pattern.effectiveFrom)}.` : 'Earlier definitions of this pattern.'}>
+    <Card title={tx("a.RotationsPanel.changeHistory")} sub={pattern.effectiveFrom ? `The current definition applies from ${dayYear(pattern.effectiveFrom)}.` : tx("a.RotationsPanel.earlierDefinitionsOfThisPattern")}>
       <ul className="text-[13px] space-y-1">
-        {rev.data.map((r) => <li key={`${r.version}-${r.changedAt}`}>Version {r.version}: {r.name}, {r.kind === 'WEEKLY' ? `${r.cycleDays / 7}-week rotation` : `${r.cycleDays}-day cycle`}, {r.effectiveFrom ? `from ${dayYear(r.effectiveFrom)}` : 'from the start'} until {r.effectiveTo ? dayYear(r.effectiveTo) : 'now'}. Changed by {r.changedBy ?? 'unknown'}{r.note ? `: ${r.note}` : ''}.</li>)}
+        {rev.data.map((r) => <li key={`${r.version}-${r.changedAt}`}>{tx("a.RotationsPanel.version", { version: r.version, name: r.name })}{' '}{r.kind === 'WEEKLY' ? `${r.cycleDays / 7}-week rotation` : tx("a.RotationsPanel.dayCycle", { cycleDays: r.cycleDays })}, {r.effectiveFrom ? `from ${dayYear(r.effectiveFrom)}` : tx("a.RotationsPanel.fromTheStart")} until {r.effectiveTo ? dayYear(r.effectiveTo) : 'now'}. Changed by {r.changedBy ?? 'unknown'}{r.note ? `: ${r.note}` : ''}.</li>)}
       </ul>
     </Card>
   );
@@ -420,35 +420,35 @@ const AnalysisCard: React.FC<{ pattern: RotationPattern; sequence: (string | nul
   const mark = (l: string) => (l === 'OK' ? 'OK' : l === 'INFO' ? 'i' : '!');
   const tone = (l: string) => (l === 'OK' ? 'text-[#2A7553]' : l === 'INFO' ? 'text-[#525252]' : 'text-[#8F6200] font-medium');
   return (
-    <Card title="What this pattern means" sub="Worked out from the days above as you change them, against your company limits. It does not look at who is in the crews.">
+    <Card title={tx("a.RotationsPanel.whatThisPatternMeans")} sub={tx("a.RotationsPanel.workedOutFromTheDays")}>
       {error && <Banner kind="err">{error}</Banner>}
       {loading && !data && <Busy text="Working it out…" />}
       {data && (
         <>
           {(() => {
             const checks = data.findings.filter((f) => f.level === 'WARN').length + (data.legal?.findings.length ?? 0) + (data.fairness?.notes.length ?? 0);
-            return <p className={`text-[14px] font-semibold ${checks ? 'text-[#8F6200]' : 'text-[#2A7553]'}`}>{checks ? `${checks} thing${checks === 1 ? '' : 's'} worth a look before you use this pattern` : 'Looks fine: nothing to check'}</p>;
+            return <p className={`text-[14px] font-semibold ${checks ? 'text-[#8F6200]' : 'text-[#2A7553]'}`}>{checks ? `${checks} thing${checks === 1 ? '' : 's'} worth a look before you use this pattern` : tx("a.RotationsPanel.looksFineNothingToCheck")}</p>;
           })()}
           <ul className="space-y-1 text-[13px]">
             {data.findings.map((f, i) => <li key={i} className={tone(f.level)}>{mark(f.level)} {f.text}</li>)}
           </ul>
           <details>
-          <summary className="cursor-pointer text-[12px] underline text-[#525252] mb-2">See the hours and rest for each crew</summary>
+          <summary className="cursor-pointer text-[12px] underline text-[#525252] mb-2">{tx("a.RotationsPanel.seeTheHoursAndRest")}</summary>
           <div className="overflow-x-auto border border-[#E5E5E0] rounded-lg">
             <table className="w-full text-[12px]">
               <thead className="bg-[#FAFAF8] text-[#6B6B6B] border-b border-[#E5E5E0]">
-                <tr><th className="p-2 text-left">Crew</th><th className="p-2 text-right">Hours a week (average)</th><th className="p-2 text-right">Most in any 7 days</th><th className="p-2 text-right">Longest run</th><th className="p-2 text-right">Shortest rest</th><th className="p-2 text-right">Weekend days a week</th><th className="p-2 text-right">Weekends fully off</th></tr>
+                <tr><th className="p-2 text-start">{tx("a.RotationsPanel.crew2")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.hoursAWeekAverage")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.mostInAny7Days")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.longestRun")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.shortestRest")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.weekendDaysAWeek")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.weekendsFullyOff")}</th></tr>
               </thead>
               <tbody>
                 {data.crews.map((c) => (
                   <tr key={c.name} className="border-b border-[#F0F0EC] last:border-0">
                     <td className="p-2 font-medium">{c.name}</td>
-                    <td className="p-2 text-right tabular-nums">{c.averageWeeklyHours} h</td>
-                    <td className="p-2 text-right tabular-nums">{c.maxHoursInAnyWeek} h · {c.maxDaysInAnyWeek} days</td>
-                    <td className="p-2 text-right tabular-nums">{c.neverOff ? 'no day off' : `${c.longestRun} day${c.longestRun === 1 ? '' : 's'}`}</td>
-                    <td className="p-2 text-right tabular-nums">{c.shortestRestHours === null ? 'n/a' : `${c.shortestRestHours} h`}</td>
-                    <td className="p-2 text-right tabular-nums">{c.weekendDaysPerWeek}</td>
-                    <td className="p-2 text-right tabular-nums">{Math.round(c.weekendsFullyOff * 100)}%</td>
+                    <td className="p-2 text-end tabular-nums">{c.averageWeeklyHours} h</td>
+                    <td className="p-2 text-end tabular-nums">{tx("a.RotationsPanel.hDays", { maxHoursInAnyWeek: c.maxHoursInAnyWeek, maxDaysInAnyWeek: c.maxDaysInAnyWeek })}</td>
+                    <td className="p-2 text-end tabular-nums">{c.neverOff ? tx("a.RotationsPanel.noDayOff") : `${c.longestRun} day${c.longestRun === 1 ? '' : 's'}`}</td>
+                    <td className="p-2 text-end tabular-nums">{c.shortestRestHours === null ? 'n/a' : `${c.shortestRestHours} h`}</td>
+                    <td className="p-2 text-end tabular-nums">{c.weekendDaysPerWeek}</td>
+                    <td className="p-2 text-end tabular-nums">{Math.round(c.weekendsFullyOff * 100)}%</td>
                   </tr>
                 ))}
               </tbody>
@@ -457,21 +457,21 @@ const AnalysisCard: React.FC<{ pattern: RotationPattern; sequence: (string | nul
           </details>
           {data.legal && (
             <div className="space-y-1.5">
-              <div className="text-[13px] font-semibold">Labour law{data.legal.packName ? `: ${data.legal.packName}` : ''}</div>
-              {!data.legal.applied ? <p className="text-[12px] text-[#6B6B6B]">No labour-law pack applies to this group yet, so no legal check was made. Choose one under Compliance Packs.</p>
-                : data.legal.findings.length === 0 ? <p className="text-[12px] text-[#2A7553]">Within the limits of this pack.</p>
-                : <ul className="space-y-1 text-[13px]">{data.legal.findings.map((f, i) => <li key={i} className={f.severity === 'BLOCK' ? 'text-[#BC3F3F] font-medium' : 'text-[#8F6200]'}>{f.severity === 'BLOCK' ? 'Over the legal limit: ' : 'Worth checking: '}{f.label}{f.count > 1 && f.rule !== 'NIGHT_WORK' ? ` (${f.count} times)` : ''}{f.example ? `, for example ${f.example}` : ''}</li>)}</ul>}
+              <div className="text-[13px] font-semibold">{tx("a.RotationsPanel.labourLaw")}{data.legal.packName ? `: ${data.legal.packName}` : ''}</div>
+              {!data.legal.applied ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.RotationsPanel.noLabourLawPackApplies")}</p>
+                : data.legal.findings.length === 0 ? <p className="text-[12px] text-[#2A7553]">{tx("a.RotationsPanel.withinTheLimitsOfThis")}</p>
+                : <ul className="space-y-1 text-[13px]">{data.legal.findings.map((f, i) => <li key={i} className={f.severity === 'BLOCK' ? 'text-[#BC3F3F] font-medium' : 'text-[#8F6200]'}>{f.severity === 'BLOCK' ? tx("a.RotationsPanel.overTheLegalLimit") : tx("a.RotationsPanel.worthChecking")}{f.label}{f.count > 1 && f.rule !== 'NIGHT_WORK' ? tx("a.RotationsPanel.times", { count: f.count }) : ''}{f.example ? tx("a.RotationsPanel.forExample", { example: f.example }) : ''}</li>)}</ul>}
             </div>
           )}
           {data.fairness && (
             <div className="space-y-1.5">
               <details>
-              <summary className="cursor-pointer text-[12px] underline text-[#525252]">See how nights, weekends and Sundays are shared between crews (per year)</summary>
+              <summary className="cursor-pointer text-[12px] underline text-[#525252]">{tx("a.RotationsPanel.seeHowNightsWeekendsAnd")}</summary>
               <div className="overflow-x-auto border border-[#E5E5E0] rounded-lg mt-2">
                 <table className="w-full text-[12px]">
-                  <thead className="bg-[#FAFAF8] text-[#6B6B6B] border-b border-[#E5E5E0]"><tr><th className="p-2 text-left">Crew</th><th className="p-2 text-right">Shifts</th><th className="p-2 text-right">Nights</th><th className="p-2 text-right">Weekend days</th><th className="p-2 text-right">Sundays</th><th className="p-2 text-right">Holidays worked</th></tr></thead>
+                  <thead className="bg-[#FAFAF8] text-[#6B6B6B] border-b border-[#E5E5E0]"><tr><th className="p-2 text-start">{tx("a.RotationsPanel.crew2")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.shifts")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.nights")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.weekendDays")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.sundays")}</th><th className="p-2 text-end">{tx("a.RotationsPanel.holidaysWorked")}</th></tr></thead>
                   <tbody>{data.fairness.perCrew.map((c) => (
-                    <tr key={c.crew} className="border-b border-[#F0F0EC] last:border-0"><td className="p-2 font-medium">{c.crew}</td><td className="p-2 text-right tabular-nums">{c.shiftsPerYear}</td><td className="p-2 text-right tabular-nums">{c.nightsPerYear}</td><td className="p-2 text-right tabular-nums">{c.weekendDaysPerYear}</td><td className="p-2 text-right tabular-nums">{c.sundaysPerYear}</td><td className="p-2 text-right tabular-nums">{c.holidaysWorkedPerYear ?? 'n/a'}</td></tr>
+                    <tr key={c.crew} className="border-b border-[#F0F0EC] last:border-0"><td className="p-2 font-medium">{c.crew}</td><td className="p-2 text-end tabular-nums">{c.shiftsPerYear}</td><td className="p-2 text-end tabular-nums">{c.nightsPerYear}</td><td className="p-2 text-end tabular-nums">{c.weekendDaysPerYear}</td><td className="p-2 text-end tabular-nums">{c.sundaysPerYear}</td><td className="p-2 text-end tabular-nums">{c.holidaysWorkedPerYear ?? 'n/a'}</td></tr>
                   ))}</tbody>
                 </table>
               </div>
@@ -479,7 +479,7 @@ const AnalysisCard: React.FC<{ pattern: RotationPattern; sequence: (string | nul
               {data.fairness.notes.map((n, i) => <p key={i} className="text-[12px] text-[#8F6200]">{n}</p>)}
             </div>
           )}
-          {data.contractHours && <p className="text-[11px] text-[#6B6B6B]">Compared with a {data.contractHours}-hour week (this WFM group's full-time hours), and with the limits in Configuration › Scheduling Rules.</p>}
+          {data.contractHours && <p className="text-[11px] text-[#6B6B6B]">{tx("a.RotationsPanel.comparedWithAHourWeek", { contractHours: data.contractHours })}</p>}
         </>
       )}
     </Card>
@@ -499,25 +499,25 @@ const PreviewCard: React.FC<{ pattern: RotationPattern; dirty: boolean }> = ({ p
     try { setData(await api<RotationPreview>(`/scheduling/rotations/${pattern.id}/preview?days=${days}&coverageSource=${source}`)); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   return (
-    <Card title="Does it cover the demand?" sub="Counts the people in the crews now against the staffing target, for the next stretch of days. Nothing is generated.">
+    <Card title={tx("a.RotationsPanel.doesItCoverTheDemand")} sub={tx("a.RotationsPanel.countsThePeopleInThe")}>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Look at"><Select value={days} onChange={(e) => setDays(e.target.value)}>{[7, 14, 21, 28].map((n) => <option key={n} value={n}>The next {n} days</option>)}</Select></Field>
-        <Field label="Staffing target from"><Select value={source} onChange={(e) => setSource(e.target.value)}><option value="FORECAST">The published forecast</option><option value="MANUAL">Coverage windows (set manually)</option></Select></Field>
-        <Btn variant="primary" disabled={busy || dirty || !pattern.memberCount} onClick={check}>{busy ? 'Checking…' : 'Check coverage'}</Btn>
+        <Field label={tx("a.RotationsPanel.lookAt")}><Select value={days} onChange={(e) => setDays(e.target.value)}>{[7, 14, 21, 28].map((n) => <option key={n} value={n}>{tx("a.RotationsPanel.theNextDays", { n })}</option>)}</Select></Field>
+        <Field label={tx("a.RotationsPanel.staffingTargetFrom")}><Select value={source} onChange={(e) => setSource(e.target.value)}><option value="FORECAST">{tx("a.RotationsPanel.thePublishedForecast")}</option><option value="MANUAL">{tx("a.RotationsPanel.coverageWindowsSetManually")}</option></Select></Field>
+        <Btn variant="primary" disabled={busy || dirty || !pattern.memberCount} onClick={check}>{busy ? tx("a.RotationsPanel.checking") : tx("a.RotationsPanel.checkCoverage")}</Btn>
       </div>
-      {dirty && <p className="text-[12px] text-[#8F6200]">Save the changes to the pattern first: the check uses the saved pattern.</p>}
-      {!pattern.memberCount && <p className="text-[12px] text-[#6B6B6B]">Add people to a crew first.</p>}
+      {dirty && <p className="text-[12px] text-[#8F6200]">{tx("a.RotationsPanel.saveTheChangesToThe2")}</p>}
+      {!pattern.memberCount && <p className="text-[12px] text-[#6B6B6B]">{tx("a.RotationsPanel.addPeopleToACrew2")}</p>}
       {error && <Banner kind="err">{error}</Banner>}
       {data && data.available === false && <Banner kind="warn">{data.reason}</Banner>}
       {data && data.available === true && (
         <div className="space-y-3">
           <KpiRow>
-            <Kpi label="Covered" value={`${data.summary.coveragePercent}%`} tone={data.summary.coveragePercent >= 95 ? 'good' : data.summary.coveragePercent >= 85 ? 'warn' : 'bad'} sub={`${data.summary.requiredHours} h needed, ${data.summary.scheduledHours} h scheduled`} />
-            <Kpi label="Short" value={`${data.summary.shortHours} h`} tone={data.summary.shortHours === 0 ? 'good' : 'bad'} sub={data.summary.worstShort ? `worst: ${dayYear(data.summary.worstShort.day)} ${data.summary.worstShort.time}, ${data.summary.worstShort.short} people short` : 'nowhere short'} />
-            <Kpi label="Over" value={`${data.summary.overHours} h`} sub={data.summary.requiredHours ? `${Math.round((data.summary.overHours / data.summary.requiredHours) * 100)}% above the need` : ''} />
-            <Kpi label="People" value={data.people} sub={`on shift in these ${data.days} days`} />
+            <Kpi label={tx("a.RotationsPanel.covered")} value={`${data.summary.coveragePercent}%`} tone={data.summary.coveragePercent >= 95 ? 'good' : data.summary.coveragePercent >= 85 ? 'warn' : 'bad'} sub={tx("a.RotationsPanel.hNeededHScheduled", { requiredHours: data.summary.requiredHours, scheduledHours: data.summary.scheduledHours })} />
+            <Kpi label={tx("a.RotationsPanel.short")} value={`${data.summary.shortHours} h`} tone={data.summary.shortHours === 0 ? 'good' : 'bad'} sub={data.summary.worstShort ? `worst: ${dayYear(data.summary.worstShort.day)} ${data.summary.worstShort.time}, ${data.summary.worstShort.short} people short` : tx("a.RotationsPanel.nowhereShort")} />
+            <Kpi label={tx("a.RotationsPanel.over")} value={`${data.summary.overHours} h`} sub={data.summary.requiredHours ? `${Math.round((data.summary.overHours / data.summary.requiredHours) * 100)}% above the need` : ''} />
+            <Kpi label={tx("a.RotationsPanel.people2")} value={data.people} sub={tx("a.RotationsPanel.onShiftInTheseDays", { days: data.days })} />
           </KpiRow>
-          {data.uncoveredDays.length > 0 && <Banner kind="warn">No staffing target for {data.uncoveredDays.length} of these days, so they are left out of the figures.</Banner>}
+          {data.uncoveredDays.length > 0 && <Banner kind="warn">{tx("a.RotationsPanel.noStaffingTargetForOf", { length: data.uncoveredDays.length })}</Banner>}
           <Heatmap heat={data.heat} daily={data.daily} onPick={() => {}} />
         </div>
       )}
@@ -554,17 +554,17 @@ const MembersPanel: React.FC<{ pattern: RotationPattern; canWrite: boolean; temp
     try {
       const members = Object.entries(assign).filter(([, a]) => a.crewName).map(([employeeId, a]) => ({ employeeId, crewName: a.crewName, effectiveFrom: a.effectiveFrom || null, effectiveTo: a.effectiveTo || null, startCycleDay: a.startCycleDay === '' ? null : Number(a.startCycleDay) }));
       const r = await api<{ resync: { added: number; removed: number } | null }>(`/scheduling/rotations/${pattern.id}/members`, { method: 'PUT', body: { members } });
-      if (r.resync && (r.resync.added || r.resync.removed)) setNotice(`Already-generated shifts updated to match: ${r.resync.added} set, ${r.resync.removed} removed.`);
+      if (r.resync && (r.resync.added || r.resync.removed)) setNotice(tx("a.RotationsPanel.alreadyGeneratedShiftsUpdatedTo", { added: r.resync.added, removed: r.resync.removed }));
       setTick((t) => t + 1);
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
   return (
-    <Card title="Crew members" sub={`Who is in each crew, and optionally when. Leave the dates blank for someone who is simply always in the crew; set them for a mid-cycle join or leave. "Starts at" puts a person at a point in the ${weekly ? 'rotation' : 'cycle'} on the day they join, instead of following the crew.`}>
+    <Card title={tx("a.RotationsPanel.crewMembers")} sub={`Who is in each crew, and optionally when. Leave the dates blank for someone who is simply always in the crew; set them for a mid-cycle join or leave. "Starts at" puts a person at a point in the ${weekly ? 'rotation' : 'cycle'} on the day they join, instead of following the crew.`}>
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
       {notice && <Banner kind="ok" onClose={() => setNotice('')}>{notice}</Banner>}
-      <div className="mb-2 max-w-xs"><Input aria-label="Find a person" placeholder="Find a person by name or number" value={find} onChange={(e) => { setFind(e.target.value); setShown(100); }} /></div>
-      {emps.data === null ? (emps.error ? <LoadFailed what="the people" error={emps.error} reload={emps.reload} /> : <Waiting what="the people" shape="table" reload={emps.reload} />) : !emps.data.length ? <Empty title={find.trim() ? 'No one matches that search' : 'No people in this WFM group yet'} /> : (
+      <div className="mb-2 max-w-xs"><Input aria-label={tx("a.RotationsPanel.findAPerson")} placeholder={tx("a.RotationsPanel.findAPersonByName")} value={find} onChange={(e) => { setFind(e.target.value); setShown(100); }} /></div>
+      {emps.data === null ? (emps.error ? <LoadFailed what="the people" error={emps.error} reload={emps.reload} /> : <Waiting what="the people" shape="table" reload={emps.reload} />) : !emps.data.length ? <Empty title={find.trim() ? tx("a.RotationsPanel.noOneMatchesThatSearch") : tx("a.RotationsPanel.noPeopleInThisWfm")} /> : (
         <div className="max-h-[420px] overflow-y-auto divide-y divide-[#F0F0EC] border border-[#E5E5E0] rounded-lg">
           {emps.data.map((e) => {
             const a = assign[e.id] ?? blankAssign;
@@ -573,24 +573,24 @@ const MembersPanel: React.FC<{ pattern: RotationPattern; canWrite: boolean; temp
                 <span className="text-[13px] min-w-[160px]">{e.name} <span className="text-[11px] text-[#6B6B6B] font-mono">{e.employeeNumber}</span></span>
                 <div className="flex flex-wrap items-center gap-2">
                   <Select disabled={!canWrite} value={a.crewName} onChange={(ev) => setAssign((s) => ({ ...s, [e.id]: { ...a, crewName: ev.target.value } }))} className="!w-auto min-w-[160px]">
-                    <option value="">Not in this pattern</option>{pattern.crews.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                    <option value="">{tx("a.RotationsPanel.notInThisPattern")}</option>{pattern.crews.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                   </Select>
                   {a.crewName && canWrite && <>
-                    <Select title="Starts at (optional): the point in the pattern they are on when they join" value={a.startCycleDay} onChange={(ev) => setAssign((s) => ({ ...s, [e.id]: { ...a, startCycleDay: ev.target.value } }))} className="!w-auto min-w-[180px]">
-                      <option value="">Starts with the crew</option>{starts.map((s) => <option key={s.value} value={s.value}>Starts at {s.label}</option>)}
+                    <Select title={tx("a.RotationsPanel.startsAtOptionalThePoint")} value={a.startCycleDay} onChange={(ev) => setAssign((s) => ({ ...s, [e.id]: { ...a, startCycleDay: ev.target.value } }))} className="!w-auto min-w-[180px]">
+                      <option value="">{tx("a.RotationsPanel.startsWithTheCrew")}</option>{starts.map((s) => <option key={s.value} value={s.value}>{tx("a.RotationsPanel.startsAt", { label: s.label })}</option>)}
                     </Select>
-                    <Input type="date" title="Joins on (optional)" disabled={!canWrite} value={a.effectiveFrom} onChange={(ev) => setAssign((s) => ({ ...s, [e.id]: { ...a, effectiveFrom: ev.target.value } }))} className="!w-auto" />
+                    <Input type="date" title={tx("a.RotationsPanel.joinsOnOptional")} disabled={!canWrite} value={a.effectiveFrom} onChange={(ev) => setAssign((s) => ({ ...s, [e.id]: { ...a, effectiveFrom: ev.target.value } }))} className="!w-auto" />
                     <span className="text-[11px] text-[#6B6B6B]">to</span>
-                    <Input type="date" title="Leaves after (optional)" disabled={!canWrite} value={a.effectiveTo} onChange={(ev) => setAssign((s) => ({ ...s, [e.id]: { ...a, effectiveTo: ev.target.value } }))} className="!w-auto" />
+                    <Input type="date" title={tx("a.RotationsPanel.leavesAfterOptional")} disabled={!canWrite} value={a.effectiveTo} onChange={(ev) => setAssign((s) => ({ ...s, [e.id]: { ...a, effectiveTo: ev.target.value } }))} className="!w-auto" />
                   </>}
                 </div>
               </div>
             );
           })}
-          {emps.data.length >= shown && <div className="px-3 py-2"><button type="button" className="text-[12px] underline" onClick={() => setShown(shown + 200)}>Show more people</button></div>}
+          {emps.data.length >= shown && <div className="px-3 py-2"><button type="button" className="text-[12px] underline" onClick={() => setShown(shown + 200)}>{tx("a.RotationsPanel.showMorePeople")}</button></div>}
         </div>
       )}
-      {canWrite && <Btn variant="primary" disabled={busy} onClick={save}>Save crew members</Btn>}
+      {canWrite && <Btn variant="primary" disabled={busy} onClick={save}>{tx("a.RotationsPanel.saveCrewMembers")}</Btn>}
     </Card>
   );
 };
@@ -618,21 +618,19 @@ const FillCard: React.FC<{ pattern: RotationPattern; canGenerate: boolean; go: (
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   return (
-    <Card title="Fill the gaps from the forecast" sub="The rotation covers the base. This builds a separate draft that schedules the people who are not in its crews, to cover only what the rotation leaves short. The rotation roster is not changed.">
-      <p className="text-[12px] text-[#525252]">{emps.data ? `${free.length} of ${emps.data.people} active people are not in this pattern's crews and can be scheduled.` : ''}{emps.data && free.length === 0 ? ' Add people to the WFM group, or take some out of the crews, first.' : ''}</p>
+    <Card title={tx("a.RotationsPanel.fillTheGapsFromThe")} sub={tx("a.RotationsPanel.theRotationCoversTheBase")}>
+      <p className="text-[12px] text-[#525252]">{emps.data ? tx("a.RotationsPanel.ofActivePeopleAreNot", { length: free.length, people: emps.data.people }) : ''}{emps.data && free.length === 0 ? tx("a.RotationsPanel.addPeopleToTheWfm") : ''}</p>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="From" hint={`Starts on a ${DOW_LONG[payStart]}, the pay week`}><Input type="date" value={from} onChange={(e) => setFrom(onOrAfter(e.target.value, payStart))} /></Field>
-        <Field label="For"><Select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} week{n > 1 ? 's' : ''}</option>)}</Select></Field>
-        <Field label="Staffing target from"><Select value={source} onChange={(e) => setSource(e.target.value)}><option value="FORECAST">The published forecast</option><option value="MANUAL">Coverage windows (set manually)</option></Select></Field>
-        <Field label="Solver time"><Select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>{[10, 30, 60, 120].map((n) => <option key={n} value={n}>Up to {n} seconds</option>)}</Select></Field>
-        {(canGenerate && can('schedule:generate')) && <Btn variant="primary" disabled={busy || !free.length} onClick={go2}>{busy ? 'Solving…' : 'Generate the fill'}</Btn>}
+        <Field label={tx("a.RotationsPanel.from")} hint={`Starts on a ${DOW_LONG[payStart]}, the pay week`}><Input type="date" value={from} onChange={(e) => setFrom(onOrAfter(e.target.value, payStart))} /></Field>
+        <Field label={tx("a.RotationsPanel.for")}><Select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} week{n > 1 ? 's' : ''}</option>)}</Select></Field>
+        <Field label={tx("a.RotationsPanel.staffingTargetFrom")}><Select value={source} onChange={(e) => setSource(e.target.value)}><option value="FORECAST">{tx("a.RotationsPanel.thePublishedForecast")}</option><option value="MANUAL">{tx("a.RotationsPanel.coverageWindowsSetManually")}</option></Select></Field>
+        <Field label={tx("a.RotationsPanel.solverTime")}><Select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>{[10, 30, 60, 120].map((n) => <option key={n} value={n}>{tx("a.RotationsPanel.upToSeconds", { n })}</option>)}</Select></Field>
+        {(canGenerate && can('schedule:generate')) && <Btn variant="primary" disabled={busy || !free.length} onClick={go2}>{busy ? tx("a.RotationsPanel.solving") : tx("a.RotationsPanel.generateTheFill")}</Btn>}
       </div>
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
       {made && (
-        <Banner kind="ok">
-          Created {made.name}: {made.stats.shifts} shift{made.stats.shifts === 1 ? '' : 's'} for {made.stats.people} {made.stats.people === 1 ? 'person' : 'people'}, and together with the rotation the need is {made.stats.coverage.percent >= 99.95 ? 'fully' : `${made.stats.coverage.percent.toFixed(1)}%`} covered.
-          {' '}<button className="underline" onClick={() => go('schedule-timeline')}>Open it in Schedule Timeline</button> to see the combined coverage.
-        </Banner>
+        <Banner kind="ok">{tx("a.RotationsPanel.createdShift", { name: made.name, shifts: made.stats.shifts })}{made.stats.shifts === 1 ? '' : 's'} for {made.stats.people} {made.stats.people === 1 ? 'person' : 'people'}{tx("a.RotationsPanel.andTogetherWithTheRotation")}{' '}{made.stats.coverage.percent >= 99.95 ? 'fully' : `${made.stats.coverage.percent.toFixed(1)}%`} covered.
+          {' '}<button className="underline" onClick={() => go('schedule-timeline')}>{tx("a.RotationsPanel.openItInScheduleTimeline")}</button>{' '}{tx("a.RotationsPanel.toSeeTheCombinedCoverage")}</Banner>
       )}
     </Card>
   );

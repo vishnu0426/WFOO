@@ -10,6 +10,7 @@ import { horizonLabel } from '../../services/forecastLineage';
 import { useApi } from './hooks';
 import { Waiting } from '../common/loading';
 
+import { t as tx } from '../../i18n';
 type Side = { a: number | null; b: number | null };
 export interface CompareResp {
   base: VersionMeta & { model?: string | null; wape?: number | null }; version: VersionMeta & { model?: string | null; wape?: number | null };
@@ -53,19 +54,19 @@ export const CompareDrawer: React.FC<{ version: VersionMeta; members: VersionMet
   );
   // the overlay is the dialog: the app's Escape handler leaves role=dialog layers to themselves
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Compare v${version.seq}`} className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="h-full w-full max-w-3xl space-y-4 overflow-y-auto border-l bg-background p-5 shadow-xl select-text">
+    <div role="dialog" aria-modal="true" aria-label={tx("a.CompareVersions.compareV", { seq: version.seq })} className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="h-full w-full max-w-3xl space-y-4 overflow-y-auto border-s bg-background p-5 shadow-xl select-text">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-[16px] font-semibold">Compare v{version.seq} with another version</h2>
+            <h2 className="text-[16px] font-semibold">{tx("a.CompareVersions.compareVWithAnotherVersion", { seq: version.seq })}</h2>
             <p className="text-[12px] text-muted-foreground">{version.name} · {STATUS_LABEL[version.status]} · {horizonLabel(version.fromDay, version.toDay)}</p>
           </div>
-          <button ref={closeRef} onClick={onClose} aria-label="Close" className="rounded p-1 hover:bg-surface"><X className="size-4" /></button>
+          <button ref={closeRef} onClick={onClose} aria-label={tx("a.CompareVersions.close")} className="rounded p-1 hover:bg-surface"><X className="size-4" /></button>
         </div>
 
         <label className="flex items-center gap-2 text-[13px]">
-          <span className="text-subtle-foreground">Compare with</span>
-          <select value={baseId} onChange={(e) => onBase(e.target.value)} aria-label="Compare with" className="h-9 max-w-full rounded-md border bg-background px-2">
+          <span className="text-subtle-foreground">{tx("a.CompareVersions.compareWith")}</span>
+          <select value={baseId} onChange={(e) => onBase(e.target.value)} aria-label={tx("a.CompareVersions.compareWith")} className="h-9 max-w-full rounded-md border bg-background px-2">
             {others.map((m) => <option key={m.id} value={m.id}>{`v${m.seq} · ${STATUS_LABEL[m.status]}${m.status === 'PUBLISHED' ? ' (live)' : ''} · ${m.name}`}</option>)}
           </select>
         </label>
@@ -76,28 +77,28 @@ export const CompareDrawer: React.FC<{ version: VersionMeta; members: VersionMet
           <>
             <p className="rounded-lg border bg-surface px-4 py-3 text-[14px]" role="status" data-testid="compare-headline">{headline(r)}</p>
             {r.overlap && (r.onlyA > 0 || r.onlyB > 0) && (
-              <p className="text-[12px] text-muted-foreground">Totals count only the {r.overlap.days} days both cover ({horizonLabel(r.overlap.from, r.overlap.to)}).{r.onlyA > 0 ? ` ${label(r.base)} has ${r.onlyA} more day${r.onlyA === 1 ? '' : 's'}.` : ''}{r.onlyB > 0 ? ` ${label(r.version)} has ${r.onlyB} more day${r.onlyB === 1 ? '' : 's'}.` : ''}</p>)}
+              <p className="text-[12px] text-muted-foreground">{tx("a.CompareVersions.totalsCountOnlyTheDays", { days: r.overlap.days })}{horizonLabel(r.overlap.from, r.overlap.to)}).{r.onlyA > 0 ? ` ${label(r.base)} has ${r.onlyA} more day${r.onlyA === 1 ? '' : 's'}.` : ''}{r.onlyB > 0 ? ` ${label(r.version)} has ${r.onlyB} more day${r.onlyB === 1 ? '' : 's'}.` : ''}</p>)}
 
             <div className="overflow-hidden rounded-lg border">
               <table className="w-full text-[13px]">
-                <thead className="bg-surface text-left text-[12px] text-subtle-foreground">
-                  <tr><th className="px-3 py-2 font-medium" /><th className="px-3 py-2 font-medium">{label(r.base)}</th><th className="px-3 py-2 font-medium">{label(r.version)}</th><th className="px-3 py-2 font-medium">Difference</th></tr>
+                <thead className="bg-surface text-start text-[12px] text-subtle-foreground">
+                  <tr><th className="px-3 py-2 font-medium" /><th className="px-3 py-2 font-medium">{label(r.base)}</th><th className="px-3 py-2 font-medium">{label(r.version)}</th><th className="px-3 py-2 font-medium">{tx("a.CompareVersions.difference")}</th></tr>
                 </thead>
                 <tbody>
                   {row('Contacts (shared days)', r.summary.volume, int)}
-                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">Busiest day</td><td className="px-3 py-2 num">{r.summary.busiestDay.a ? `${dayName(r.summary.busiestDay.a.day)} · ${int(r.summary.busiestDay.a.volume)}` : '–'}</td><td className="px-3 py-2 num font-medium">{r.summary.busiestDay.b ? `${dayName(r.summary.busiestDay.b.day)} · ${int(r.summary.busiestDay.b.volume)}` : '–'}</td><td className="px-3 py-2 num">–</td></tr>
+                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">{tx("a.CompareVersions.busiestDay")}</td><td className="px-3 py-2 num">{r.summary.busiestDay.a ? `${dayName(r.summary.busiestDay.a.day)} · ${int(r.summary.busiestDay.a.volume)}` : '–'}</td><td className="px-3 py-2 num font-medium">{r.summary.busiestDay.b ? `${dayName(r.summary.busiestDay.b.day)} · ${int(r.summary.busiestDay.b.volume)}` : '–'}</td><td className="px-3 py-2 num">–</td></tr>
                   {row('Average handle time', r.summary.avgAht, (n) => `${n} s`, ' s')}
                   {row('Peak agents needed', r.summary.peakRequired, String)}
                   {row('Agent hours', r.summary.agentHours, (n) => int(n))}
-                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">Adjusted intervals</td><td className="px-3 py-2 num">{int(r.adjusted.base)}</td><td className="px-3 py-2 num font-medium">{int(r.adjusted.version)}</td><td className="px-3 py-2 num">{signed(r.adjusted.version - r.adjusted.base)}</td></tr>
-                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">Model</td><td className="px-3 py-2">{modelName(r.base.model)}</td><td className="px-3 py-2 font-medium">{modelName(r.version.model)}</td><td className="px-3 py-2">{r.base.model === r.version.model ? 'Same' : 'Different'}</td></tr>
-                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">Typical daily miss (WAPE)</td><td className="px-3 py-2 num">{r.base.wape == null ? '–' : `${(r.base.wape * 100).toFixed(1)}%`}</td><td className="px-3 py-2 num font-medium">{r.version.wape == null ? '–' : `${(r.version.wape * 100).toFixed(1)}%`}</td><td className="px-3 py-2 num">–</td></tr>
+                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">{tx("a.CompareVersions.adjustedIntervals")}</td><td className="px-3 py-2 num">{int(r.adjusted.base)}</td><td className="px-3 py-2 num font-medium">{int(r.adjusted.version)}</td><td className="px-3 py-2 num">{signed(r.adjusted.version - r.adjusted.base)}</td></tr>
+                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">{tx("a.CompareVersions.model")}</td><td className="px-3 py-2">{modelName(r.base.model)}</td><td className="px-3 py-2 font-medium">{modelName(r.version.model)}</td><td className="px-3 py-2">{r.base.model === r.version.model ? tx("a.CompareVersions.same") : tx("a.CompareVersions.different")}</td></tr>
+                  <tr className="border-t"><td className="px-3 py-2 text-muted-foreground">{tx("a.CompareVersions.typicalDailyMissWape")}</td><td className="px-3 py-2 num">{r.base.wape == null ? '–' : `${(r.base.wape * 100).toFixed(1)}%`}</td><td className="px-3 py-2 num font-medium">{r.version.wape == null ? '–' : `${(r.version.wape * 100).toFixed(1)}%`}</td><td className="px-3 py-2 num">–</td></tr>
                 </tbody>
               </table>
             </div>
 
             {r.rows.length > 1 && (
-              <div className="h-60" aria-label="Daily volume of both versions">
+              <div className="h-60" aria-label={tx("a.CompareVersions.dailyVolumeOfBothVersions")}>
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={r.rows.map((x) => ({ ...x, label: new Date(`${x.day}T00:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }) }))} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
                     <CartesianGrid vertical={false} stroke="var(--color-border)" />
@@ -112,10 +113,10 @@ export const CompareDrawer: React.FC<{ version: VersionMeta; members: VersionMet
               </div>)}
 
             <details className="rounded-lg border">
-              <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">Day by day ({r.rows.length} days)</summary>
+              <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">{tx("a.CompareVersions.dayByDayDays", { length: r.rows.length })}</summary>
               <div className="max-h-72 overflow-auto">
                 <table className="w-full text-[13px]">
-                  <thead className="sticky top-0 bg-surface text-left text-[12px] text-subtle-foreground"><tr><th className="px-3 py-2 font-medium">Day</th><th className="px-3 py-2 font-medium">{label(r.base)}</th><th className="px-3 py-2 font-medium">{label(r.version)}</th><th className="px-3 py-2 font-medium">Difference</th></tr></thead>
+                  <thead className="sticky top-0 bg-surface text-start text-[12px] text-subtle-foreground"><tr><th className="px-3 py-2 font-medium">{tx("a.CompareVersions.day")}</th><th className="px-3 py-2 font-medium">{label(r.base)}</th><th className="px-3 py-2 font-medium">{label(r.version)}</th><th className="px-3 py-2 font-medium">{tx("a.CompareVersions.difference")}</th></tr></thead>
                   <tbody>
                     {r.rows.map((x) => (
                       <tr key={x.day} className="border-t"><td className="px-3 py-1.5">{dayName(x.day)}</td><td className="px-3 py-1.5 num">{x.a === null ? '–' : int(x.a)}</td><td className="px-3 py-1.5 num">{x.b === null ? '–' : int(x.b)}</td>

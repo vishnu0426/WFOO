@@ -308,6 +308,7 @@ export const engine = {
   intraday: call<any, any>('Intraday'),
   schedule: call<any, any>('Schedule'),
   simulate: call<any, any>('Simulate'),
+  multiSkill: call<any, any>('MultiSkill'),
   validate: call<any, any>('Validate'),
   scheduleStream,
   /** How many engines are configured and how many answer right now. */

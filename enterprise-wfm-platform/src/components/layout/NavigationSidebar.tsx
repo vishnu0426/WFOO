@@ -4,6 +4,7 @@
  * collapsibility, and locked enterprise design aesthetics.
  */
 
+import { tOr, useT, tx } from '../../i18n';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -29,6 +30,7 @@ import {
 import { useForecast } from '../../services/forecastStore';
 import { Session } from '../../services/api';
 
+import { t as tr } from '../../i18n';
 export type NavigationModule =
   | 'overview'
   | 'workforce'
@@ -127,6 +129,7 @@ export const NAV_ITEMS = [
       { id: 'scheduling-rules', label: 'Scheduling Rules' },
       { id: 'work-calendar', label: 'Work Calendar' },
       { id: 'integration-station', label: 'Integration Station' },
+      { id: 'hr-system', label: 'HR System' },
       { id: 'compliance-packs', label: 'Compliance Packs' },
       { id: 'self-service-rules', label: 'Self-Service Rules' },
       { id: 'rta-mapping', label: 'RTA State Mapping' },
@@ -170,6 +173,7 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
   onNavigate,
   activeRole,
 }) => {
+  useT();                                  // draw again when the language changes
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     workforce: true,
     forecasting: true,
@@ -230,12 +234,10 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
     }));
 
   return (
-    <aside className="w-60 border-r border-[#E5E5E0] bg-[#FAFAF8] flex flex-col justify-between select-none h-[calc(100vh-3.5rem)] sticky top-14">
+    <aside className="w-60 border-e border-[#E5E5E0] bg-[#FAFAF8] flex flex-col justify-between select-none h-[calc(100vh-3.5rem)] sticky top-14">
       {/* Navigation Links */}
       <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
-        <div className="px-2 py-1 text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">
-          WFM Core Modules
-        </div>
+        <div className="px-2 py-1 text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">{tr("a.NavigationSidebar.wfmCoreModules")}</div>
 
         {visibleNavItems.map((item) => {
           const isActive = activeModule === item.id;
@@ -259,23 +261,23 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
                     if (hasSubItems) toggleSection(item.id);
                   }}
                   aria-current={isActive ? 'page' : undefined}
-                  className="flex-1 flex items-center gap-2.5 px-2.5 py-1.5 text-left cursor-pointer"
+                  className="flex-1 flex items-center gap-2.5 px-2.5 py-1.5 text-start cursor-pointer"
                 >
                   <Icon className={`w-4 h-4 ${isActive ? 'text-[#171717]' : 'text-[#6B6B6B]'}`} aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span>{tOr(`nav.${item.id}`, item.label)}</span>
                 </button>
 
-                <div className="flex items-center gap-1.5 pr-2.5">
+                <div className="flex items-center gap-1.5 pe-2.5">
                   {item.badge && (
                     <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-[#EAF5EF] text-[#2A7553] border border-[#2F7D5A]/20">
-                      {item.badge}
+                      {tx(item.badge)}
                     </span>
                   )}
                   {hasSubItems && (
                     <button
                       type="button"
                       onClick={() => toggleSection(item.id)}
-                      aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.label}`}
+                      aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${tOr(`nav.${item.id}`, item.label)}`}
                       aria-expanded={isExpanded}
                       className="p-0.5 hover:bg-[#E5E5E0] rounded"
                     >
@@ -291,7 +293,7 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
 
               {/* Sub items */}
               {hasSubItems && isExpanded && (
-                <div className="pl-7 pr-1 py-0.5 space-y-0.5 border-l-2 border-[#E5E5E0] ml-3.5 mt-0.5">
+                <div className="ps-7 pe-1 py-0.5 space-y-0.5 border-s-2 border-[#E5E5E0] ms-3.5 mt-0.5">
                   {item.subItems!.map((sub) => {
                     const isSubActive = isActive && (activeSubSection === sub.id || (sub.id === 'multi-site' && activeSubSection === 'follow-the-sun') || (sub.id === 'accuracy-heatmap' && activeSubSection === 'model-leaderboard'));
                     return (
@@ -300,13 +302,13 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
                         key={sub.id}
                         onClick={() => onNavigate(item.id, sub.id)}
                         aria-current={isSubActive ? 'page' : undefined}
-                        className={`block w-full text-left px-2 py-1 rounded cursor-pointer text-[12px] transition-colors ${
+                        className={`block w-full text-start px-2 py-1 rounded cursor-pointer text-[12px] transition-colors ${
                           isSubActive
                             ? 'bg-[#FFFFFF] text-[#171717] font-semibold border border-[#E5E5E0]'
                             : 'text-[#525252] hover:text-[#171717] hover:bg-[#F5F5F2]'
                         }`}
                       >
-                        {sub.label}
+                        {tOr(`nav.${sub.id}`, sub.label)}
                       </button>
                     );
                   })}
@@ -320,15 +322,15 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
       {/* System Status Footer */}
       <div className="p-3 border-t border-[#E5E5E0] bg-[#FFFFFF] space-y-2 text-[11px] text-[#6B6B6B]">
         <div className="flex items-center justify-between font-medium text-[#171717]">
-          <span>Forecast engine</span>
+          <span>{tr("a.NavigationSidebar.forecastEngine")}</span>
           <span className={`flex items-center gap-1 ${engineUp === false ? 'text-[#BC3F3F]' : 'text-[#2A7553]'}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${engineUp === false ? 'bg-[#C84A4A]' : engineUp ? 'bg-[#2F7D5A]' : 'bg-[#A3A3A3]'}`}></span>
-            {engineUp === null ? 'Checking' : engineUp ? 'Online' : 'Offline'}
+            {engineUp === null ? tr("a.NavigationSidebar.checking") : engineUp ? tr("a.NavigationSidebar.online") : tr("a.NavigationSidebar.offline")}
           </span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span>Published forecast</span>
-          <span className="font-semibold text-[#171717] bg-[#F5F5F2] px-1.5 py-0.5 rounded border border-[#E5E5E0] truncate max-w-[110px]" title={published?.name}>{published ? `v${published.seq} ${published.kind === 'SHORT' ? 'short' : 'long'}` : 'None yet'}</span>
+          <span>{tr("a.NavigationSidebar.publishedForecast")}</span>
+          <span className="font-semibold text-[#171717] bg-[#F5F5F2] px-1.5 py-0.5 rounded border border-[#E5E5E0] truncate max-w-[110px]" title={tx(published?.name)}>{published ? `v${published.seq} ${published.kind === 'SHORT' ? 'short' : 'long'}` : tr("a.NavigationSidebar.noneYet")}</span>
         </div>
       </div>
     </aside>

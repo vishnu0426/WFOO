@@ -16,6 +16,7 @@ import { ChartTooltip } from "./ChartTooltip";
 import { Metric, Section } from "../wfm/app-shell";
 import { Notice, fieldCls } from "./RefScope";
 
+import { t as tr } from '../../i18n';
 type Result = {
   day: string; groups: { id: string; name: string; queues: number; contacts: number }[]; separateHours: number; pooledHours: number; savingHours: number; savingPercent: number; peakSeparate: number; peakPooled: number;
   targets: { serviceLevel: number; answerSec: number; from: string }; note: string; slots: { slot: number; time: string; separate: number; pooled: number }[];
@@ -64,51 +65,50 @@ export function PoolingSection() {
   const why = whyNot(picked.length);
 
   return (
-    <Section title="Pooling benefit" action={
-      <label className="flex items-center gap-2 text-[13px] text-muted-foreground">Day
-        <input type="date" value={day} onChange={(e) => { setDay(e.target.value); setRes(null); }} aria-label="Day" className="h-9 rounded-lg border bg-background px-3 text-[13px] text-foreground" /></label>}>
-      <p className="max-w-4xl px-6 pb-3 text-[13px] text-muted-foreground">Pick two or more groups whose people could share one pool. The answer appears as soon as two are picked.</p>
+    <Section title={tr("a.PoolingSection.poolingBenefit")} action={
+      <label className="flex items-center gap-2 text-[13px] text-muted-foreground">{tr("a.PoolingSection.day")}<input type="date" value={day} onChange={(e) => { setDay(e.target.value); setRes(null); }} aria-label={tr("a.PoolingSection.day")} className="h-9 rounded-lg border bg-background px-3 text-[13px] text-foreground" /></label>}>
+      <p className="max-w-4xl px-6 pb-3 text-[13px] text-muted-foreground">{tr("a.PoolingSection.pickTwoOrMoreGroups")}</p>
 
       <div className="mx-6 mb-4 max-w-4xl space-y-3 rounded-lg border p-4" data-testid="pool-picker">
         {/* what is picked */}
         <div className="flex flex-wrap items-center gap-2" data-testid="pool-selected" aria-live="polite">
-          <span className="text-[12px] font-medium text-subtle-foreground">Picked {picked.length} of {MAX_POOL}</span>
-          {picked.length === 0 && <span className="text-[13px] text-muted-foreground">No groups yet.</span>}
+          <span className="text-[12px] font-medium text-subtle-foreground">{tr("a.PoolingSection.pickedOf", { length: picked.length, MAX_POOL })}</span>
+          {picked.length === 0 && <span className="text-[13px] text-muted-foreground">{tr("a.PoolingSection.noGroupsYet")}</span>}
           {picked.map((id) => (
-            <span key={id} className="inline-flex h-7 items-center gap-1 rounded-full bg-surface pl-3 pr-1.5 text-[13px] font-medium">{nameOf(id)}
+            <span key={id} className="inline-flex h-7 items-center gap-1 rounded-full bg-surface ps-3 pe-1.5 text-[13px] font-medium">{nameOf(id)}
               <button type="button" aria-label={`Remove ${nameOf(id)}`} className="rounded-full p-0.5 text-subtle-foreground hover:text-critical" onClick={() => flip(id)}><X className="size-3.5" /></button></span>))}
-          {picked.length > 0 && <button type="button" className="text-[12px] text-muted-foreground underline" onClick={() => { setPicked([]); setFull(false); }}>Clear</button>}
-          {full && <span className="text-[12px] text-critical" role="alert">Up to {MAX_POOL} groups can be compared at once.</span>}
+          {picked.length > 0 && <button type="button" className="text-[12px] text-muted-foreground underline" onClick={() => { setPicked([]); setFull(false); }}>{tr("a.PoolingSection.clear")}</button>}
+          {full && <span className="text-[12px] text-critical" role="alert">{tr("a.PoolingSection.upToGroupsCanBe", { MAX_POOL })}</span>}
         </div>
 
         {/* quick picks */}
         {(sites.length > 0 || ideas.length > 0) && (
           <div className="flex flex-wrap items-center gap-2" data-testid="pool-quick">
-            <span className="text-[12px] text-subtle-foreground">Quick picks</span>
-            {ideas.map((s) => <button key={s.ids.join()} type="button" data-testid="pool-idea" className="h-8 rounded-full border bg-background px-3 text-[13px] hover:bg-surface" title={`${s.people} ${s.people === 1 ? "person works" : "people work"} in both`} onClick={() => { setPicked((p) => pickMany(p, s.ids)); setFull(false); }}>{s.label} <span className="text-muted-foreground">· share {s.people}</span></button>)}
-            {sites.slice(0, 6).map((s) => <button key={s.siteId} type="button" data-testid="pool-site" className="h-8 rounded-full border bg-background px-3 text-[13px] hover:bg-surface" title={s.more ? `${s.more} more at this site are not included` : undefined} onClick={() => { setPicked((p) => pickMany(p, s.ids)); setFull(false); }}>All at {s.name} <span className="text-muted-foreground">· {s.ids.length}</span></button>)}
+            <span className="text-[12px] text-subtle-foreground">{tr("a.PoolingSection.quickPicks")}</span>
+            {ideas.map((s) => <button key={s.ids.join()} type="button" data-testid="pool-idea" className="h-8 rounded-full border bg-background px-3 text-[13px] hover:bg-surface" title={`${s.people} ${s.people === 1 ? "person works" : "people work"} in both`} onClick={() => { setPicked((p) => pickMany(p, s.ids)); setFull(false); }}>{s.label} <span className="text-muted-foreground">{tr("a.PoolingSection.share", { people: s.people })}</span></button>)}
+            {sites.slice(0, 6).map((s) => <button key={s.siteId} type="button" data-testid="pool-site" className="h-8 rounded-full border bg-background px-3 text-[13px] hover:bg-surface" title={s.more ? tr("a.PoolingSection.moreAtThisSiteAre", { more: s.more }) : undefined} onClick={() => { setPicked((p) => pickMany(p, s.ids)); setFull(false); }}>{tr("a.PoolingSection.allAt", { name: s.name })}{' '}<span className="text-muted-foreground">· {s.ids.length}</span></button>)}
           </div>)}
 
         {/* search and the groups that can be compared */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
-            <input type="search" aria-label="Search groups" placeholder="Search by name, site or channel" value={query} onChange={(e) => setQuery(e.target.value)} className={`${fieldCls} max-w-sm`} />
-            <span className="text-[12px] text-muted-foreground" data-testid="pool-count">{cands.loading && !cands.data ? "Looking for groups…" : `${ready.length} of ${all.length} groups can be compared on ${day}`}</span>
+            <input type="search" aria-label={tr("a.PoolingSection.searchGroups")} placeholder={tr("a.PoolingSection.searchByNameSiteOr")} value={query} onChange={(e) => setQuery(e.target.value)} className={`${fieldCls} max-w-sm`} />
+            <span className="text-[12px] text-muted-foreground" data-testid="pool-count">{cands.loading && !cands.data ? tr("a.PoolingSection.lookingForGroups") : tr("a.PoolingSection.ofGroupsCanBeCompared", { length: ready.length, length2: all.length, day })}</span>
           </div>
-          <ul className="max-h-60 divide-y overflow-y-auto rounded-lg border" data-testid="pool-list" aria-label="Groups that can be compared">
+          <ul className="max-h-60 divide-y overflow-y-auto rounded-lg border" data-testid="pool-list" aria-label={tr("a.PoolingSection.groupsThatCanBeCompared")}>
             {shownReady.map((c) => (
               <li key={c.id}>
                 <label className={`flex cursor-pointer items-center gap-3 px-3 py-2 text-[13px] hover:bg-surface ${picked.includes(c.id) ? "bg-surface" : ""}`}>
                   <input type="checkbox" checked={picked.includes(c.id)} onChange={() => flip(c.id)} />
                   <span className="font-medium">{c.name}</span>
-                  <span className="ml-auto text-[12px] text-muted-foreground">{[c.siteName, channelWords(c.channels), `${c.people} ${c.people === 1 ? "person" : "people"}`].filter(Boolean).join(" · ")}</span>
+                  <span className="ms-auto text-[12px] text-muted-foreground">{[c.siteName, channelWords(c.channels), `${c.people} ${c.people === 1 ? "person" : "people"}`].filter(Boolean).join(" · ")}</span>
                 </label>
               </li>))}
-            {!shownReady.length && <li className="px-3 py-3 text-[13px] text-muted-foreground">{ready.length ? "No group matches that search." : "No group has a published short-term forecast for this day."}</li>}
+            {!shownReady.length && <li className="px-3 py-3 text-[13px] text-muted-foreground">{ready.length ? tr("a.PoolingSection.noGroupMatchesThatSearch") : tr("a.PoolingSection.noGroupHasAPublished")}</li>}
           </ul>
           {shownNot.length > 0 && (
             <details data-testid="pool-unavailable" className="text-[12px] text-muted-foreground">
-              <summary className="cursor-pointer">{shownNot.length} {shownNot.length === 1 ? "group" : "groups"} can't be compared on this day: no published short-term forecast covers it</summary>
+              <summary className="cursor-pointer">{shownNot.length} {shownNot.length === 1 ? "group" : "groups"}{' '}{tr("a.PoolingSection.canTBeComparedOn")}</summary>
               <p className="mt-1 leading-relaxed">{shownNot.map((c) => c.name).join(", ")}</p>
             </details>)}
         </div>
@@ -121,10 +121,10 @@ export function PoolingSection() {
         <div className={busy ? "opacity-70" : ""}>
           <p className="mx-6 mb-4 max-w-4xl rounded-lg bg-surface px-4 py-3 text-[14px] font-medium" data-testid="pool-headline" aria-live="polite">{headline(shown)}</p>
           <div className="grid grid-cols-2 divide-x divide-y border-y md:grid-cols-4 md:divide-y-0">
-            <Metric label="Separate pools" value={`${dec(shown.separateHours, 0)} h`} hint={`Peak ${Math.round(shown.peakSeparate)} people`} />
-            <Metric label="One shared pool" value={`${dec(shown.pooledHours, 0)} h`} hint={`Peak ${Math.round(shown.peakPooled)} people`} />
-            <Metric label="Saving" value={`${dec(shown.savingHours, 0)} h`} tone={shown.savingHours > 0 ? "success" : undefined} delta={shown.savingHours > 0 ? "Fewer people for the same service" : "No gain on this day"} />
-            <Metric label="Saving, share" value={`${dec(shown.savingPercent, 1)}%`} hint={`Target ${Math.round(shown.targets.serviceLevel * 100)}% in ${shown.targets.answerSec}s (${shown.targets.from})`} />
+            <Metric label={tr("a.PoolingSection.separatePools")} value={`${dec(shown.separateHours, 0)} h`} hint={`Peak ${Math.round(shown.peakSeparate)} people`} />
+            <Metric label={tr("a.PoolingSection.oneSharedPool")} value={`${dec(shown.pooledHours, 0)} h`} hint={`Peak ${Math.round(shown.peakPooled)} people`} />
+            <Metric label={tr("a.PoolingSection.saving")} value={`${dec(shown.savingHours, 0)} h`} tone={shown.savingHours > 0 ? "success" : undefined} delta={shown.savingHours > 0 ? "Fewer people for the same service" : "No gain on this day"} />
+            <Metric label={tr("a.PoolingSection.savingShare")} value={`${dec(shown.savingPercent, 1)}%`} hint={`Target ${Math.round(shown.targets.serviceLevel * 100)}% in ${shown.targets.answerSec}s (${shown.targets.from})`} />
           </div>
           <div className="h-64 px-4 py-4">
             <ResponsiveContainer width="100%" height="100%">

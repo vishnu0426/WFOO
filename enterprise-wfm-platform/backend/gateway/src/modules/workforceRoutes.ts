@@ -20,6 +20,11 @@ import { parseCsv } from './csv.ts';
 import { riskOf, type RequiredBy } from './skillCoverage.ts';
 import { reconcileForEmployee } from './rotations.ts';
 import { notify, usersOf } from '../notify.ts';
+import { checkPastLeave } from './pastLeave.ts';
+import { queueAbsence } from './hrSync.ts';
+import { syncWords } from './hrSyncCore.ts';
+import { TIME_OFF_LABEL } from './dayPeople.ts';
+import { loadGroup, todayIn } from './forecast/service.ts';
 
 export const workforce = Router();
 const uuid = z.string().uuid();
@@ -842,24 +847,49 @@ workforce.get('/time-off', requires('workforce:read'), async (req, res) => {
   });
   res.json(rows.map(toDto));
 });
-workforce.post('/time-off', requires('workforce:write'), async (req, res) => {
+/** Today on the person's own group's clock (UTC when they have no group). */
+async function todayFor(tx: Tx, emp: { primaryGroupId?: string | null }): Promise<string> {
+  return todayIn(emp.primaryGroupId ? (await loadGroup(tx, emp.primaryGroupId)).timezone : 'UTC');
+}
+
+/**
+ * An absence that covers days already gone: those days of the published schedule no longer hold a shift for the person (what was removed is written to the audit log, so it can be put back), and
+ * the adherence kept for those days no longer counts them as scheduled, so the day is not marked as missed. Returns how many shifts were taken off.
+ */
+export async function applyPastAbsence(tx: Tx, p: Principal, req: Request | null, who: { id: string; name: string }, from: string | null, to: string | null): Promise<number> {
+  if (!from || !to || to < from) return 0;
+  const gone = await tx.q<any>(
+    `DELETE FROM schedule_shifts s USING schedule_versions v WHERE s.tenant_id = :t AND v.id = s.version_id AND v.status = 'PUBLISHED' AND s.employee_id = $1 AND s.day BETWEEN $2::date AND $3::date
+     RETURNING s.day::text AS day, s.start_slot, s.length_slots, s.template_id, s.version_id`, [who.id, from, to]);
+  await tx.exec('DELETE FROM adherence_daily WHERE tenant_id = :t AND employee_id = $1 AND day BETWEEN $2::date AND $3::date', [who.id, from, to]);
+  if (gone.length) await audit(tx, p, req, { action: 'UPDATE', entityType: 'SCHEDULE', entityId: who.id, entityName: who.name, diffSummary: `Past absence ${from} to ${to}: ${gone.length} shift(s) taken off the published schedule`, before: gone });
+  return gone.length;
+}
+
+workforce.post('/time-off', requiresAny('workforce:write', 'requests:approve'), async (req, res) => {
   const p = me(req);
   const b = parse(z.object({ employeeId: uuid, type: z.enum(['VACATION', 'SICK', 'PERSONAL', 'HOLIDAY', 'TRAINING', 'LEAVE', 'OTHER']).default('VACATION'), startDate: z.string().regex(isoDay), endDate: z.string().regex(isoDay), reason: z.string().max(300).optional(), approve: z.boolean().optional() }), req.body);
   if (b.endDate < b.startDate) throw bad('The end date is before the start date');
   const out = await withTenant(p.tenantId, async (tx) => {
     const [emp] = await loadEmployees(tx, { id: b.employeeId });
     if (!emp) throw notFound('Employee');
+    await approverLevel(tx, p, b.employeeId, 'workforce:write');            // a supervisor may enter their own team's absences, a manager anyone's
+    const past = checkPastLeave({ today: await todayFor(tx, emp), start: b.startDate, end: b.endDate, reason: b.reason });
+    if (past.error) throw bad(past.error);
+    const approve = !!b.approve || past.isPast;                                 // days that have passed are approved with the same action
     const overlap = await tx.one<any>(`SELECT type, start_day::text AS s, end_day::text AS e FROM time_off WHERE tenant_id = :t AND employee_id = $1 AND status IN ('REQUESTED','APPROVED') AND end_day >= $2::date AND start_day <= $3::date LIMIT 1`, [b.employeeId, b.startDate, b.endDate]);
     if (overlap) throw conflict(`${emp.name} already has ${String(overlap.type).toLowerCase()} time off from ${overlap.s} to ${overlap.e} that overlaps these dates.`);
     const id = (await tx.one<{ id: string }>(
-      `INSERT INTO time_off (tenant_id, employee_id, type, start_day, end_day, reason, status, decided_by, decided_at) VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [b.employeeId, b.type, b.startDate, b.endDate, b.reason ?? '', b.approve ? 'APPROVED' : 'REQUESTED', b.approve ? p.name : null, b.approve ? new Date().toISOString() : null]))!.id;
+      `INSERT INTO time_off (tenant_id, employee_id, type, start_day, end_day, reason, status, decided_by, decided_at, recorded_after_the_fact) VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [b.employeeId, b.type, b.startDate, b.endDate, b.reason ?? '', approve ? 'APPROVED' : 'REQUESTED', approve ? p.name : null, approve ? new Date().toISOString() : null, past.isPast]))!.id;
     const t = (await tx.q<any>(`${TO_SQL} AND o.id = $1`, [id]))[0];
     await audit(tx, p, req, { action: 'CREATE', entityType: 'TIME_OFF', entityId: id, entityName: emp.name, after: toDto(t) });
-    if (b.approve) await reconcileForEmployee(tx, p, req, b.employeeId);   // approved leave takes the person off their generated rotation shifts
+    if (approve) await reconcileForEmployee(tx, p, req, b.employeeId);   // approved leave takes the person off their generated rotation shifts
+    const removed = approve ? await applyPastAbsence(tx, p, req, { id: b.employeeId, name: emp.name }, past.pastFrom, past.pastTo) : 0;
+    const hrSync = approve ? await queueAbsence(tx, p, 'CREATE', { id, employeeId: b.employeeId, employeeName: emp.name, type: b.type, startDate: b.startDate, endDate: b.endDate, reason: b.reason }) : null;
     // blackout dates and daily limits do not stop a manager, but they are told
     const v = await ruleVerdict(tx, b.employeeId, emp.primaryGroupId ?? null, b.type, b.startDate, b.endDate);
-    return { ...toDto(t), warnings: [...v.blockers, ...v.reasons] };
+    return { ...toDto(t), recordedAfterTheFact: past.isPast, pastShiftsRemoved: removed, hrSync: hrSync ? { state: hrSync.state, words: syncWords(hrSync.state) } : null, warnings: [...v.blockers, ...v.reasons] };
   });
   await dropCache(me(req).tenantId, 'sched:*');
   res.status(201).json(out);
@@ -883,8 +913,60 @@ export async function decideTimeOff(tx: Tx, p: Principal, req: Request | null, i
   if (b.status !== 'CANCELLED') publish(p.tenantId, ['timeoff', 'decided'], { id, employeeId: cur.employeeId, employee: cur.employeeName, status: b.status, startDate: cur.startDay, endDate: cur.endDay });
   if (b.status !== 'CANCELLED') await notify(tx, await usersOf(tx, [cur.employeeId]), { kind: 'TIME_OFF', title: `Time off ${b.status === 'APPROVED' ? 'approved' : 'declined'}`, body: `${cur.startDay} to ${cur.endDay}${b.reason ? `: ${b.reason}` : ''}`, data: { screen: 'time-off', id } });
   await reconcileForEmployee(tx, p, req, cur.employeeId);   // approving takes the person off their rotation shifts; cancelling puts them back
+  const who = { id: cur.employeeId as string, name: cur.employeeName as string };
+  const abs = { id, employeeId: who.id, employeeName: who.name, type: cur.type as string, startDate: cur.startDay as string, endDate: cur.endDay as string, reason: b.reason };
+  if (b.status === 'APPROVED' && cur.status !== 'APPROVED') {
+    const [emp] = await loadEmployees(tx, { id: who.id });
+    const past = checkPastLeave({ today: await todayFor(tx, emp ?? {}), start: cur.startDay, end: cur.endDay, reason: 'approved' });
+    await applyPastAbsence(tx, p, req, who, past.pastFrom, past.pastTo);       // an approved request that holds days already gone updates the past schedule
+    await queueAbsence(tx, p, 'CREATE', abs);
+  }
+  if (b.status === 'CANCELLED' && cur.status === 'APPROVED') await queueAbsence(tx, p, 'CANCEL', abs);
   return toDto(t);
 }
+
+/**
+ * Change the activity of an approved absence (vacation to sick, for example) without changing its dates or status. The old activity's balance is credited and the new one debited (balances are
+ * worked out from the requests themselves, and may go negative); a reason is required and kept with the change; the HR system is told the old and new leave codes; the person is told the old and
+ * new activities, not the reason.
+ */
+workforce.post('/time-off/:id/change-type', requiresAny('workforce:write', 'requests:approve'), async (req, res) => {
+  const p = me(req), id = parse(uuid, req.params.id);
+  const b = parse(z.object({ type: z.enum(['VACATION', 'SICK', 'PERSONAL', 'HOLIDAY', 'TRAINING', 'LEAVE', 'OTHER']), reason: z.string().trim().min(3, 'is required: say why the activity is being changed').max(300) }), req.body);
+  const out = await withTenant(p.tenantId, async (tx) => {
+    const cur = (await tx.q<any>(`${TO_SQL} AND o.id = $1`, [id]))[0];
+    if (!cur) throw notFound('Time-off request');
+    await approverLevel(tx, p, cur.employeeId, 'workforce:write');
+    if (cur.status !== 'APPROVED') throw conflict('Only an approved absence can have its activity changed. Approve it first, or make a new request.');
+    if (cur.type === b.type) throw bad('That is already the activity of this absence.');
+    await tx.exec('UPDATE time_off SET type = $2 WHERE tenant_id = :t AND id = $1', [id, b.type]);
+    const abs = { id, employeeId: cur.employeeId as string, employeeName: cur.employeeName as string, type: b.type as string, startDate: cur.startDay as string, endDate: cur.endDay as string, reason: b.reason };
+    const hr = await queueAbsence(tx, p, 'CHANGE', abs, cur.type);
+    const change = await tx.one<{ id: string }>('INSERT INTO time_off_changes (tenant_id, time_off_id, old_type, new_type, reason, actor, hr_outbox_id) VALUES (:t, $1, $2, $3, $4, $5, $6) RETURNING id', [id, cur.type, b.type, b.reason, p.name, hr?.id ?? null]);
+    await audit(tx, p, req, { action: 'UPDATE', entityType: 'TIME_OFF', entityId: id, entityName: cur.employeeName, reason: b.reason, before: { type: cur.type }, after: { type: b.type }, diffSummary: `Activity changed from ${TIME_OFF_LABEL[cur.type] ?? cur.type} to ${TIME_OFF_LABEL[b.type] ?? b.type}` });
+    await notify(tx, await usersOf(tx, [cur.employeeId]), { kind: 'TIME_OFF', title: 'Your absence was changed', body: `${cur.startDay} to ${cur.endDay}: from ${TIME_OFF_LABEL[cur.type] ?? cur.type} to ${TIME_OFF_LABEL[b.type] ?? b.type}`, data: { screen: 'time-off', id } });
+    const t = (await tx.q<any>(`${TO_SQL} AND o.id = $1`, [id]))[0];
+    return { ...toDto(t), changeId: change!.id, hrSync: hr ? { state: hr.state, words: syncWords(hr.state) } : { state: null, words: syncWords(null) } };
+  });
+  await dropCache(p.tenantId, 'sched:*');
+  res.json(out);
+});
+
+/** Each change of the activity of an absence: old and new activity, reason, who, when, and whether the HR system has it. */
+workforce.get('/time-off/:id/changes', requires('workforce:read'), async (req, res) => {
+  const p = me(req), id = parse(uuid, req.params.id);
+  const rows = await withTenant(p.tenantId, async (tx) => {
+    const own = await tx.one<any>('SELECT 1 AS x FROM time_off WHERE tenant_id = :t AND id = $1', [id]);
+    if (!own) throw notFound('Time-off request');
+    return tx.q<any>('SELECT id, old_type, new_type, reason, actor, at, hr_outbox_id FROM time_off_changes WHERE tenant_id = :t AND time_off_id = $1 ORDER BY at', [id]);
+  });
+  const { raw } = await import('../db.ts');
+  const ids = rows.map((r) => r.hrOutboxId).filter(Boolean);
+  const ob = ids.length ? await raw<any>('SELECT id, state FROM hr_outbox WHERE org_id = $1 AND id = ANY($2::uuid[])', [p.tenantId, ids]) : [];
+  const state = new Map(ob.map((o: any) => [o.id as string, o.state as string]));
+  res.json(rows.map((r) => ({ id: r.id, oldType: r.oldType, newType: r.newType, oldLabel: TIME_OFF_LABEL[r.oldType] ?? r.oldType, newLabel: TIME_OFF_LABEL[r.newType] ?? r.newType, reason: r.reason, actor: r.actor, at: r.at,
+    hrSync: syncWords(r.hrOutboxId ? ((state.get(r.hrOutboxId) as any) ?? null) : null) })));
+});
 
 workforce.post('/time-off/:id/decide', requiresAny('workforce:write', 'requests:approve'), async (req, res) => {
   const p = me(req), id = parse(uuid, req.params.id);

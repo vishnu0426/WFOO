@@ -3,6 +3,10 @@
  * The organisation comes from the link or address when it can (?org=ACME, /org/acme), else the one used last on this device, else the only one there is;
  * failing that they type the code, or find it from their work email.
  */
+import { LanguagePicker } from '../common/LanguagePicker';
+import { t, useT } from '../../i18n';
+import { MfaCodeStep } from './MfaPanels';
+import { applyTheme, NO_THEME, useAppTheme } from '../../services/themeApply';
 import React, { useEffect, useState } from 'react';
 import { LogIn } from 'lucide-react';
 import { api, ApiError, storeSession, Session } from '../../services/api';
@@ -10,6 +14,7 @@ import { orgFromAddress, type OrgSource } from '../../services/orgAddress';
 import { PasswordInput } from '../common/PasswordInput';
 import { ForgotPassword, type ResetChannel } from './ForgotPassword';
 
+import { t as tr } from '../../i18n';
 const ORG_KEY = 'wfm_tenant';                                // the organisation signed in to last on this device
 const FROM_SUBDOMAIN = (import.meta as any).env?.VITE_ORG_FROM_SUBDOMAIN === 'true';
 type Org = { code: string; name: string };
@@ -26,6 +31,11 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);        // set once the password is right and a code is still needed
+  const [lockedUntil, setLockedUntil] = useState(0);                    // too many wrong passwords: when signing in is possible again
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (!lockedUntil) return; const t = setInterval(() => { setNow(Date.now()); if (Date.now() >= lockedUntil) { setLockedUntil(0); setError(''); } }, 1000); return () => clearInterval(t); }, [lockedUntil]);
+  const lockLeft = lockedUntil ? Math.max(0, Math.ceil((lockedUntil - now) / 1000)) : 0;
   const [finder, setFinder] = useState(false);
   const [email, setEmail] = useState('');
   const [choices, setChoices] = useState<Org[] | null>(null);
@@ -33,6 +43,17 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
   const [codeError, setCodeError] = useState('');
   // single sign-on: offered when the organisation has switched it on; a failed attempt comes back with the reason
   const [sso, setSso] = useState<{ enabled: boolean; name: string | null; passwordLogin: boolean } | null>(null);
+  const theme = useAppTheme();
+  useT();                                  // draw again when the language changes
+  // the organisation's colours, font, logo and product name, before anyone has signed in; an unknown organisation shows the default look
+  useEffect(() => {
+    if (resolving) return;
+    if (!known) { applyTheme(NO_THEME, false); return; }
+    let live = true;
+    api<Parameters<typeof applyTheme>[0]>(`/auth/org/${encodeURIComponent(known.code)}/theme`)
+      .then((t) => { if (live) applyTheme(t); }).catch(() => {});
+    return () => { live = false; };
+  }, [known?.code, resolving]);
   useEffect(() => {
     const e = sessionStorage.getItem('wfm_sso_error');
     if (e) { setError(e); sessionStorage.removeItem('wfm_sso_error'); }
@@ -52,7 +73,7 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
         catch (e) {
           if (e instanceof ApiError && e.status === 404) {
             if (where.source === 'remembered') localStorage.removeItem(ORG_KEY);
-            else if (where.source === 'link' || where.source === 'path') setError(`This sign-in link names an organisation we don't recognise ("${where.code}"). Enter the organisation code below.`);
+            else if (where.source === 'link' || where.source === 'path') setError(tr("a.LoginView.thisSignInLinkNames", { code: where.code }));
           }
         }
       }
@@ -97,6 +118,13 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
+  /** Signed in (after the password, or after the code too): keep the session and go in. */
+  const finish = (r: { token: string } & Session) => {
+    const { token, ...session } = r;
+    storeSession(token, session);
+    localStorage.setItem(ORG_KEY, session.tenant.code);
+    onLogin(session);
+  };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -109,17 +137,17 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
         try {
           const d = await api<{ organisations: Org[] }>('/auth/discover', { method: 'POST', body: { identifier: username.trim() } });
           if (d.organisations.length === 1) code = d.organisations[0].code;
-          else if (d.organisations.length > 1) { setChoices(d.organisations); setFinder(true); setError('Choose your organisation, then sign in.'); setBusy(false); return; }
+          else if (d.organisations.length > 1) { setChoices(d.organisations); setFinder(true); setError(tr("a.LoginView.chooseYourOrganisationThenSign")); setBusy(false); return; }
         } catch { /* finding by name is off or limited: try without it, the server says if a code is needed */ }
       }
-      const r = await api<{ token: string } & Session>('/auth/login', { method: 'POST', body: { username, password, tenant: code || undefined } });
-      const { token, ...session } = r;
-      storeSession(token, session);
-      localStorage.setItem(ORG_KEY, session.tenant.code);
-      onLogin(session);
+      const r = await api<({ token: string } & Session) | { mfaRequired: true; mfaToken: string }>('/auth/login', { method: 'POST', body: { username, password, tenant: code || undefined, mfaCapable: true } });
+      if ('mfaRequired' in r) { setMfaToken(r.mfaToken); setPassword(''); return; }
+      finish(r);
     } catch (err: any) {
       setError(err.message);
-      if (err instanceof ApiError && (err.code === 'ORG_REQUIRED' || err.code === 'ORG_UNKNOWN')) { setKnown(null); setError('We could not tell which organisation this username belongs to. Ask your administrator, or use the link you were sent.'); }
+      const wait = err instanceof ApiError ? Number((err.details as any)?.retryAfterSec) : 0;
+      if (wait > 0) { setLockedUntil(Date.now() + wait * 1000); setNow(Date.now()); }
+      if (err instanceof ApiError && (err.code === 'ORG_REQUIRED' || err.code === 'ORG_UNKNOWN')) { setKnown(null); setError(tr("a.LoginView.weCouldNotTellWhich")); }
     } finally {
       setBusy(false);
     }
@@ -131,40 +159,42 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
     <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded bg-[#171717] flex items-center justify-center text-white font-bold text-sm tracking-wider">WFM</div>
+          {theme.logo
+            ? <img src={theme.logo} alt={`${theme.productName || known?.name || 'Organisation'} logo`} className="h-9 max-w-[140px] object-contain" />
+            : <div className="w-9 h-9 rounded bg-brand flex items-center justify-center text-white font-bold text-sm tracking-wider">WFM</div>}
           <div>
-            <h1 className="text-[16px] font-semibold text-[#171717] leading-tight">AgnoWFM</h1>
-            <p className="text-[12px] text-[#6B6B6B]">Sign in to continue</p>
+            <h1 className="text-[16px] font-semibold text-[#171717] leading-tight">{theme.productName || tr("a.LoginView.agnowfm")}</h1>
+            <p className="text-[12px] text-[#6B6B6B]">{t('login.subtitle')}</p>
           </div>
         </div>
 
-        {resolving ? <div className="text-[12px] text-[#6B6B6B]">Loading…</div> : known ? (
+        {mfaToken ? <MfaCodeStep mfaToken={mfaToken} onDone={finish} onBack={() => setMfaToken(null)} /> : <>
+        {resolving ? <div className="text-[12px] text-[#6B6B6B]">{t('common.loading')}</div> : known ? (
           <div className="rounded border border-[#E5E5E0] bg-[#FAFAF8] px-3 py-2">
-            <div className="text-[11px] text-[#6B6B6B]">Signing in to</div>
+            <div className="text-[11px] text-[#6B6B6B]">{t('login.signingInTo')}</div>
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[14px] text-[#171717]">{known.name}</span>
-              {<button type="button" onClick={change} className="text-[12px] text-[#6B6B6B] hover:text-[#171717] underline">Not your organisation?</button>}
+              {<button type="button" onClick={change} className="text-[12px] text-[#6B6B6B] hover:text-[#171717] underline">{t('login.notYourOrg')}</button>}
             </div>
           </div>
         ) : !known && (
           <div className="space-y-2">
             <label className="block text-[12px] font-semibold text-[#171717]">
-              Organisation code
+              {t('login.orgCode')}
               <input value={tenant} onChange={(e) => { setTenant(e.target.value); setCodeError(''); }} onBlur={checkTyped} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void checkTyped(); } }} autoCapitalize="none" autoFocus className={field} />
             </label>
             {codeError && <div className="text-[12px] text-[#BC3F3F]">{codeError}</div>}
-            {opts?.discovery && <button type="button" onClick={() => setFinder((v) => !v)} className="text-[12px] text-[#6B6B6B] hover:text-[#171717] underline">{finder ? 'Hide' : "Don't know it? Find my organisation"}</button>}
+            {opts?.discovery && <button type="button" onClick={() => setFinder((v) => !v)} className="text-[12px] text-[#6B6B6B] hover:text-[#171717] underline">{finder ? tr("a.LoginView.hide") : tr("a.LoginView.donTKnowItFind")}</button>}
             {finder && (
               <div className="rounded border border-[#E5E5E0] bg-[#FAFAF8] p-3 space-y-2">
-                <label className="block text-[12px] font-semibold text-[#171717]">Your work email or username
-                  <input value={email} onChange={(e) => { setEmail(e.target.value); setChoices(null); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (email.trim().length >= 3) void find(); } }} autoCapitalize="none" className={field} />
+                <label className="block text-[12px] font-semibold text-[#171717]">{tr("a.LoginView.yourWorkEmailOrUsername")}<input value={email} onChange={(e) => { setEmail(e.target.value); setChoices(null); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (email.trim().length >= 3) void find(); } }} autoCapitalize="none" className={field} />
                 </label>
-                <button type="button" disabled={busy || email.trim().length < 3} onClick={find} className="w-full px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold disabled:opacity-50">{busy ? 'Looking…' : 'Find my organisation'}</button>
-                {choices && choices.length === 0 && <div className="text-[12px] text-[#525252]">We couldn't find an account for that. Check the spelling.</div>}
+                <button type="button" disabled={busy || email.trim().length < 3} onClick={find} className="w-full px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold disabled:opacity-50">{busy ? tr("a.LoginView.looking") : tr("a.LoginView.findMyOrganisation")}</button>
+                {choices && choices.length === 0 && <div className="text-[12px] text-[#525252]">{tr("a.LoginView.weCouldnTFindAn")}</div>}
                 {choices && choices.length > 1 && (
                   <div className="space-y-1.5">
-                    <div className="text-[12px] text-[#525252]">You have an account in more than one organisation. Which one?</div>
-                    {choices.map((o) => <button key={o.code} type="button" onClick={() => pick(o)} className="w-full text-left rounded border border-[#E5E5E0] bg-white px-3 py-2 text-[13px] hover:bg-[#FAFAF8]">{o.name}</button>)}
+                    <div className="text-[12px] text-[#525252]">{tr("a.LoginView.youHaveAnAccountIn")}</div>
+                    {choices.map((o) => <button key={o.code} type="button" onClick={() => pick(o)} className="w-full text-start rounded border border-[#E5E5E0] bg-white px-3 py-2 text-[13px] hover:bg-[#FAFAF8]">{o.name}</button>)}
                   </div>
                 )}
               </div>
@@ -173,29 +203,31 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
         )}
 
         <label className="block text-[12px] font-semibold text-[#171717]">
-          Username
+          {t('login.username')}
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!!known} autoComplete="username" className={field} />
         </label>
         <label className="block text-[12px] font-semibold text-[#171717]">
-          Password
+          {t('login.password')}
           <PasswordInput wrapperClassName="mt-1" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className={field.replace('mt-1', '')} />
         </label>
 
-        {reset.length > 0 && orgCode && <button type="button" onClick={() => setForgot(true)} className="-mt-2 text-[12px] text-[#6B6B6B] hover:text-[#171717] underline">Forgot your password?</button>}
+        {reset.length > 0 && orgCode && <button type="button" onClick={() => setForgot(true)} className="-mt-2 text-[12px] text-[#6B6B6B] hover:text-[#171717] underline">{t('login.forgot')}</button>}
 
         {sso?.enabled && (
-          <a href={`/api/v1/auth/sso/${encodeURIComponent(orgCode || '_')}/start`} className="w-full px-4 py-2 rounded border border-[#171717] text-[#171717] hover:bg-[#FAFAF8] text-[13px] font-semibold flex items-center justify-center gap-2">
-            <LogIn className="w-4 h-4" />Sign in with {sso.name || 'single sign-on'}
+          <a href={`/api/v1/auth/sso/${encodeURIComponent(orgCode || '_')}/start`} className="w-full px-4 py-2 rounded border border-brand text-[#171717] hover:bg-[#FAFAF8] text-[13px] font-semibold flex items-center justify-center gap-2">
+            <LogIn className="w-4 h-4" />{tr("a.LoginView.signInWith")}{' '}{sso.name || tr("a.LoginView.singleSignOn")}
           </a>
         )}
-        {sso?.enabled && !sso.passwordLogin && <p className="text-[11px] text-[#6B6B6B]">Your organisation uses single sign-on. The password form below is for the administrator account only.</p>}
+        {sso?.enabled && !sso.passwordLogin && <p className="text-[11px] text-[#6B6B6B]">{tr("a.LoginView.yourOrganisationUsesSingleSign")}</p>}
 
-        {error && <div className="text-[12px] text-[#BC3F3F] bg-[#FCEBEC] border border-[#C84A4A]/20 rounded px-3 py-2">{error}</div>}
+        {error && <div className="text-[12px] text-[#BC3F3F] bg-[#FCEBEC] border border-[#C84A4A]/20 rounded px-3 py-2" role="alert">{lockLeft > 0 ? t('login.locked', { time: `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, '0')}` }) : error}</div>}
 
-        <button disabled={busy || resolving || !username || !password || (!known && !!opts && !tenant.trim())} className="w-full px-4 py-2 rounded bg-[#171717] hover:bg-[#333333] text-white text-[13px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
+        <button disabled={busy || resolving || lockLeft > 0 || !username || !password || (!known && !!opts && !tenant.trim())} className="w-full px-4 py-2 rounded bg-brand hover:bg-brand-hover text-white text-[13px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
           <LogIn className="w-4 h-4" />
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t('login.signingIn') : t('login.signIn')}
         </button>
+        </>}
+        <div className="pt-2 border-t border-[#F0F0EB]"><LanguagePicker /></div>
       </form>
     </div>
   );

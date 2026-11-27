@@ -9,6 +9,7 @@ import React from 'react';
 import { X, Calculator, ShieldCheck, CheckCircle2, ArrowDown, Info } from 'lucide-react';
 import { generateStaffingTraceability } from '../../engine/erlangC';
 
+import { t as tx } from '../../i18n';
 interface StaffingTraceabilityModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -46,9 +47,8 @@ export const StaffingTraceabilityModal: React.FC<StaffingTraceabilityModalProps>
               <Calculator className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-[16px] font-semibold text-[#171717]">Staffing Requirement Traceability</h2>
-              <p className="text-[12px] text-[#6B6B6B]">
-                Audit trail and Erlang-C mathematical derivation for interval <span className="font-semibold text-[#171717]">{intervalStart}</span>
+              <h2 className="text-[16px] font-semibold text-[#171717]">{tx("a.StaffingTraceabilityModal.staffingRequirementTraceability")}</h2>
+              <p className="text-[12px] text-[#6B6B6B]">{tx("a.StaffingTraceabilityModal.auditTrailAndErlangC")}{' '}<span className="font-semibold text-[#171717]">{intervalStart}</span>
               </p>
             </div>
           </div>
@@ -65,24 +65,24 @@ export const StaffingTraceabilityModal: React.FC<StaffingTraceabilityModalProps>
           {/* Key KPI summary bar */}
           <div className="grid grid-cols-4 gap-3 bg-[#FAFAF8] p-4 rounded-lg border border-[#E5E5E0]">
             <div>
-              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">Forecast Volume</div>
+              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">{tx("a.StaffingTraceabilityModal.forecastVolume")}</div>
               <div className="text-[20px] font-semibold text-[#171717] tabular-nums mt-0.5">{report.volume}</div>
               <div className="text-[11px] text-[#6B6B6B]">calls/interval</div>
             </div>
             <div>
-              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">Average Handle Time</div>
+              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">{tx("a.StaffingTraceabilityModal.averageHandleTime")}</div>
               <div className="text-[20px] font-semibold text-[#171717] tabular-nums mt-0.5">{report.ahtSeconds}s</div>
               <div className="text-[11px] text-[#6B6B6B]">{(report.ahtSeconds / 60).toFixed(1)} mins/call</div>
             </div>
             <div>
-              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">Required Net Staff</div>
+              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">{tx("a.StaffingTraceabilityModal.requiredNetStaff")}</div>
               <div className="text-[20px] font-semibold text-[#171717] tabular-nums mt-0.5">{report.netStaff}</div>
-              <div className="text-[11px] text-[#2A7553] font-medium">On-queue active</div>
+              <div className="text-[11px] text-[#2A7553] font-medium">{tx("a.StaffingTraceabilityModal.onQueueActive")}</div>
             </div>
             <div>
-              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">Required Gross Staff</div>
+              <div className="text-[11px] text-[#6B6B6B] font-medium uppercase">{tx("a.StaffingTraceabilityModal.requiredGrossStaff")}</div>
               <div className="text-[20px] font-semibold text-[#2A7553] tabular-nums mt-0.5">{report.grossStaff}</div>
-              <div className="text-[11px] text-[#6B6B6B]">Rostered (+Shrinkage)</div>
+              <div className="text-[11px] text-[#6B6B6B]">{tx("a.StaffingTraceabilityModal.rosteredShrinkage")}</div>
             </div>
           </div>
 
@@ -90,13 +90,13 @@ export const StaffingTraceabilityModal: React.FC<StaffingTraceabilityModalProps>
           <div>
             <h3 className="text-[13px] font-semibold text-[#171717] mb-3 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#2A7553]" />
-              <span>Step-by-Step Capacity Calculation (Auditable)</span>
+              <span>{tx("a.StaffingTraceabilityModal.stepByStepCapacityCalculation")}</span>
             </h3>
 
             <div className="space-y-3 font-mono text-[12px] bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg p-4">
               {report.stepByStepDerivation.map((step, idx) => (
                 <div key={idx} className="flex items-start gap-2 text-[#525252]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#171717] mt-1.5 flex-shrink-0"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-brand mt-1.5 flex-shrink-0"></span>
                   <span className="leading-relaxed">{step}</span>
                 </div>
               ))}
@@ -105,34 +105,34 @@ export const StaffingTraceabilityModal: React.FC<StaffingTraceabilityModalProps>
 
           {/* Breakdown parameters table */}
           <div className="border border-[#E5E5E0] rounded-lg overflow-hidden">
-            <table className="w-full text-left text-[13px]">
+            <table className="w-full text-start text-[13px]">
               <thead className="bg-[#FAFAF8] text-[#6B6B6B] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
                 <tr>
-                  <th className="p-3">Parameter</th>
-                  <th className="p-3">Model Setting</th>
-                  <th className="p-3">Influence on Required Staffing</th>
+                  <th className="p-3">{tx("a.StaffingTraceabilityModal.parameter")}</th>
+                  <th className="p-3">{tx("a.StaffingTraceabilityModal.modelSetting")}</th>
+                  <th className="p-3">{tx("a.StaffingTraceabilityModal.influenceOnRequiredStaffing")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E5E0] text-[#171717]">
                 <tr>
-                  <td className="p-3 font-medium">Traffic Intensity (A)</td>
-                  <td className="p-3 tabular-nums font-mono">{report.trafficIntensityErlangs} Erlangs</td>
-                  <td className="p-3 text-[#525252]">Base instantaneous workload arrivals</td>
+                  <td className="p-3 font-medium">{tx("a.StaffingTraceabilityModal.trafficIntensityA")}</td>
+                  <td className="p-3 tabular-nums font-mono">{tx("a.StaffingTraceabilityModal.erlangs", { trafficIntensityErlangs: report.trafficIntensityErlangs })}</td>
+                  <td className="p-3 text-[#525252]">{tx("a.StaffingTraceabilityModal.baseInstantaneousWorkloadArrivals")}</td>
                 </tr>
                 <tr>
-                  <td className="p-3 font-medium">Service Goal (SLA)</td>
+                  <td className="p-3 font-medium">{tx("a.StaffingTraceabilityModal.serviceGoalSla")}</td>
                   <td className="p-3 tabular-nums font-mono">{report.serviceGoalString}</td>
-                  <td className="p-3 text-[#525252]">Determines probability of wait and queue tail</td>
+                  <td className="p-3 text-[#525252]">{tx("a.StaffingTraceabilityModal.determinesProbabilityOfWaitAnd")}</td>
                 </tr>
                 <tr>
-                  <td className="p-3 font-medium">Target Max Occupancy</td>
+                  <td className="p-3 font-medium">{tx("a.StaffingTraceabilityModal.targetMaxOccupancy")}</td>
                   <td className="p-3 tabular-nums font-mono">{report.targetOccupancyString}</td>
-                  <td className="p-3 text-[#525252]">Enforces burnout ceiling for high-volume intervals</td>
+                  <td className="p-3 text-[#525252]">{tx("a.StaffingTraceabilityModal.enforcesBurnoutCeilingForHigh")}</td>
                 </tr>
                 <tr>
-                  <td className="p-3 font-medium">Operational Shrinkage</td>
+                  <td className="p-3 font-medium">{tx("a.StaffingTraceabilityModal.operationalShrinkage")}</td>
                   <td className="p-3 tabular-nums font-mono">{report.shrinkageString}</td>
-                  <td className="p-3 text-[#525252]">Scales net agents up by factor {report.shrinkageFactor}x</td>
+                  <td className="p-3 text-[#525252]">{tx("a.StaffingTraceabilityModal.scalesNetAgentsUpBy", { shrinkageFactor: report.shrinkageFactor })}</td>
                 </tr>
               </tbody>
             </table>
@@ -141,13 +141,11 @@ export const StaffingTraceabilityModal: React.FC<StaffingTraceabilityModalProps>
 
         {/* Footer */}
         <div className="p-3 border-t border-[#E5E5E0] bg-[#FAFAF8] flex items-center justify-between text-[12px]">
-          <span className="text-[#6B6B6B]">Engine: Erlang-C Numerical Recurrence (ISO 9001 Audited)</span>
+          <span className="text-[#6B6B6B]">{tx("a.StaffingTraceabilityModal.engineErlangCNumericalRecurrence")}</span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded bg-[#171717] hover:bg-[#333333] text-white font-medium text-[13px] transition-colors"
-          >
-            Done
-          </button>
+            className="px-4 py-1.5 rounded bg-brand hover:bg-brand-hover text-white font-medium text-[13px] transition-colors"
+          >{tx("a.StaffingTraceabilityModal.done")}</button>
         </div>
       </div>
     </div>

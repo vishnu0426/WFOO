@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { addDays, DOW, Employee, weekFloor } from '../../services/api';
 import { useApi, usePayWeek } from '../forecasting/hooks';
 
+import { t as tr } from '../../i18n';
 export type HistoryShift = {
   id: string; day: string; startTime: string; endTime: string; startSlot: number; lengthSlots: number; templateName: string | null; source: string;
   versionId: string; versionName: string; versionStatus: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'; versionSeq: number;
@@ -44,43 +45,43 @@ export const EmployeeDrawer: React.FC<{
   const initials = `${employee.firstName[0] ?? ''}${employee.lastName[0] ?? ''}`.toUpperCase();
 
   return (
-    <aside className="fixed inset-y-0 right-0 z-40 w-[400px] bg-white border-l border-[#E5E5E0] shadow-xl overflow-y-auto">
+    <aside className="fixed inset-y-0 end-0 z-40 w-[400px] bg-white border-s border-[#E5E5E0] shadow-xl overflow-y-auto">
       <div className="flex items-center gap-3 p-4 border-b border-[#E5E5E0]">
-        <div className="w-10 h-10 rounded-full bg-[#171717] text-white flex items-center justify-center text-[13px] font-semibold">{initials}</div>
+        <div className="w-10 h-10 rounded-full bg-brand text-white flex items-center justify-center text-[13px] font-semibold">{initials}</div>
         <div className="flex-1 min-w-0">
           <div className="font-semibold truncate">{employee.name}</div>
-          <div className="text-[12px] text-[#6B6B6B] font-mono">EMP-{employee.employeeNumber} · {employee.teamName ?? 'No team'}</div>
+          <div className="text-[12px] text-[#6B6B6B] font-mono">{tr("a.EmployeeDrawer.emp", { employeeNumber: employee.employeeNumber })}{' '}{employee.teamName ?? tr("a.EmployeeDrawer.noTeam")}</div>
         </div>
-        <button aria-label="Close" className="text-[#6B6B6B] hover:text-[#171717] text-[18px] leading-none px-2" onClick={onClose}>×</button>
+        <button aria-label={tr("a.EmployeeDrawer.close")} className="text-[#6B6B6B] hover:text-[#171717] text-[18px] leading-none px-2" onClick={onClose}>×</button>
       </div>
 
       <section className="p-4 space-y-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Employment metrics</div>
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tr("a.EmployeeDrawer.employmentMetrics")}</div>
         <div className="grid grid-cols-2 gap-2">
-          <Metric label="Contract" value={`${employee.weeklyContractHours}h/week`} />
-          <Metric label="Scheduled this week" value={`${scheduled.toFixed(1)}h`} tone={scheduled > employee.maxWeeklyHours ? 'bad' : undefined} />
-          <Metric label="Max overtime" value={`${Math.max(0, employee.maxWeeklyHours - employee.weeklyContractHours)}h`} />
-          <Metric label="Status" value={scheduled > employee.maxWeeklyHours ? 'OVER MAXIMUM' : 'ELIGIBLE'} tone={scheduled > employee.maxWeeklyHours ? 'bad' : 'good'} />
+          <Metric label={tr("a.EmployeeDrawer.contract")} value={`${employee.weeklyContractHours}h/week`} />
+          <Metric label={tr("a.EmployeeDrawer.scheduledThisWeek")} value={`${scheduled.toFixed(1)}h`} tone={scheduled > employee.maxWeeklyHours ? 'bad' : undefined} />
+          <Metric label={tr("a.EmployeeDrawer.maxOvertime")} value={`${Math.max(0, employee.maxWeeklyHours - employee.weeklyContractHours)}h`} />
+          <Metric label={tr("a.EmployeeDrawer.status")} value={scheduled > employee.maxWeeklyHours ? 'OVER MAXIMUM' : 'ELIGIBLE'} tone={scheduled > employee.maxWeeklyHours ? 'bad' : 'good'} />
         </div>
       </section>
 
       <section className="p-4 space-y-2 border-t border-[#E5E5E0]">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Skills & proficiencies</div>
-        {employee.skills.length === 0 && <div className="text-[12px] text-[#6B6B6B]">No skills recorded yet.</div>}
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tr("a.EmployeeDrawer.skillsProficiencies")}</div>
+        {employee.skills.length === 0 && <div className="text-[12px] text-[#6B6B6B]">{tr("a.EmployeeDrawer.noSkillsRecordedYet")}</div>}
         {employee.skills.map((s) => (
           <div key={s.skillId} className="flex items-center justify-between rounded-md border border-[#E5E5E0] px-3 py-2 text-[13px]">
             <span>{s.name}</span>
-            <span className="font-semibold">Level {s.proficiency} <span className="text-[#6B6B6B] font-normal">({PROF[s.proficiency] ?? '—'})</span></span>
+            <span className="font-semibold">{tr("a.EmployeeDrawer.level", { proficiency: s.proficiency })}{' '}<span className="text-[#6B6B6B] font-normal">({PROF[s.proficiency] ?? '—'})</span></span>
           </div>
         ))}
       </section>
 
       <section className="p-4 space-y-2 border-t border-[#E5E5E0]">
         <div className="flex items-center justify-between">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Weekly schedule distribution</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tr("a.EmployeeDrawer.weeklyScheduleDistribution")}</div>
           <div className="flex items-center gap-1 text-[12px]">
             <button className="px-2 py-0.5 rounded border border-[#E5E5E0] hover:bg-[#FAFAF8]" onClick={() => setAnchor(addDays(monday, -7))}>‹</button>
-            <button className="px-2 py-0.5 rounded border border-[#E5E5E0] hover:bg-[#FAFAF8]" onClick={() => setAnchor(day)}>Today</button>
+            <button className="px-2 py-0.5 rounded border border-[#E5E5E0] hover:bg-[#FAFAF8]" onClick={() => setAnchor(day)}>{tr("a.EmployeeDrawer.today")}</button>
             <button className="px-2 py-0.5 rounded border border-[#E5E5E0] hover:bg-[#FAFAF8]" onClick={() => setAnchor(addDays(monday, 7))}>›</button>
           </div>
         </div>
@@ -91,11 +92,11 @@ export const EmployeeDrawer: React.FC<{
             return (
               <div key={d} className={`flex items-center justify-between px-3 py-2.5 ${isToday ? 'bg-[#EAF5EF]' : ''}`}>
                 <span className={isToday ? 'font-semibold text-[#2A7553]' : dayShifts.length ? 'text-[#171717]' : 'text-[#6B6B6B]'}>
-                  {DOW[dowOf(d)]}, {new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}{isToday ? ' (Today)' : ''}
+                  {DOW[dowOf(d)]}, {new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}{isToday ? tr("a.EmployeeDrawer.today2") : ''}
                 </span>
                 {dayShifts.length
                   ? <span className={`font-mono ${isToday ? 'font-bold text-[#2A7553]' : ''}`}>{dayShifts.map((s) => `${s.startTime} – ${s.endTime}`).join(', ')}</span>
-                  : <span className="text-[#6B6B6B]">Rest Day</span>}
+                  : <span className="text-[#6B6B6B]">{tr("a.EmployeeDrawer.restDay")}</span>}
               </div>
             );
           })}

@@ -11,6 +11,7 @@ import { bad, isoDay, notFound, parse, safeCsvCell } from '../http.ts';
 import { loadGroup, todayIn } from './forecast/service.ts';
 import { adherenceFor, adherenceForMany, computeLite, intraday, summarise, teamStats, type AgentRow } from './intradayRoutes.ts';
 import { cached } from './adherenceCache.ts';
+import { bySubStatus, hhmm, intervalsOf } from './adherenceIntervals.ts';
 
 const uuid = z.string().uuid();
 const STATUSES = ['IN', 'OUT', 'UNSCHEDULED', 'IGNORED', 'UNKNOWN', 'NOT_STARTED', 'SHIFT_ENDED'] as const;
@@ -110,17 +111,49 @@ intraday.get('/adherence/agents/:employeeId', requires('intraday:read'), async (
 });
 
 const EXPORT_MAX = 200_000;
+const INTERVAL_PEOPLE_MAX = 3_000;          // an interval file has about 96 rows a person: kept to a size a spreadsheet opens
+/** The timelines of these people, a hundred at a time (each person is judged minute by minute, so this is not done for everyone at once). */
+async function timelinesOf(tenantId: string, groupId: string, day: string, ids: string[]): Promise<AgentRow[]> {
+  const out: AgentRow[] = [];
+  for (let i = 0; i < ids.length; i += 100) out.push(...await adherenceForMany(tenantId, groupId, day, ids.slice(i, i + 100)));
+  return out;
+}
 intraday.get('/adherence/export.csv', requires('intraday:read'), async (req, res) => {
   const p = me(req), f = parse(Filters, req.query);
+  const iv = parse(z.object({ interval: z.enum(['15', '30', '60']).optional() }), req.query).interval;
   const v = await view(p.tenantId, p.userId, f);
   const rows = filtered(v.scoped, f);
+  if (iv) {
+    // one row per person per interval: what was scheduled, what the person did, the phone-system state, and the scheduled/adherent minutes
+    if (rows.length > INTERVAL_PEOPLE_MAX) throw bad(`That is ${rows.length.toLocaleString('en-US')} people. An interval file is limited to ${INTERVAL_PEOPLE_MAX.toLocaleString('en-US')} people: narrow it with a team or status first.`);
+    const people = await timelinesOf(p.tenantId, f.groupId, v.day, rows.map((r) => r.employeeId));
+    const head = ['Date', 'Employee number', 'Name', 'Team', 'Interval start', 'Interval end', 'Scheduled activity', 'Actual activity', 'Phone system state', 'Scheduled minutes', 'Adherent minutes', 'Out of adherence (min)', 'Adherence %', 'Time zone'];
+    const lines = [head.join(',')];
+    for (const r of people) {
+      if (!r.timeline) continue;
+      for (const x of intervalsOf(r.timeline, Number(iv))) lines.push([v.day, r.employeeNumber, r.name, r.team ?? '', hhmm(x.from), hhmm(x.from + Number(iv)), x.scheduled, x.actual, x.subStatus, x.scheduledMin, x.adherentMin, x.outMin, x.percent ?? '', r.timezone].map(safeCsvCell).join(','));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="adherence-intervals-${v.day}.csv"`);
+    return void res.send('﻿' + lines.join('\r\n') + '\r\n');
+  }
   if (rows.length > EXPORT_MAX) throw bad(`That is ${rows.length.toLocaleString('en-US')} people. A file holds at most ${EXPORT_MAX.toLocaleString('en-US')}: narrow it with a team or status first.`);
-  const head = ['Date', 'Employee number', 'Name', 'Team', 'Shift', 'Scheduled now', 'Actual now', 'State', 'Reason', 'Since', 'Status', 'Out of adherence (min)', 'Day adherence %', 'Scheduled minutes', 'Adherent minutes'];
+  const head = ['Date', 'Employee number', 'Name', 'Team', 'Shift', 'Scheduled now', 'Actual now', 'State', 'Reason', 'Since', 'Status', 'Out of adherence (min)', 'Day adherence %', 'Scheduled minutes', 'Adherent minutes', 'Time zone'];
   const lines = [head.join(',')];
-  for (const r of rows) lines.push([v.day, r.employeeNumber, r.name, r.team ?? '', r.shift ?? '', r.scheduled, r.actual, r.state ?? '', r.reason, r.stateSince ?? '', r.status, r.outMinutes, r.dayPercent ?? '', r.scheduledMin, r.adherentMin].map(safeCsvCell).join(','));
+  for (const r of rows) lines.push([v.day, r.employeeNumber, r.name, r.team ?? '', r.shift ?? '', r.scheduled, r.actual, r.state ?? '', r.reason, r.stateSince ?? '', r.status, r.outMinutes, r.dayPercent ?? '', r.scheduledMin, r.adherentMin, r.timezone].map(safeCsvCell).join(','));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="adherence-${v.day}.csv"`);
   res.send('﻿' + lines.join('\r\n') + '\r\n');
+});
+
+/** Adherence by sub-status (the phone-system state and reason, "Not Ready / Lunch"): where the out-of-adherence time goes, for the people the filters leave. */
+intraday.get('/adherence/substatus', requires('intraday:read'), async (req, res) => {
+  const p = me(req), f = parse(Filters, req.query);
+  const v = await view(p.tenantId, p.userId, f);
+  const rows = filtered(v.scoped, f);
+  const capped = rows.slice(0, 1500);
+  const people = await timelinesOf(p.tenantId, f.groupId, v.day, capped.map((r) => r.employeeId));
+  res.json({ day: v.day, people: capped.length, of: rows.length, capped: rows.length > capped.length, rows: bySubStatus(people.flatMap((r) => (r.timeline ? [r.timeline] : []))) });
 });
 
 // ---------------------------------------------------------------- history: adherence over days

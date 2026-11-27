@@ -5,6 +5,7 @@
 import React from 'react';
 import { Input, Select } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 export type ScheduleDraft = { scheduleMin: number | null; scheduleAt: string | null; scheduleDays: number[] | null };
 export const NO_SCHEDULE: ScheduleDraft = { scheduleMin: null, scheduleAt: null, scheduleDays: null };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -45,13 +46,13 @@ export const ScheduleEditor: React.FC<{ value: ScheduleDraft; onChange: (v: Sche
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
         <Select className="!w-auto" disabled={disabled} value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-          <option value="none">Not scheduled</option>
-          <option value="repeat">Repeat every…</option>
-          <option value="daily">Every day at a set time</option>
+          <option value="none">{tr("a.ScheduleEditor.notScheduled")}</option>
+          <option value="repeat">{tr("a.ScheduleEditor.repeatEvery")}</option>
+          <option value="daily">{tr("a.ScheduleEditor.everyDayAtASet")}</option>
         </Select>
         {mode === 'repeat' && (
           <Select className="!w-auto" disabled={disabled} value={value.scheduleMin ?? 15} onChange={(e) => onChange({ ...value, scheduleMin: Number(e.target.value) })}>
-            {REPEATS.map((n) => <option key={n} value={n}>{n < 60 ? `${n} minutes` : n === 60 ? '1 hour' : `${n / 60} hours`}</option>)}
+            {REPEATS.map((n) => <option key={n} value={n}>{n < 60 ? `${n} minutes` : n === 60 ? tr("a.ScheduleEditor.1Hour") : `${n / 60} hours`}</option>)}
           </Select>
         )}
         {mode === 'daily' && (
@@ -63,14 +64,14 @@ export const ScheduleEditor: React.FC<{ value: ScheduleDraft; onChange: (v: Sche
       </div>
       {mode !== 'none' && (
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-          <span className="text-[#6B6B6B] mr-1">On</span>
+          <span className="text-[#6B6B6B] me-1">{tr("a.ScheduleEditor.on")}</span>
           {DAYS.map((name, i) => {
             const on = days.includes(i + 1);
             return <button key={name} type="button" disabled={disabled} onClick={() => toggle(i + 1)}
-              className={`px-2 py-1 rounded border text-[12px] font-semibold ${on ? 'bg-[#171717] text-white border-[#171717]' : 'bg-white text-[#6B6B6B] border-[#E5E5E0]'} disabled:opacity-50`}>{name}</button>;
+              className={`px-2 py-1 rounded border text-[12px] font-semibold ${on ? 'bg-brand text-white border-brand' : 'bg-white text-[#6B6B6B] border-[#E5E5E0]'} disabled:opacity-50`}>{name}</button>;
           })}
-          <button type="button" disabled={disabled} className="underline text-[#525252] ml-1" onClick={() => preset(WEEKDAYS)}>Weekdays</button>
-          <button type="button" disabled={disabled} className="underline text-[#525252]" onClick={() => preset(null)}>Every day</button>
+          <button type="button" disabled={disabled} className="underline text-[#525252] ms-1" onClick={() => preset(WEEKDAYS)}>{tr("a.ScheduleEditor.weekdays")}</button>
+          <button type="button" disabled={disabled} className="underline text-[#525252]" onClick={() => preset(null)}>{tr("a.ScheduleEditor.everyDay")}</button>
         </div>
       )}
     </div>

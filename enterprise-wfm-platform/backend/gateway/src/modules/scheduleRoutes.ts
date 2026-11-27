@@ -13,7 +13,9 @@ import { me, requires, type Principal } from '../auth.ts';
 import { audit } from '../audit.ts';
 import { HttpError, bad, conflict, isoDay, notFound, parse, safeCsvCell } from '../http.ts';
 import { dropCache, engine, publish } from '../infra.ts';
-import { addDays, dayRange, loadGroup, versionRecords, riskRequired, todayIn, synthesizeLongRangeRequirement } from './forecast/service.ts';
+import { allocationFactorFor } from './forecast/allocationPlan.ts';
+import { classifyIdle, idleLabel, sortIdle, type IdleRow } from './dayPeople.ts';
+import { addDays, dayRange, loadGroup, staffingWindows, versionRecords, riskRequired, todayIn, synthesizeLongRangeRequirement } from './forecast/service.ts';
 import { pickForDays } from './forecast/liveSelection.ts';
 import { hhmm } from './workforceRoutes.ts';
 import { loadPolicy } from './policyRoutes.ts';
@@ -27,6 +29,7 @@ import { checkPerson, limitsFrom, longestOffRun, premiumHours, shiftBlocked, who
 import { notify, usersOf } from '../notify.ts';
 import { analyseShortage, buildReport, crewSizeNote, evaluateSchedule, explainInterval, optimizeBreaks, staleReasons, templateUsage, underContractNote, type QShift } from './scheduleQuality.ts';
 import { loadSkillWork, splitBySkill } from './skillRequirements.ts';
+import { qualifies, type Need } from './queueNeeds.ts';
 import { draftText, guestText, sharedPeople, sharedText } from './sharedPeople.ts';
 import { boundaryFrom, historyNote, mergeCarry, netRequired, spillOver, type Boundary, type PriorShift, type PriorState } from './boundaryHistory.ts';
 import { contractFit, contractFitNote, weeklyCapHours } from './contractFit.ts';
@@ -373,26 +376,39 @@ export async function requirementFor(tenantId: string, groupId: string, days: st
     const { records } = await versionRecords(tenantId, v);
     // planning to a confidence level above 50 raises each interval to what the staffing model needs at the forecast's upper volume
     const risk = confidence > 50 ? await riskRequired(tenantId, v, confidence) : null;
-    for (const r of records) { const i = idx.get(r.day); if (i !== undefined) { required[i * SPD + r.slot] = Math.max(r.required, risk?.get(`${r.day}|${r.slot}`) ?? 0); covered.add(r.day); } }
+    const af = risk ? await allocationFactorFor(tenantId, v) : 1;       // the busy-day numbers are raised the same way the forecast's own are (records already are)
+    for (const r of records) { const i = idx.get(r.day); if (i !== undefined) { required[i * SPD + r.slot] = Math.max(r.required, af > 1 ? Math.ceil((risk?.get(`${r.day}|${r.slot}`) ?? 0) * af - 1e-9) : risk?.get(`${r.day}|${r.slot}`) ?? 0); covered.add(r.day); } }
   }
 
   const projected = new Set<string>();
   const remaining = days.filter((d) => !covered.has(d));
   if (remaining.length) {
     const lv = await withTenant(tenantId, (tx) => tx.one<any>(
-      `SELECT id, name FROM forecast_versions WHERE tenant_id = :t AND wfm_group_id = $1 AND kind = 'LONG' AND status = 'PUBLISHED' ORDER BY seq DESC LIMIT 1`, [groupId]));
+      `SELECT * FROM forecast_versions WHERE tenant_id = :t AND wfm_group_id = $1 AND kind = 'LONG' AND status = 'PUBLISHED' ORDER BY seq DESC LIMIT 1`, [groupId]));
     if (lv) {
       const { required: longReq, uncovered: longUncovered } = await synthesizeLongRangeRequirement(tenantId, groupId, lv.id, remaining);
       const longUncoveredSet = new Set(longUncovered);
+      const lf = await allocationFactorFor(tenantId, lv);             // days worked out from the long-term forecast are raised the same way
       remaining.forEach((d, ri) => {
         if (longUncoveredSet.has(d)) return;
         const i = idx.get(d)!;
-        for (let slot = 0; slot < SPD; slot++) required[i * SPD + slot] = longReq[ri * SPD + slot];
+        for (let slot = 0; slot < SPD; slot++) required[i * SPD + slot] = lf > 1 && longReq[ri * SPD + slot] > 0 ? Math.ceil(longReq[ri * SPD + slot] * lf - 1e-9) : longReq[ri * SPD + slot];
         covered.add(d); projected.add(d);
       });
     }
   }
 
+  // days worked out from a long-term forecast get the group's hours-not-forecast and minimum-staffing windows too (days from the short-term forecast already have them)
+  if (projected.size) {
+    const wins = await staffingWindows(tenantId, groupId);
+    for (const d of projected) {
+      const i = idx.get(d)!, dw = dowOf(d);
+      for (const w of wins) if (w.dow === dw) for (let slot = w.startSlot; slot < w.endSlot; slot++) {
+        const k = i * SPD + slot;
+        required[k] = w.kind === 'DEFAULT' ? w.headcount : Math.max(required[k], w.headcount);
+      }
+    }
+  }
   if (!covered.size) throw bad(v
     ? `The forecast "${v.name}" does not cover ${days[0]} to ${days.at(-1)} (it runs ${v.fromDay} to ${v.toDay}), and there is no published long-term forecast to project from either.`
     : 'There is no published short-term or long-term forecast for this group. Publish one under Forecasting first: the schedule is built to match it.');
@@ -406,8 +422,8 @@ export async function requirementFor(tenantId: string, groupId: string, days: st
  */
 export async function requirementForManual(tenantId: string, groupId: string, days: string[]) {
   const windows = await withTenant(tenantId, (tx) => tx.q<any>(
-    'SELECT day_of_week, start_slot, end_slot, headcount FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1', [groupId]));
-  if (!windows.length) throw bad('No coverage windows are set for this group. Add them under Configuration › WFM Groups before generating without a forecast.');
+    "SELECT day_of_week, start_slot, end_slot, headcount, kind FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1 AND kind IN ('MANUAL', 'FLOOR')", [groupId]));
+  if (!windows.some((w: any) => w.kind === 'MANUAL')) throw bad('No coverage windows are set for this group. Add them under Configuration › WFM Groups before generating without a forecast.');
   const byDow = new Map<number, typeof windows>();
   for (const w of windows) byDow.set(w.dayOfWeek, [...(byDow.get(w.dayOfWeek) ?? []), w]);
   const required = new Array(days.length * SPD).fill(0);
@@ -757,7 +773,7 @@ export async function runGenerate(p: Principal, b: GenInput, x: GenExtras = {}) 
   if (b.assumeRepeat && b.weeks !== 1) throw bad('"Assume the week repeats" works for one-week schedules');
   const { ctx: baseCtx, pol, skillRows } = await withTenant(p.tenantId, async (tx) => ({
     ctx: await loadCtx(tx, b.groupId, b.from, to, x.historyVersionId), pol: await loadPolicy(tx),
-    skillRows: await tx.q<{ employeeId: string; skillId: string }>('SELECT employee_id, skill_id FROM employee_skills WHERE tenant_id = :t'),
+    skillRows: await tx.q<{ employeeId: string; skillId: string; proficiency: number }>('SELECT employee_id, skill_id, proficiency FROM employee_skills WHERE tenant_id = :t'),
   }));
   const weekStart = b.weekStart ?? baseCtx.weekStart;   // asked for, else the group's pay week, else the company's
   const ctx: Ctx = { ...baseCtx, weekStart };
@@ -868,14 +884,18 @@ export async function runGenerate(p: Principal, b: GenInput, x: GenExtras = {}) 
 
   lap('load forecast');
   // requirement per skill, when the group's queues need different skills: coverage is then judged skill by skill
-  let skillSplit: { id: string; name: string; required: number[] }[] | null = null;
+  let skillSplit: { id: string; name: string; required: number[]; needs: Need[] }[] | null = null;
   if (fv && b.coverageSource !== 'MANUAL') {
     const work = await withTenant(p.tenantId, (tx) => loadSkillWork(tx, b.groupId, fv.id, days));
-    if (work) skillSplit = splitBySkill(required, work.skills.map((s) => s.work)).map((req, i) => ({ id: work.skills[i].id, name: work.skills[i].name, required: req }));
+    if (work) skillSplit = splitBySkill(required, work.skills.map((s) => s.work)).map((req, i) => ({ id: work.skills[i].id, name: work.skills[i].name, required: req, needs: work.skills[i].needs }));
   }
-  const skillIdx = new Map((skillSplit ?? []).map((s, i) => [s.id, i + 1]));
+  // a person belongs to every kind of work whose needs they meet: each skill at the level it asks (a queue that needs Swahili 3+ and Billing takes only people with both)
   const skillsOf = new Map<string, number[]>();
-  for (const r of skillRows) { const k = skillIdx.get(r.skillId); if (k) skillsOf.set(r.employeeId, [...(skillsOf.get(r.employeeId) ?? []), k]); }
+  if (skillSplit) {
+    const levels = new Map<string, Map<string, number>>();
+    for (const r of skillRows) (levels.get(r.employeeId) ?? levels.set(r.employeeId, new Map()).get(r.employeeId)!).set(r.skillId, r.proficiency);
+    skillSplit.forEach((kind, i) => { for (const [emp, lv] of levels) if (qualifies(kind.needs, (id) => lv.get(id) ?? 0)) (skillsOf.get(emp) ?? skillsOf.set(emp, []).get(emp)!).push(i + 1); });
+  }
 
   // A group too large to weigh person by person: solve a sample of each kind of person with the demand scaled to the sample's share, then give everyone else the roster of a
   // sample member of their own kind (see representatives.ts). Everyone is still checked against their own time off, availability and rules afterwards.
@@ -1293,6 +1313,33 @@ scheduling.get('/versions/:id', requires('schedule:read'), async (req, res) => {
   const v = await withTenant(p.tenantId, (tx) => loadVersion(tx, id));
   const live = await liveStats(p.tenantId, v);
   res.json({ ...verDto(v), stats: live.stats, violations: live.violations.slice(0, 200) });
+});
+
+/**
+ * The group's people who have no shift on a day of this schedule, with why (out of office, no shift that day, not in the schedule at all). For the timeline, which would otherwise show nothing for them.
+ * A page of them (names first, searchable): the count is the whole number. Informational: it does not change coverage or any figure.
+ */
+scheduling.get('/versions/:id/day-people', requires('schedule:read'), async (req, res) => {
+  const p = me(req), id = parse(uuid, req.params.id);
+  const q = parse(z.object({ day: z.string().regex(isoDay), q: z.string().trim().max(80).default(''), limit: z.coerce.number().int().min(1).max(500).default(200) }), req.query);
+  const out = await withTenant(p.tenantId, async (tx) => {
+    const v = await loadVersion(tx, id);
+    const where = `e.tenant_id = :t AND e.status = 'ACTIVE' AND (e.primary_group_id = $1 OR e.eligible_group_ids @> ARRAY[$1::uuid])
+      AND NOT EXISTS (SELECT 1 FROM schedule_shifts s WHERE s.version_id = $2 AND s.employee_id = e.id AND s.day = $3)
+      AND ($4::text = '' OR concat_ws(' ', e.first_name, e.last_name, e.employee_number) ILIKE '%' || $4 || '%')`;
+    const total = (await tx.one<{ n: number }>(`SELECT count(*)::int AS n FROM employees e WHERE ${where}`, [v.wfmGroupId, id, q.day, q.q]))!.n;
+    const rows = await tx.q<any>(
+      `SELECT e.id, e.first_name || ' ' || e.last_name AS name, e.employee_number, tm.name AS team,
+         (SELECT t.type FROM time_off t WHERE t.employee_id = e.id AND t.status = 'APPROVED' AND $3::date BETWEEN t.start_day AND t.end_day ORDER BY t.start_day LIMIT 1) AS leave_type,
+         EXISTS (SELECT 1 FROM schedule_shifts s WHERE s.version_id = $2 AND s.employee_id = e.id) AS shifts_elsewhere
+       FROM employees e LEFT JOIN teams tm ON tm.id = e.team_id WHERE ${where} ORDER BY e.last_name, e.first_name LIMIT $5`, [v.wfmGroupId, id, q.day, q.q, q.limit]);
+    return { total, rows };
+  });
+  const people: IdleRow[] = sortIdle(out.rows.map((r: any) => {
+    const reason = classifyIdle({ onLeave: !!r.leaveType, shiftsElsewhere: !!r.shiftsElsewhere });
+    return { id: r.id, name: r.name, employeeNumber: r.employeeNumber, team: r.team ?? null, reason, timeOffType: r.leaveType ?? null, label: idleLabel(reason, r.leaveType ?? null) };
+  }));
+  res.json({ day: q.day, total: out.total, shown: people.length, people });
 });
 
 scheduling.get('/versions/:id/shifts', requires('schedule:read'), async (req, res) => {

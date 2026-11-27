@@ -1,4 +1,6 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
+import { loadEnrolment, readUserMfaToken, secondFactor, signUserMfaToken } from './userMfa.ts';
+import { effectiveFor } from './themeRoutes.ts';
 import crypto from 'node:crypto';
 import { checkPassword, hashPassword } from '../passwordHash.ts';
 import { z } from 'zod';
@@ -16,7 +18,7 @@ export const publicAuth = Router();
 export const authed = Router();
 
 const DUMMY_HASH = '$2b$12$bDvbNw7qj/0du6DHal8lJumzGh/JvA/5XCy91sJfOuCVHATP9E73G';   // a cost-12 hash of nothing anyone knows: a sign-in for a name that does not exist still costs one comparison
-const Login = z.object({ tenant: z.string().optional(), workspace: z.string().optional(), username: z.string().min(1), password: z.string().min(1) });
+const Login = z.object({ tenant: z.string().optional(), workspace: z.string().optional(), username: z.string().min(1), password: z.string().min(1), mfaCapable: z.boolean().optional() });   // mfaCapable: this app can ask for the two-step code
 
 type WorkspaceMemberRow = {
   id: string; name: string; code: string; slug: string; description: string; timezone: string; currency: string;
@@ -65,12 +67,13 @@ function chooseWorkspace(list: WorkspaceMemberRow[], selector?: string): Workspa
 export async function accessOf(tenantId: string, workspaceId: string, userId: string, inTx?: Tx) {
   const read = async (tx: Tx) => {
     const rows = await tx.q<{ scopeType: string; scopeId: string; name: string | null }>(
-      `SELECT u.scope_type, u.scope_id, coalesce(s.name, r.name) AS name FROM user_scopes u LEFT JOIN sites s ON u.scope_type = 'SITE' AND s.id = u.scope_id LEFT JOIN regions r ON u.scope_type = 'REGION' AND r.id = u.scope_id
+      `SELECT u.scope_type, u.scope_id, coalesce(s.name, r.name, o.name) AS name FROM user_scopes u LEFT JOIN sites s ON u.scope_type = 'SITE' AND s.id = u.scope_id LEFT JOIN regions r ON u.scope_type = 'REGION' AND r.id = u.scope_id LEFT JOIN org_groups o ON u.scope_type = 'ORG_GROUP' AND o.id = u.scope_id
        WHERE u.tenant_id = :t AND u.user_id = $1 ORDER BY name`, [userId]);
     return {
       restricted: rows.length > 0,
       regions: rows.filter((x) => x.scopeType === 'REGION').map((x) => ({ id: x.scopeId, name: x.name ?? 'Deleted region' })),
       sites: rows.filter((x) => x.scopeType === 'SITE').map((x) => ({ id: x.scopeId, name: x.name ?? 'Deleted site' })),
+      orgGroups: rows.filter((x) => x.scopeType === 'ORG_GROUP').map((x) => ({ id: x.scopeId, name: x.name ?? 'Deleted group' })),
     };
   };
   return inTx ? read(inTx) : withWorkspace(tenantId, workspaceId, read);
@@ -104,6 +107,8 @@ async function sessionFor(tenantId: string, userId: string, workspaceId?: string
     enabledModules,
     /** what they are limited to, when they are not allowed to see the whole organisation */
     access: await accessOf(tenantId, active.id, userId),
+    /** two-step sign-in: on for this person, required by the organisation, and whether they must still set it up before anything else */
+    mfa: await (async () => { const e = await loadEnrolment(tenantId, userId); const req = !!(tenant as any).requireMfa; const agent = (await withTenant(tenantId, (tx) => tx.one<any>('SELECT role FROM users WHERE tenant_id = :t AND id = $1', [userId])))?.role === 'AGENT'; return { enabled: !!e?.enabled, required: req, setupRequired: req && !e?.enabled && !agent }; })(),
   };
 }
 
@@ -157,6 +162,16 @@ publicAuth.get('/auth/org/:code', async (req, res) => {
   res.json({ code: t.code, name: t.name });
 });
 
+/** The organisation's appearance for the sign-in page (colour, font, product name, logo), so it looks like theirs before anyone signs in. 404 for an unknown code, like the lookup above. */
+publicAuth.get('/auth/org/:code/theme', async (req, res) => {
+  await allow(req, 'org', 60);
+  const code = String(req.params.code ?? '');
+  const t = validOrgCode(code) ? (await raw<{ id: string }>('SELECT id FROM tenants WHERE lower(code) = lower($1)', [code.trim()]))[0] : undefined;
+  if (!t) throw new HttpError(404, 'ORG_UNKNOWN', ORG_UNKNOWN_MSG);
+  const { effective, logo } = await effectiveFor(t.id);
+  res.json({ brand: effective.brand, font: effective.font, productName: effective.productName, mode: effective.mode, textSize: effective.textSize, language: effective.language, logo });
+});
+
 /**
  * "Find my organisation": the person types their work email (or username) and gets the organisations that have an active account for it, to choose from.
  * It does reveal that an account exists to whoever asks, so it is rate limited and can be switched off with LOGIN_DISCOVERY=false.
@@ -179,7 +194,10 @@ publicAuth.post('/auth/login', async (req, res) => {
   // brute-force guard: 10 failures per client + username per 15 minutes
   const limitKey = `wfm:login:${req.ip}:${b.username.toLowerCase()}`;
   const tries = Number(await redis.get(limitKey).catch(() => 0)) || 0;
-  if (tries >= 10) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many failed sign-ins. Try again in 15 minutes.');
+  if (tries >= 10) {
+    const left = Math.max(1, Number(await redis.ttl(limitKey).catch(() => 900)) || 900);
+    throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Too many failed sign-ins. Try again in ${Math.ceil(left / 60)} minute${Math.ceil(left / 60) === 1 ? '' : 's'}.`, { retryAfterSec: left });
+  }
 
   const tenants = await raw<{ id: string; code: string }>('SELECT id, code FROM tenants');
   const tenant = b.tenant ? tenants.find((t) => t.code.toLowerCase() === b.tenant!.toLowerCase()) : tenants.length === 1 ? tenants[0] : undefined;
@@ -208,7 +226,15 @@ publicAuth.post('/auth/login', async (req, res) => {
     throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid username or password');
   }
   await redis.del(limitKey).catch(() => {});
-  const workspace = chooseWorkspace(await workspacesFor(tenant.id, user.id), b.workspace);
+  // an app with no screen for the code (the employee portal, the phone app) must not be sent a "code needed" answer it cannot act on
+  if (user.totpEnabled && !b.mfaCapable) throw new HttpError(400, 'MFA_NOT_SUPPORTED', 'This account uses two-step sign-in, which this app cannot ask for yet. Sign in with the administrator app, or ask an administrator to clear it.');
+  if (user.totpEnabled) { res.json({ mfaRequired: true, mfaToken: signUserMfaToken(user.id, tenant.id, b.workspace) }); return; }
+  await finishLogin(req, res, tenant, user, b.workspace);
+});
+
+/** The rest of signing in, once the password (and the code, when two-step sign-in is on) is right: choose the workspace, record the sign-in, issue the token. */
+async function finishLogin(req: Request, res: Response, tenant: { id: string }, user: any, workspaceSel: string | undefined, method = 'password') {
+  const workspace = chooseWorkspace(await workspacesFor(tenant.id, user.id), workspaceSel);
   const role = workspace.role;
   await withWorkspace(tenant.id, workspace.id, async (tx) => {
     await tx.exec('UPDATE users SET last_login_at = now() WHERE tenant_id = :t AND id = $1', [user.id]);
@@ -217,6 +243,21 @@ publicAuth.post('/auth/login', async (req, res) => {
   });
   const token = signToken({ userId: user.id, tenantId: tenant.id, workspaceId: workspace.id, role, name: user.displayName, username: user.username, mustChangePassword: !!user.mustChangePassword });
   res.json({ token, ...(await sessionFor(tenant.id, user.id, workspace.id)) });
+  void method;
+}
+
+/** The second step for people with two-step sign-in on: the code from the authenticator app, or one of the recovery codes. */
+publicAuth.post('/auth/login/mfa', async (req, res) => {
+  const b = parse(z.object({ mfaToken: z.string().min(10), code: z.string().trim().min(6).max(24) }), req.body);
+  const t = readUserMfaToken(b.mfaToken);
+  const user = await withTenant(t.tenantId, (tx) => tx.one<any>('SELECT * FROM users WHERE tenant_id = :t AND id = $1', [t.userId]));
+  if (!user || user.status !== 'ACTIVE' || !user.totpEnabled) throw new HttpError(401, 'INVALID_CODE', 'That code is not correct.');
+  const how = await secondFactor(t.tenantId, user.id, b.code);
+  if (!how) {
+    await withTenant(t.tenantId, (tx) => audit(tx, { userId: user.id, tenantId: t.tenantId, workspaceId: user.defaultWorkspaceId ?? '', role: user.role, name: user.displayName, username: user.username, jti: '' }, req, { action: 'LOGIN_FAILED', entityType: 'USER', entityId: user.id, entityName: user.username, diffSummary: 'wrong two-step code' }));
+    throw new HttpError(401, 'INVALID_CODE', 'That code is not correct.');
+  }
+  await finishLogin(req, res, { id: t.tenantId }, user, t.workspace, how);
 });
 
 const CompleteEmergencyReset = z.object({
@@ -311,9 +352,9 @@ const UserPatch = z.object({
 authed.get('/users', requires('users:read'), async (req, res) => {
   const p = me(req);
   res.json(await withTenant(p.tenantId, (tx) => tx.q(
-    `SELECT u.id, u.username, u.display_name AS user_name, u.email, u.role, u.status, u.employee_id, u.created_at, u.last_login_at,
-            coalesce((SELECT string_agg(coalesce(s.name, r.name, '?'), ', ' ORDER BY coalesce(s.name, r.name)) FROM user_scopes x LEFT JOIN sites s ON x.scope_type = 'SITE' AND s.id = x.scope_id
-                      LEFT JOIN regions r ON x.scope_type = 'REGION' AND r.id = x.scope_id WHERE x.tenant_id = u.tenant_id AND x.user_id = u.id), '') AS access
+    `SELECT u.id, u.username, u.display_name AS user_name, u.email, u.role, u.status, u.employee_id, u.created_at, u.last_login_at, u.totp_enabled AS mfa,
+            coalesce((SELECT string_agg(coalesce(s.name, r.name, o.name, '?'), ', ' ORDER BY coalesce(s.name, r.name, o.name)) FROM user_scopes x LEFT JOIN sites s ON x.scope_type = 'SITE' AND s.id = x.scope_id
+                      LEFT JOIN regions r ON x.scope_type = 'REGION' AND r.id = x.scope_id LEFT JOIN org_groups o ON x.scope_type = 'ORG_GROUP' AND o.id = x.scope_id WHERE x.tenant_id = u.tenant_id AND x.user_id = u.id), '') AS access
      FROM users u WHERE u.tenant_id = :t ORDER BY u.username`)));
 });
 
@@ -325,21 +366,23 @@ authed.get('/users/:id/access', requires('users:read'), async (req, res) => {
 authed.put('/users/:id/access', requires('users:write'), async (req, res) => {
   requireUnscoped(req);
   const p = me(req), id = parse(z.string().uuid(), req.params.id);
-  const b = parse(z.object({ regionIds: z.array(z.string().uuid()).max(100).default([]), siteIds: z.array(z.string().uuid()).max(500).default([]) }), req.body);
+  const b = parse(z.object({ regionIds: z.array(z.string().uuid()).max(100).default([]), siteIds: z.array(z.string().uuid()).max(500).default([]), orgGroupIds: z.array(z.string().uuid()).max(500).default([]) }), req.body);
   if (id === p.userId) throw bad('You cannot change your own access. Ask another administrator.');
   const out = await withTenant(p.tenantId, async (tx) => {
     const u = await tx.one<any>('SELECT username FROM users WHERE tenant_id = :t AND id = $1', [id]);
     if (!u) throw notFound('User');
     const regions = b.regionIds.length ? await tx.q<any>('SELECT id FROM regions WHERE tenant_id = :t AND id = ANY($1::uuid[])', [b.regionIds]) : [];
     const sites = b.siteIds.length ? await tx.q<any>('SELECT id FROM sites WHERE tenant_id = :t AND id = ANY($1::uuid[])', [b.siteIds]) : [];
-    if (regions.length !== new Set(b.regionIds).size || sites.length !== new Set(b.siteIds).size) throw bad('One of those regions or sites does not exist.');
+    const orgs = b.orgGroupIds.length ? await tx.q<any>('SELECT id FROM org_groups WHERE tenant_id = :t AND id = ANY($1::uuid[])', [b.orgGroupIds]) : [];
+    if (regions.length !== new Set(b.regionIds).size || sites.length !== new Set(b.siteIds).size || orgs.length !== new Set(b.orgGroupIds).size) throw bad('One of those regions, sites or organizational groups does not exist.');
     const before = await tx.q<any>('SELECT scope_type, scope_id FROM user_scopes WHERE tenant_id = :t AND user_id = $1', [id]);
     await tx.exec('DELETE FROM user_scopes WHERE tenant_id = :t AND user_id = $1', [id]);
     for (const r of new Set(b.regionIds)) await tx.exec(`INSERT INTO user_scopes (tenant_id, user_id, scope_type, scope_id, created_by) VALUES (:t, $1, 'REGION', $2, $3)`, [id, r, p.name]);
     for (const s of new Set(b.siteIds)) await tx.exec(`INSERT INTO user_scopes (tenant_id, user_id, scope_type, scope_id, created_by) VALUES (:t, $1, 'SITE', $2, $3)`, [id, s, p.name]);
+    for (const o of new Set(b.orgGroupIds)) await tx.exec(`INSERT INTO user_scopes (tenant_id, user_id, scope_type, scope_id, created_by) VALUES (:t, $1, 'ORG_GROUP', $2, $3)`, [id, o, p.name]);
     const after = await accessOf(p.tenantId, p.workspaceId, id, tx);
-    await audit(tx, p, req, { action: 'UPDATE', entityType: 'USER', entityId: id, entityName: u.username, before: { scopes: before.length }, after: { regions: after.regions.map((x) => x.name), sites: after.sites.map((x) => x.name) },
-      diffSummary: after.restricted ? 'access limited to some sites or regions' : 'access widened to the whole organisation' });
+    await audit(tx, p, req, { action: 'UPDATE', entityType: 'USER', entityId: id, entityName: u.username, before: { scopes: before.length }, after: { regions: after.regions.map((x) => x.name), sites: after.sites.map((x) => x.name), orgGroups: after.orgGroups.map((x) => x.name) },
+      diffSummary: after.restricted ? 'access limited to some sites, regions or organizational groups' : 'access widened to the whole organisation' });
     return after;
   });
   await dropUserScope(p.tenantId, id);

@@ -16,6 +16,7 @@ import { Popover } from '../common/Popover';
 import { downloadCsv, printPage } from './previewExport';
 import { Banner, Btn, Card, Empty, Field, Input, Pill, Select } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 type Form = Omit<Activity, 'id' | 'version'> & { id: string | null };
 const blank = (): Form => ({ id: null, name: '', code: '', shortCode: '', category: 'OTHER', countsAsWork: false, paid: true, shrinkage: true, ignoreAdherence: false, color: '#8AA4C8', textColor: null, status: 'ACTIVE' });
 
@@ -56,11 +57,11 @@ const PlanTable: React.FC<{ items: CopyItem[]; where: string; title: string; lin
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-end gap-3 text-[12px] print:hidden">
-        <span className="text-[#6B6B6B]">Take this list out:</span>
+        <span className="text-[#6B6B6B]">{tx("a.ActivitiesPanel.takeThisListOut")}</span>
         <button type="button" className="underline" onClick={() => downloadCsv(`${fileBase}-${day}.csv`, PLAN_HEAD, planRows(items))}>CSV</button>
-        <button type="button" className="underline" onClick={() => { if (!printPage(title, [...lines, `Prepared ${day}. Nothing has been changed yet.`], PLAN_HEAD, planRows(items))) setNotice({ kind: 'err', text: 'The browser blocked the new tab. Allow pop-ups for this site and try again.' }); }}>PDF (print)</button>
+        <button type="button" className="underline" onClick={() => { if (!printPage(title, [...lines, `Prepared ${day}. Nothing has been changed yet.`], PLAN_HEAD, planRows(items))) setNotice({ kind: 'err', text: tx("a.ActivitiesPanel.theBrowserBlockedTheNew") }); }}>{tx("a.ActivitiesPanel.pdfPrint")}</button>
       </div>
-      <div className="border border-[#E5E5E0] rounded-lg overflow-hidden"><table className="w-full text-[13px]"><thead className="bg-[#FAFAF8] text-[11px] uppercase tracking-wider text-[#6B6B6B]"><tr><th className="text-left p-2">Activity</th><th className="text-left p-2">{where}</th><th className="text-left p-2">What will happen</th></tr></thead>
+      <div className="border border-[#E5E5E0] rounded-lg overflow-hidden"><table className="w-full text-[13px]"><thead className="bg-[#FAFAF8] text-[11px] uppercase tracking-wider text-[#6B6B6B]"><tr><th className="text-start p-2">{tx("a.ActivitiesPanel.activity")}</th><th className="text-start p-2">{where}</th><th className="text-start p-2">{tx("a.ActivitiesPanel.whatWillHappen")}</th></tr></thead>
         <tbody>{items.map((i) => (
           <tr key={i.code} className="border-t border-[#F0F0EC]"><td className="p-2 font-semibold">{i.name}</td>
             <td className="p-2 text-[#525252]">{STATE_TEXT[i.state]}{i.changes.length ? ` (${i.changes.join(', ')})` : ''}</td>
@@ -111,33 +112,33 @@ const ConfigFile: React.FC<{ activities: Activity[]; onClose: () => void; onDone
   const willChange = preview ? preview.items.filter((i) => i.action !== 'SKIP').length : 0;
   return (
     <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
-      <div className="text-[13px]">Move activity definitions to another environment as a file. Export here, then import the file there. Nothing changes on import until you confirm.</div>
-      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={withRta} onChange={(e) => { setWithRta(e.target.checked); recheck(onExisting, e.target.checked); }} />Include the phone-state mapping (RTA) rows that point at the activities</label>
+      <div className="text-[13px]">{tx("a.ActivitiesPanel.moveActivityDefinitionsToAnother")}</div>
+      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={withRta} onChange={(e) => { setWithRta(e.target.checked); recheck(onExisting, e.target.checked); }} />{tx("a.ActivitiesPanel.includeThePhoneStateMapping")}</label>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="border border-[#E5E5E0] rounded-lg p-3 space-y-2">
-          <div className="text-[12px] font-semibold">Export</div>
-          <p className="text-[12px] text-[#6B6B6B]">All {activities.length} activities in this workspace, as one file.</p>
-          <Btn disabled={busy || activities.length === 0} onClick={download}>Download file</Btn>
+          <div className="text-[12px] font-semibold">{tx("a.ActivitiesPanel.export")}</div>
+          <p className="text-[12px] text-[#6B6B6B]">{tx("a.ActivitiesPanel.allActivitiesInThisWorkspace", { length: activities.length })}</p>
+          <Btn disabled={busy || activities.length === 0} onClick={download}>{tx("a.ActivitiesPanel.downloadFile")}</Btn>
         </div>
         <div className="border border-[#E5E5E0] rounded-lg p-3 space-y-2">
-          <div className="text-[12px] font-semibold">Import</div>
-          <p className="text-[12px] text-[#6B6B6B]">Into this workspace. Activities are matched by code, so importing twice never makes duplicates.</p>
-          <input type="file" accept=".json,application/json" aria-label="Configuration file" disabled={busy} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ''; }} className="text-[12px]" />
+          <div className="text-[12px] font-semibold">{tx("a.ActivitiesPanel.import")}</div>
+          <p className="text-[12px] text-[#6B6B6B]">{tx("a.ActivitiesPanel.intoThisWorkspaceActivitiesAre")}</p>
+          <input type="file" accept=".json,application/json" aria-label={tx("a.ActivitiesPanel.configurationFile")} disabled={busy} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ''; }} className="text-[12px]" />
           {fileName && <div className="text-[12px] text-[#6B6B6B]">{fileName}</div>}
         </div>
       </div>
       {preview && (
         <div className="space-y-2">
-          <Field label="If an activity is already here but different"><Select value={onExisting} onChange={(e) => { const v = e.target.value as 'SKIP' | 'OVERWRITE'; setOnExisting(v); recheck(v, withRta); }} aria-label="If it exists">
-            <option value="SKIP">Leave it as it is (safe)</option><option value="OVERWRITE">Overwrite it with the file’s settings</option></Select></Field>
-          <Banner kind={willChange ? 'ok' : 'warn'}>File{preview.file.workspace ? ` from ${preview.file.workspace}` : ''}{preview.file.exportedAt ? ` (${preview.file.exportedAt.slice(0, 10)})` : ''} into <b>{preview.target.name}</b>: {preview.summary}.{withRta ? ` ${preview.rtaRows} phone-state mapping row${preview.rtaRows === 1 ? '' : 's'} in the file (rows already here are kept).` : ''}</Banner>
-          <PlanTable items={preview.items} where="Here today" title={`Import preview: activity definitions into ${preview.target.name}`} lines={[`From file${preview.file.workspace ? ` of workspace ${preview.file.workspace}` : ''}${preview.file.exportedAt ? ` exported ${preview.file.exportedAt.slice(0, 10)}` : ''}`, preview.summary]} fileBase="activity-import-preview" />
+          <Field label={tx("a.ActivitiesPanel.ifAnActivityIsAlready")}><Select value={onExisting} onChange={(e) => { const v = e.target.value as 'SKIP' | 'OVERWRITE'; setOnExisting(v); recheck(v, withRta); }} aria-label={tx("a.ActivitiesPanel.ifItExists")}>
+            <option value="SKIP">{tx("a.ActivitiesPanel.leaveItAsItIs")}</option><option value="OVERWRITE">{tx("a.ActivitiesPanel.overwriteItWithTheFile")}</option></Select></Field>
+          <Banner kind={willChange ? 'ok' : 'warn'}>{tx("a.ActivitiesPanel.file")}{preview.file.workspace ? ` from ${preview.file.workspace}` : ''}{preview.file.exportedAt ? ` (${preview.file.exportedAt.slice(0, 10)})` : ''} into <b>{preview.target.name}</b>: {preview.summary}.{withRta ? ` ${preview.rtaRows} phone-state mapping row${preview.rtaRows === 1 ? '' : 's'} in the file (rows already here are kept).` : ''}</Banner>
+          <PlanTable items={preview.items} where="Here today" title={tx("a.ActivitiesPanel.importPreviewActivityDefinitionsInto", { name: preview.target.name })} lines={[`From file${preview.file.workspace ? ` of workspace ${preview.file.workspace}` : ''}${preview.file.exportedAt ? ` exported ${preview.file.exportedAt.slice(0, 10)}` : ''}`, preview.summary]} fileBase="activity-import-preview" />
         </div>
       )}
       {error && <Banner kind="err">{error}</Banner>}
       <div className="flex gap-2 sticky bottom-0 bg-white border-t border-[#F0F0EC] pt-3 -mb-1">
-        {preview && <Btn variant="primary" disabled={busy || (willChange === 0 && !(withRta && preview.rtaRows > 0))} onClick={go}>Import now</Btn>}
-        <Btn onClick={onClose}>Close</Btn>
+        {preview && <Btn variant="primary" disabled={busy || (willChange === 0 && !(withRta && preview.rtaRows > 0))} onClick={go}>{tx("a.ActivitiesPanel.importNow")}</Btn>}
+        <Btn onClick={onClose}>{tx("a.ActivitiesPanel.close")}</Btn>
       </div>
     </div>
   );
@@ -167,19 +168,19 @@ const CopyToWorkspace: React.FC<{ activities: Activity[]; onClose: () => void }>
   const willChange = preview ? preview.items.filter((i) => i.action !== 'SKIP').length : 0;
   return (
     <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
-      <div className="text-[13px]">Copy activity definitions into another workspace. Nothing changes until you confirm, and activities are matched by their code, so copying twice never makes duplicates.</div>
+      <div className="text-[13px]">{tx("a.ActivitiesPanel.copyActivityDefinitionsIntoAnother")}</div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Copy into"><Select value={target} onChange={(e) => change(() => setTarget(e.target.value))} aria-label="Target workspace">
-          <option value="">Choose a workspace…</option>{targets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        <Field label={tx("a.ActivitiesPanel.copyInto")}><Select value={target} onChange={(e) => change(() => setTarget(e.target.value))} aria-label={tx("a.ActivitiesPanel.targetWorkspace")}>
+          <option value="">{tx("a.ActivitiesPanel.chooseAWorkspace")}</option>{targets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </Select></Field>
-        <Field label="If an activity is already there but different">
-          <Select value={onExisting} onChange={(e) => change(() => setOnExisting(e.target.value as 'SKIP' | 'OVERWRITE'))} aria-label="If it exists">
-            <option value="SKIP">Leave it as it is (safe)</option><option value="OVERWRITE">Overwrite it with this workspace’s settings</option>
+        <Field label={tx("a.ActivitiesPanel.ifAnActivityIsAlready2")}>
+          <Select value={onExisting} onChange={(e) => change(() => setOnExisting(e.target.value as 'SKIP' | 'OVERWRITE'))} aria-label={tx("a.ActivitiesPanel.ifItExists")}>
+            <option value="SKIP">{tx("a.ActivitiesPanel.leaveItAsItIs")}</option><option value="OVERWRITE">{tx("a.ActivitiesPanel.overwriteItWithThisWorkspace")}</option>
           </Select></Field>
       </div>
       <div>
-        <div className="flex items-center justify-between"><div className="text-[12px] font-semibold mb-1.5">Which activities ({picked.size} of {activities.length})</div>
-          <span className="text-[12px]"><button type="button" className="underline mr-3" onClick={() => change(() => setPicked(new Set(activities.map((a) => a.id))))}>All</button><button type="button" className="underline" onClick={() => change(() => setPicked(new Set()))}>None</button></span></div>
+        <div className="flex items-center justify-between"><div className="text-[12px] font-semibold mb-1.5">{tx("a.ActivitiesPanel.whichActivitiesOf", { size: picked.size, length: activities.length })}</div>
+          <span className="text-[12px]"><button type="button" className="underline me-3" onClick={() => change(() => setPicked(new Set(activities.map((a) => a.id))))}>{tx("a.ActivitiesPanel.all")}</button><button type="button" className="underline" onClick={() => change(() => setPicked(new Set()))}>{tx("a.ActivitiesPanel.none")}</button></span></div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-1.5 max-h-48 overflow-auto text-[13px]">
           {activities.map((a) => (
             <label key={a.id} className="flex items-center gap-2"><input type="checkbox" checked={picked.has(a.id)} onChange={(e) => change(() => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; }))} />
@@ -187,18 +188,18 @@ const CopyToWorkspace: React.FC<{ activities: Activity[]; onClose: () => void }>
           ))}
         </div>
       </div>
-      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={withRta} onChange={(e) => change(() => setWithRta(e.target.checked))} />Also copy the phone-state mapping (RTA) rows that point at these activities</label>
+      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={withRta} onChange={(e) => change(() => setWithRta(e.target.checked))} />{tx("a.ActivitiesPanel.alsoCopyThePhoneState")}</label>
       {preview && (
         <div className="space-y-2">
-          <Banner kind={willChange ? 'ok' : 'warn'}>Into <b>{preview.target.name}</b>: {preview.summary}.{withRta ? ` ${preview.rtaRows} phone-state mapping row${preview.rtaRows === 1 ? '' : 's'} considered (rows already there are kept).` : ''}</Banner>
-          <PlanTable items={preview.items} where="In the other workspace" title={`Copy preview: activity definitions into ${preview.target.name}`} lines={[preview.summary]} fileBase="activity-copy-preview" />
+          <Banner kind={willChange ? 'ok' : 'warn'}>{tx("a.ActivitiesPanel.into")}{' '}<b>{preview.target.name}</b>: {preview.summary}.{withRta ? ` ${preview.rtaRows} phone-state mapping row${preview.rtaRows === 1 ? '' : 's'} considered (rows already there are kept).` : ''}</Banner>
+          <PlanTable items={preview.items} where="In the other workspace" title={tx("a.ActivitiesPanel.copyPreviewActivityDefinitionsInto", { name: preview.target.name })} lines={[preview.summary]} fileBase="activity-copy-preview" />
         </div>
       )}
       {error && <Banner kind="err">{error}</Banner>}
       <div className="flex gap-2 sticky bottom-0 bg-white border-t border-[#F0F0EC] pt-3 -mb-1">
-        <Btn disabled={busy || !target || picked.size === 0} onClick={check}>{preview ? 'Check again' : 'See what would happen'}</Btn>
-        <Btn variant="primary" disabled={busy || !preview || willChange === 0 && !(withRta && preview.rtaRows > 0)} onClick={go}>Copy now</Btn>
-        <Btn onClick={onClose}>Cancel</Btn>
+        <Btn disabled={busy || !target || picked.size === 0} onClick={check}>{preview ? tx("a.ActivitiesPanel.checkAgain") : tx("a.ActivitiesPanel.seeWhatWouldHappen")}</Btn>
+        <Btn variant="primary" disabled={busy || !preview || willChange === 0 && !(withRta && preview.rtaRows > 0)} onClick={go}>{tx("a.ActivitiesPanel.copyNow")}</Btn>
+        <Btn onClick={onClose}>{tx("a.ActivitiesPanel.cancel")}</Btn>
       </div>
     </div>
   );
@@ -255,28 +256,28 @@ export const ActivitiesPanel: React.FC = () => {
   };
 
   const companyCols = useMemo<ColDef<Activity>[]>(() => [
-    { headerName: 'Activity', field: 'name', flex: 1.4, minWidth: 180, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <div className="leading-tight py-1"><div className="font-semibold">{p.data.name}</div><div className="text-[11px] font-mono text-[#6B6B6B]">{p.data.code}</div></div> },
-    { headerName: 'Type', field: 'category', width: 130, valueFormatter: (p) => ACTIVITY_CATEGORY_LABEL[p.value as Activity['category']] },
-    { headerName: 'Label', field: 'shortCode', width: 100, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && swatch(p.data) },
-    { headerName: 'Queue work', field: 'countsAsWork', width: 150, editable: w, cellRenderer: 'agCheckboxCellRenderer', cellEditor: 'agCheckboxCellEditor',
+    { headerName: tx("a.ActivitiesPanel.activity"), field: 'name', flex: 1.4, minWidth: 180, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <div className="leading-tight py-1"><div className="font-semibold">{p.data.name}</div><div className="text-[11px] font-mono text-[#6B6B6B]">{p.data.code}</div></div> },
+    { headerName: tx("a.ActivitiesPanel.type"), field: 'category', width: 130, valueFormatter: (p) => ACTIVITY_CATEGORY_LABEL[p.value as Activity['category']] },
+    { headerName: tx("a.ActivitiesPanel.label"), field: 'shortCode', width: 100, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && swatch(p.data) },
+    { headerName: tx("a.ActivitiesPanel.queueWork"), field: 'countsAsWork', width: 150, editable: w, cellRenderer: 'agCheckboxCellRenderer', cellEditor: 'agCheckboxCellEditor',
       onCellValueChanged: (e) => e.data && toggleField(e.data, 'countsAsWork', !!e.newValue) },
-    { headerName: 'Shrinkage', field: 'shrinkage', width: 150, editable: w, cellRenderer: 'agCheckboxCellRenderer', cellEditor: 'agCheckboxCellEditor',
+    { headerName: tx("a.ActivitiesPanel.shrinkage"), field: 'shrinkage', width: 150, editable: w, cellRenderer: 'agCheckboxCellRenderer', cellEditor: 'agCheckboxCellEditor',
       onCellValueChanged: (e) => e.data && toggleField(e.data, 'shrinkage', !!e.newValue) },
-    { headerName: 'Adherence', field: 'ignoreAdherence', width: 130, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <Pill tone={p.data.ignoreAdherence ? 'neutral' : 'good'}>{p.data.ignoreAdherence ? 'Ignored' : 'Tracked'}</Pill> },
-    { headerName: 'Paid', field: 'paid', width: 100, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <Pill tone={p.data.paid ? 'good' : 'neutral'}>{p.data.paid ? 'Paid' : 'Unpaid'}</Pill> },
-    { headerName: 'Status', field: 'status', width: 110, valueFormatter: (p) => (p.value === 'ACTIVE' ? 'Active' : 'Inactive') },
-    ...(w ? [{ headerName: '', width: 120, sortable: false, filter: false, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <span className="whitespace-nowrap"><button className="text-[12px] underline mr-3" onClick={() => edit(p.data!)}>Edit</button><button className="text-[12px] text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => del(p.data!)}>Delete</button></span> } as ColDef<Activity>] : []),
+    { headerName: tx("a.ActivitiesPanel.adherence"), field: 'ignoreAdherence', width: 130, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <Pill tone={p.data.ignoreAdherence ? 'neutral' : 'good'}>{p.data.ignoreAdherence ? tx("a.ActivitiesPanel.ignored") : tx("a.ActivitiesPanel.tracked")}</Pill> },
+    { headerName: tx("a.ActivitiesPanel.paid"), field: 'paid', width: 100, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <Pill tone={p.data.paid ? 'good' : 'neutral'}>{p.data.paid ? tx("a.ActivitiesPanel.paid") : tx("a.ActivitiesPanel.unpaid")}</Pill> },
+    { headerName: tx("a.ActivitiesPanel.status"), field: 'status', width: 110, valueFormatter: (p) => (p.value === 'ACTIVE' ? 'Active' : 'Inactive') },
+    ...(w ? [{ headerName: '', width: 120, sortable: false, filter: false, cellRenderer: (p: ICellRendererParams<Activity>) => p.data && <span className="whitespace-nowrap"><button className="text-[12px] underline me-3" onClick={() => edit(p.data!)}>{tx("a.ActivitiesPanel.edit")}</button><button className="text-[12px] text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => del(p.data!)}>{tx("a.ActivitiesPanel.delete")}</button></span> } as ColDef<Activity>] : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [w, list.data]);
 
   const groupCols = useMemo<ColDef<GroupActivity>[]>(() => [
-    { headerName: 'Activity', field: 'name', flex: 1.4, minWidth: 180, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <div className="leading-tight py-1"><div className="font-semibold">{p.data.name}</div><div className="text-[11px] font-mono text-[#6B6B6B]">{p.data.code}</div></div> },
-    { headerName: 'Label', field: 'shortCode', width: 100, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && swatch(p.data) },
-    { headerName: 'Used here', field: 'enabled', width: 130, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <Pill tone={p.data.enabled ? 'good' : 'neutral'}>{p.data.enabled ? 'Yes' : 'Switched off'}</Pill> },
-    { headerName: 'Shrinkage', field: 'shrinkage', width: 140, valueFormatter: (p) => (p.value ? 'Counts' : 'No') },
-    { headerName: 'Paid', field: 'paid', width: 110, valueFormatter: (p) => (p.value ? 'Paid' : 'Unpaid') },
-    { headerName: 'Setting', field: 'overridden', width: 140, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <Pill tone={p.data.overridden ? 'warn' : 'neutral'}>{p.data.overridden ? 'This group only' : 'Company'}</Pill> },
-    ...(w ? [{ headerName: '', width: 130, sortable: false, filter: false, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <span className="whitespace-nowrap"><button className="text-[12px] underline mr-3" onClick={() => { setError(''); setF(null); setO({ activity: p.data!, enabled: p.data!.enabled, shrinkage: p.data!.overridden && p.data!.shrinkage !== p.data!.companyShrinkage ? (p.data!.shrinkage ? 'yes' : 'no') : 'company', paid: p.data!.overridden && p.data!.paid !== p.data!.companyPaid ? (p.data!.paid ? 'yes' : 'no') : 'company' }); }}>Change</button>{p.data.overridden && <button className="text-[12px] text-[#6B6B6B] hover:text-[#171717]" onClick={() => reset(p.data!)}>Reset</button>}</span> } as ColDef<GroupActivity>] : []),
+    { headerName: tx("a.ActivitiesPanel.activity"), field: 'name', flex: 1.4, minWidth: 180, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <div className="leading-tight py-1"><div className="font-semibold">{p.data.name}</div><div className="text-[11px] font-mono text-[#6B6B6B]">{p.data.code}</div></div> },
+    { headerName: tx("a.ActivitiesPanel.label"), field: 'shortCode', width: 100, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && swatch(p.data) },
+    { headerName: tx("a.ActivitiesPanel.usedHere"), field: 'enabled', width: 130, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <Pill tone={p.data.enabled ? 'good' : 'neutral'}>{p.data.enabled ? tx("a.ActivitiesPanel.yes") : tx("a.ActivitiesPanel.switchedOff")}</Pill> },
+    { headerName: tx("a.ActivitiesPanel.shrinkage"), field: 'shrinkage', width: 140, valueFormatter: (p) => (p.value ? 'Counts' : 'No') },
+    { headerName: tx("a.ActivitiesPanel.paid"), field: 'paid', width: 110, valueFormatter: (p) => (p.value ? 'Paid' : 'Unpaid') },
+    { headerName: tx("a.ActivitiesPanel.setting"), field: 'overridden', width: 140, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <Pill tone={p.data.overridden ? 'warn' : 'neutral'}>{p.data.overridden ? tx("a.ActivitiesPanel.thisGroupOnly") : tx("a.ActivitiesPanel.company")}</Pill> },
+    ...(w ? [{ headerName: '', width: 130, sortable: false, filter: false, cellRenderer: (p: ICellRendererParams<GroupActivity>) => p.data && <span className="whitespace-nowrap"><button className="text-[12px] underline me-3" onClick={() => { setError(''); setF(null); setO({ activity: p.data!, enabled: p.data!.enabled, shrinkage: p.data!.overridden && p.data!.shrinkage !== p.data!.companyShrinkage ? (p.data!.shrinkage ? 'yes' : 'no') : 'company', paid: p.data!.overridden && p.data!.paid !== p.data!.companyPaid ? (p.data!.paid ? 'yes' : 'no') : 'company' }); }}>{tx("a.ActivitiesPanel.change")}</button>{p.data.overridden && <button className="text-[12px] text-[#6B6B6B] hover:text-[#171717]" onClick={() => reset(p.data!)}>{tx("a.ActivitiesPanel.reset")}</button>}</span> } as ColDef<GroupActivity>] : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [w, scope]);
 
@@ -285,23 +286,23 @@ export const ActivitiesPanel: React.FC = () => {
   const empty = list.data !== null && list.data.length === 0;
 
   return (
-    <Card title="Activity definitions" sub="One company list says what each kind of time means. Pick a WFM group to switch an activity off for it, or change how shrinkage and pay treat it in that group."
+    <Card title={tx("a.ActivitiesPanel.activityDefinitions")} sub={tx("a.ActivitiesPanel.oneCompanyListSaysWhat")}
       actions={<div className="flex flex-wrap items-center justify-end gap-2">
-        <Select value={scope} onChange={(e) => { setScope(e.target.value); setF(null); setO(null); }} aria-label="Show settings for" className="!w-auto min-w-[14rem]">
-          <option value="">Company list (all groups)</option>
-          {groups.map((g) => <option key={g.id} value={g.id}>Settings for: {g.name}</option>)}
+        <Select value={scope} onChange={(e) => { setScope(e.target.value); setF(null); setO(null); }} aria-label={tx("a.ActivitiesPanel.showSettingsFor")} className="!w-auto min-w-[14rem]">
+          <option value="">{tx("a.ActivitiesPanel.companyListAllGroups")}</option>
+          {groups.map((g) => <option key={g.id} value={g.id}>{tx("a.ActivitiesPanel.settingsFor", { name: g.name })}</option>)}
         </Select>
         {w && !scope && <>
-          {empty && <Btn onClick={addStandard}>Add a standard set</Btn>}
-          <Popover label="More" align="right" width={250}>
+          {empty && <Btn onClick={addStandard}>{tx("a.ActivitiesPanel.addAStandardSet")}</Btn>}
+          <Popover label={tx("a.ActivitiesPanel.more")} align="right" width={250}>
             {(close) => (
               <div className="flex flex-col gap-1 text-[13px]">
-                {!empty && <button type="button" className="text-left rounded px-2 py-1.5 hover:bg-[#FAFAF8]" onClick={() => { close(); setF(null); setO(null); setFiling(false); setCopying(true); }}>Copy to another workspace…</button>}
-                <button type="button" className="text-left rounded px-2 py-1.5 hover:bg-[#FAFAF8]" onClick={() => { close(); setF(null); setO(null); setCopying(false); setFiling(true); }}>Export / import file…</button>
+                {!empty && <button type="button" className="text-start rounded px-2 py-1.5 hover:bg-[#FAFAF8]" onClick={() => { close(); setF(null); setO(null); setFiling(false); setCopying(true); }}>{tx("a.ActivitiesPanel.copyToAnotherWorkspace")}</button>}
+                <button type="button" className="text-start rounded px-2 py-1.5 hover:bg-[#FAFAF8]" onClick={() => { close(); setF(null); setO(null); setCopying(false); setFiling(true); }}>{tx("a.ActivitiesPanel.exportImportFile")}</button>
               </div>
             )}
           </Popover>
-          <Btn variant="primary" onClick={() => { setError(''); setO(null); setCopying(false); setFiling(false); setF(blank()); }}><Plus className="w-3.5 h-3.5" />Add activity</Btn>
+          <Btn variant="primary" onClick={() => { setError(''); setO(null); setCopying(false); setFiling(false); setF(blank()); }}><Plus className="w-3.5 h-3.5" />{tx("a.ActivitiesPanel.addActivity")}</Btn>
         </>}
       </div>}>
       {copying && !scope && !!list.data?.length && <CopyToWorkspace activities={list.data} onClose={() => setCopying(false)} />}
@@ -309,43 +310,43 @@ export const ActivitiesPanel: React.FC = () => {
       {f && !scope && (
         <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="md:col-span-2"><Field label="Name"><Input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Team meeting" /></Field></div>
-            <Field label="Type" hint="Schedules match on this: a break state only fits a scheduled break"><Select value={f.category} onChange={(e) => set('category', e.target.value as Activity['category'])}>{Object.entries(ACTIVITY_CATEGORY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-            <Field label="Short label" hint="Up to 4 characters, shown on the schedule"><Input maxLength={4} value={f.shortCode} onChange={(e) => set('shortCode', e.target.value.toUpperCase())} /></Field>
-            <Field label="Counts as queue work?"><Select value={f.countsAsWork ? 'yes' : 'no'} onChange={yn('countsAsWork')}><option value="no">No, the person is off the queue</option><option value="yes">Yes, they are available for contacts</option></Select></Field>
-            <Field label="Counts as shrinkage?"><Select value={f.shrinkage ? 'yes' : 'no'} onChange={yn('shrinkage')}><option value="yes">Yes, it reduces available time</option><option value="no">No</option></Select></Field>
-            <Field label="Paid?"><Select value={f.paid ? 'yes' : 'no'} onChange={yn('paid')}><option value="yes">Paid</option><option value="no">Unpaid</option></Select></Field>
-            <Field label="Real-time adherence" hint="Ignored time is never counted as out of adherence"><Select value={f.ignoreAdherence ? 'yes' : 'no'} onChange={yn('ignoreAdherence')}><option value="no">Track it</option><option value="yes">Ignore it</option></Select></Field>
-            <Field label="Colour"><Input type="color" value={f.color} onChange={(e) => set('color', e.target.value)} className="h-9 p-1" /></Field>
-            <Field label="Text colour" hint="Auto picks black or white for contrast against the colour above">
+            <div className="md:col-span-2"><Field label={tx("a.ActivitiesPanel.name")}><Input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={tx("a.ActivitiesPanel.eGTeamMeeting")} /></Field></div>
+            <Field label={tx("a.ActivitiesPanel.type")} hint={tx("a.ActivitiesPanel.schedulesMatchOnThisA")}><Select value={f.category} onChange={(e) => set('category', e.target.value as Activity['category'])}>{Object.entries(ACTIVITY_CATEGORY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+            <Field label={tx("a.ActivitiesPanel.shortLabel")} hint={tx("a.ActivitiesPanel.upTo4CharactersShown")}><Input maxLength={4} value={f.shortCode} onChange={(e) => set('shortCode', e.target.value.toUpperCase())} /></Field>
+            <Field label={tx("a.ActivitiesPanel.countsAsQueueWork")}><Select value={f.countsAsWork ? 'yes' : 'no'} onChange={yn('countsAsWork')}><option value="no">{tx("a.ActivitiesPanel.noThePersonIsOff")}</option><option value="yes">{tx("a.ActivitiesPanel.yesTheyAreAvailableFor")}</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.countsAsShrinkage")}><Select value={f.shrinkage ? 'yes' : 'no'} onChange={yn('shrinkage')}><option value="yes">{tx("a.ActivitiesPanel.yesItReducesAvailableTime")}</option><option value="no">{tx("a.ActivitiesPanel.no")}</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.paid2")}><Select value={f.paid ? 'yes' : 'no'} onChange={yn('paid')}><option value="yes">{tx("a.ActivitiesPanel.paid")}</option><option value="no">{tx("a.ActivitiesPanel.unpaid")}</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.realTimeAdherence")} hint={tx("a.ActivitiesPanel.ignoredTimeIsNeverCounted")}><Select value={f.ignoreAdherence ? 'yes' : 'no'} onChange={yn('ignoreAdherence')}><option value="no">{tx("a.ActivitiesPanel.trackIt")}</option><option value="yes">{tx("a.ActivitiesPanel.ignoreIt")}</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.colour")}><Input type="color" value={f.color} onChange={(e) => set('color', e.target.value)} className="h-9 p-1" /></Field>
+            <Field label={tx("a.ActivitiesPanel.textColour")} hint={tx("a.ActivitiesPanel.autoPicksBlackOrWhite")}>
               <div className="flex items-center gap-2">
-                <label className="flex items-center gap-1.5 text-[12px] text-[#171717]"><input type="checkbox" checked={f.textColor === null} onChange={(e) => set('textColor', e.target.checked ? null : textFor(f.color))} />Auto</label>
+                <label className="flex items-center gap-1.5 text-[12px] text-[#171717]"><input type="checkbox" checked={f.textColor === null} onChange={(e) => set('textColor', e.target.checked ? null : textFor(f.color))} />{tx("a.ActivitiesPanel.auto")}</label>
                 {f.textColor !== null && <Input type="color" value={f.textColor} onChange={(e) => set('textColor', e.target.value)} className="h-9 p-1" />}
               </div>
             </Field>
-            <Field label="Status"><Select value={f.status} onChange={(e) => set('status', e.target.value as Form['status'])}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.status")}><Select value={f.status} onChange={(e) => set('status', e.target.value as Form['status'])}><option value="ACTIVE">{tx("a.ActivitiesPanel.active")}</option><option value="INACTIVE">{tx("a.ActivitiesPanel.inactive")}</option></Select></Field>
           </div>
           {error && <Banner kind="err">{error}</Banner>}
-          <div className="flex gap-2"><Btn variant="primary" disabled={!f.name.trim()} onClick={save}>Save activity</Btn><Btn onClick={() => setF(null)}>Cancel</Btn></div>
+          <div className="flex gap-2"><Btn variant="primary" disabled={!f.name.trim()} onClick={save}>{tx("a.ActivitiesPanel.saveActivity")}</Btn><Btn onClick={() => setF(null)}>{tx("a.ActivitiesPanel.cancel")}</Btn></div>
         </div>
       )}
       {o && scope && (
         <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
           <div className="text-[13px]"><b>{o.activity.name}</b> in <b>{groupName}</b>. Anything left on “Company setting” follows the company list.</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Field label="Used in this group?"><Select value={o.enabled ? 'yes' : 'no'} onChange={(e) => setO({ ...o, enabled: e.target.value === 'yes' })}><option value="yes">Yes</option><option value="no">No, switch it off here</option></Select></Field>
-            <Field label="Counts as shrinkage?"><Select value={o.shrinkage} onChange={(e) => setO({ ...o, shrinkage: e.target.value as Tri })}><option value="company">Company setting ({o.activity.companyShrinkage ? 'counts' : 'no'})</option><option value="yes">Counts</option><option value="no">Does not count</option></Select></Field>
-            <Field label="Paid?"><Select value={o.paid} onChange={(e) => setO({ ...o, paid: e.target.value as Tri })}><option value="company">Company setting ({o.activity.companyPaid ? 'paid' : 'unpaid'})</option><option value="yes">Paid</option><option value="no">Unpaid</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.usedInThisGroup")}><Select value={o.enabled ? 'yes' : 'no'} onChange={(e) => setO({ ...o, enabled: e.target.value === 'yes' })}><option value="yes">{tx("a.ActivitiesPanel.yes")}</option><option value="no">{tx("a.ActivitiesPanel.noSwitchItOffHere")}</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.countsAsShrinkage")}><Select value={o.shrinkage} onChange={(e) => setO({ ...o, shrinkage: e.target.value as Tri })}><option value="company">{tx("a.ActivitiesPanel.companySetting")}{o.activity.companyShrinkage ? 'counts' : 'no'})</option><option value="yes">{tx("a.ActivitiesPanel.counts")}</option><option value="no">{tx("a.ActivitiesPanel.doesNotCount")}</option></Select></Field>
+            <Field label={tx("a.ActivitiesPanel.paid2")}><Select value={o.paid} onChange={(e) => setO({ ...o, paid: e.target.value as Tri })}><option value="company">{tx("a.ActivitiesPanel.companySetting")}{o.activity.companyPaid ? 'paid' : 'unpaid'})</option><option value="yes">{tx("a.ActivitiesPanel.paid")}</option><option value="no">{tx("a.ActivitiesPanel.unpaid")}</option></Select></Field>
           </div>
           {error && <Banner kind="err">{error}</Banner>}
-          <div className="flex gap-2"><Btn variant="primary" onClick={saveOverride}>Save for {groupName}</Btn><Btn onClick={() => setO(null)}>Cancel</Btn></div>
+          <div className="flex gap-2"><Btn variant="primary" onClick={saveOverride}>{tx("a.ActivitiesPanel.saveFor", { groupName })}</Btn><Btn onClick={() => setO(null)}>{tx("a.ActivitiesPanel.cancel")}</Btn></div>
         </div>
       )}
       {(list.error || perGroup.error) && <Banner kind="err">{list.error || perGroup.error}</Banner>}
       {list.data === null && !f
         ? (list.error ? <LoadFailed what="the activities" error={list.error} reload={list.reload} /> : <Waiting what="the activities" shape="table" reload={list.reload} />)
         : empty && !f
-        ? <Empty title="No activities yet">{w ? 'Add the kinds of time you schedule (breaks, meals, training, coaching), or start from a standard set. Then choose a group above to tailor the list for it.' : 'Ask an administrator to define them.'}</Empty>
+        ? <Empty title={tx("a.ActivitiesPanel.noActivitiesYet")}>{w ? tx("a.ActivitiesPanel.addTheKindsOfTime") : tx("a.ActivitiesPanel.askAnAdministratorToDefine")}</Empty>
         : scope
           ? <Grid<GroupActivity> rowData={perGroup.data ?? []} columnDefs={groupCols} defaultColDef={{ sortable: true, resizable: true, filter: true }} loading={perGroup.loading} rowHeight={48} height={Math.min(460, 90 + (perGroup.data?.length ?? 1) * 48)} />
           : !!list.data?.length && <Grid<Activity> rowData={list.data} columnDefs={companyCols} defaultColDef={{ sortable: true, resizable: true, filter: true }} loading={list.loading} rowHeight={48} height={Math.min(460, 90 + list.data.length * 48)} />}

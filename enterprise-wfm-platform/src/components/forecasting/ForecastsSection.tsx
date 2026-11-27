@@ -19,6 +19,7 @@ import { CompareDrawer } from "./CompareVersions";
 import { RefreshPanel } from "./RefreshPanel";
 import { PageHeader, PrimaryButton, Select, StatusPill, Toolbar } from "../wfm/app-shell";
 
+import { t as tx } from '../../i18n';
 const wapeTone = (w: number | null) => (w === null ? "text-subtle-foreground" : w < 7 ? "text-success" : w < 9 ? "text-warning" : "text-critical");
 const modelName = (m?: string | null) => (m ? (m === "mixed" ? "Mixed by queue" : MODEL_LABEL[m] ?? m) : "–");
 const customName = (n: string) => !/^(Short|Long)-term v\d+/.test(n);
@@ -76,7 +77,7 @@ export function ForecastsSection() {
       else if (a === "compare") { const b = defaultBase(v, members); if (b) setCmp({ v, members, base: b.id }); }
       else if (a === "submit") await post(v, "submit", {}, `Submitted v${v.seq} for approval. It is now locked: approve it, or return it to draft.`);
       else if (a === "approve") await post(v, "approve", {}, `Approved v${v.seq}. Publish it to drive the schedule.`);
-      else if (a === "clone") { setBusy(true); const c = await api<VersionMeta>(`/forecast/versions/${v.id}/clone`, { method: "POST" }); setNotice({ kind: "ok", text: `Created ${c.name}. Adjust it, then submit it for approval.` }); await refresh(); setOpen((o) => new Set(o).add(`${v.wfmGroupId}|${v.kind}`)); setBusy(false); }
+      else if (a === "clone") { setBusy(true); const c = await api<VersionMeta>(`/forecast/versions/${v.id}/clone`, { method: "POST" }); setNotice({ kind: "ok", text: tx("a.ForecastsSection.createdAdjustItThenSubmit", { name: c.name }) }); await refresh(); setOpen((o) => new Set(o).add(`${v.wfmGroupId}|${v.kind}`)); setBusy(false); }
       else if (a === "export") await download(`/forecast/versions/${v.id}/export.csv`, `forecast-v${v.seq}.csv`);
       else { setError(""); setPending({ kind: a === "publish" ? "publish" : a === "return" ? "return" : a === "archive" ? "archive" : a === "withdraw" ? "withdraw" : "delete", v }); }
     } catch (e: any) { setBusy(false); setNotice({ kind: "err", text: e.message }); }
@@ -89,7 +90,7 @@ export function ForecastsSection() {
     else if (kind === "withdraw") await post(v, "withdraw", { reason }, `Withdrew v${v.seq}. It is archived and kept: you can clone it, or delete it from its menu.`);
     else {
       setBusy(true); setError("");
-      try { await api(`/forecast/versions/${v.id}`, { method: "DELETE" }); setPending(null); setNotice({ kind: "ok", text: `Deleted v${v.seq}.` }); await refresh(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+      try { await api(`/forecast/versions/${v.id}`, { method: "DELETE" }); setPending(null); setNotice({ kind: "ok", text: tx("a.ForecastsSection.deletedV", { seq: v.seq }) }); await refresh(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
     }
   };
 
@@ -98,25 +99,25 @@ export function ForecastsSection() {
     clone: () => "Clone to edit", withdraw: () => "Withdraw…", export: () => "Export CSV", archive: () => "Archive…", delete: () => "Delete…",
   };
   const menu = (v: VersionMeta, members: VersionMeta[], who: string, family = false) => (
-    <RowMenu label={`Actions for ${who}`} items={[...rowActions(v.status, can, { comparable: members.length > 1 }).map((a) => ({ label: LABEL[a](v), onClick: () => void run(v, members, a), danger: a === "delete" })), ...(family && can("forecast:delete") && deletable(members).length > 0 ? [{ label: `Clear out ${deletable(members).length} not live…`, onClick: () => { setCleanTicked(new Set(deletable(members).map((x) => x.id))); setCleanup({ members: deletable(members), name: who }); }, danger: true }] : []), ...(family ? [{ label: "Auto-refresh…", onClick: () => setRefreshFor({ groupId: v.wfmGroupId, kind: v.kind as "SHORT" | "LONG" }), danger: false }] : [])]} />
+    <RowMenu label={tx("a.ForecastsSection.actionsFor", { who })} items={[...rowActions(v.status, can, { comparable: members.length > 1 }).map((a) => ({ label: LABEL[a](v), onClick: () => void run(v, members, a), danger: a === "delete" })), ...(family && can("forecast:delete") && deletable(members).length > 0 ? [{ label: `Clear out ${deletable(members).length} not live…`, onClick: () => { setCleanTicked(new Set(deletable(members).map((x) => x.id))); setCleanup({ members: deletable(members), name: who }); }, danger: true }] : []), ...(family ? [{ label: tx("a.ForecastsSection.autoRefresh"), onClick: () => setRefreshFor({ groupId: v.wfmGroupId, kind: v.kind as "SHORT" | "LONG" }), danger: false }] : [])]} />
   );
 
   const cell = "px-3 py-2.5 align-middle whitespace-nowrap overflow-hidden text-ellipsis";
-  const cellMenu = "px-3 py-2.5 align-middle text-right";          // no overflow clipping: the menu opens out of this cell
+  const cellMenu = "px-3 py-2.5 align-middle text-end";          // no overflow clipping: the menu opens out of this cell
   const head = (
     <tr>
-      <th className="w-10 px-3 py-2" aria-label="Expand" />
-      <th className="px-3 py-2 font-medium">Forecast</th>
-      <th className="w-[110px] px-3 py-2 font-medium">Status</th>
-      <th className="w-[205px] px-3 py-2 font-medium">Horizon</th>
-      <th className="w-[150px] px-3 py-2 font-medium">Model</th>
-      <th className="w-[80px] px-3 py-2 font-medium" title={OTHER_MEASURES.backtest.tip}>Test miss</th>
-      <th className="w-[130px] px-3 py-2 font-medium">Versions</th>
-      {cols.channel && <th className="w-[110px] px-3 py-2 font-medium">Channel</th>}
-      {cols.interval && <th className="w-[80px] px-3 py-2 font-medium">Interval</th>}
-      {cols.owner && <th className="w-[120px] px-3 py-2 font-medium">Owner</th>}
-      <th className="w-[100px] px-3 py-2 font-medium">Updated</th>
-      <th className="w-12 px-3 py-2"><span className="sr-only">Actions</span></th>
+      <th className="w-10 px-3 py-2" aria-label={tx("a.ForecastsSection.expand")} />
+      <th className="px-3 py-2 font-medium">{tx("a.ForecastsSection.forecast")}</th>
+      <th className="w-[110px] px-3 py-2 font-medium">{tx("a.ForecastsSection.status")}</th>
+      <th className="w-[205px] px-3 py-2 font-medium">{tx("a.ForecastsSection.horizon")}</th>
+      <th className="w-[150px] px-3 py-2 font-medium">{tx("a.ForecastsSection.model")}</th>
+      <th className="w-[80px] px-3 py-2 font-medium" title={OTHER_MEASURES.backtest.tip}>{tx("a.ForecastsSection.testMiss")}</th>
+      <th className="w-[130px] px-3 py-2 font-medium">{tx("a.ForecastsSection.versions")}</th>
+      {cols.channel && <th className="w-[110px] px-3 py-2 font-medium">{tx("a.ForecastsSection.channel")}</th>}
+      {cols.interval && <th className="w-[80px] px-3 py-2 font-medium">{tx("a.ForecastsSection.interval")}</th>}
+      {cols.owner && <th className="w-[120px] px-3 py-2 font-medium">{tx("a.ForecastsSection.owner")}</th>}
+      <th className="w-[100px] px-3 py-2 font-medium">{tx("a.ForecastsSection.updated")}</th>
+      <th className="w-12 px-3 py-2"><span className="sr-only">{tx("a.ForecastsSection.actions")}</span></th>
     </tr>
   );
   const colCount = 9 + extra.length;                                         // chevron, forecast, status, horizon, model, WAPE, versions, updated, menu, plus the optional ones
@@ -134,15 +135,15 @@ export function ForecastsSection() {
           </td>
           <td className={cell} title={title}>
             <button className="font-medium hover:underline" onClick={() => openVersion(h)}>{title}</button>
-            <div className="text-[12px] text-subtle-foreground">{f.live ? `Live: ${f.liveAll.map((x) => `v${x.seq}`).join(", ")}${f.liveAll.length > 1 ? ` (${f.liveAll.length} periods)` : ""}` : "Nothing live"}{schedOf(f.groupId, f.kind) && <button type="button" data-testid="refresh-chip" onClick={() => setRefreshFor({ groupId: f.groupId, kind: f.kind as "SHORT" | "LONG" })} className="ml-2 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface" title="Open the auto-refresh schedule">Auto-refresh {schedOf(f.groupId, f.kind)!.description.replace(/^every /, "")}</button>}{isNew(h) && <>{" "}<span className="ml-1 rounded-full bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info">NEW</span></>}</div>
+            <div className="text-[12px] text-subtle-foreground">{f.live ? `Live: ${f.liveAll.map((x) => `v${x.seq}`).join(", ")}${f.liveAll.length > 1 ? ` (${f.liveAll.length} periods)` : ""}` : tx("a.ForecastsSection.nothingLive")}{schedOf(f.groupId, f.kind) && <button type="button" data-testid="refresh-chip" onClick={() => setRefreshFor({ groupId: f.groupId, kind: f.kind as "SHORT" | "LONG" })} className="ms-2 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface" title={tx("a.ForecastsSection.openTheAutoRefreshSchedule")}>{tx("a.ForecastsSection.autoRefresh2")}{' '}{schedOf(f.groupId, f.kind)!.description.replace(/^every /, "")}</button>}{isNew(h) && <>{" "}<span className="ms-1 rounded-full bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info">NEW</span></>}</div>
           </td>
           <td className={cell}><StatusPill status={h.status} /></td>
           <td className={cell} title={`${h.fromDay} to ${h.toDay}`}>{horizonLabel(h.fromDay, h.toDay)}</td>
           <td className={cell} title={modelName(h.model)}>{modelName(h.model)}</td>
           <td className={`${cell} font-medium ${wapeTone(wape)}`}>{wape === null ? "–" : `${wape.toFixed(1)}%`}</td>
-          <td className={cell} title={`${f.total} version${f.total === 1 ? "" : "s"}${f.inProgress ? `, ${f.inProgress} not yet live or archived` : ""}`}>{f.total} version{f.total === 1 ? "" : "s"}{f.inProgress > 0 && <span className="ml-1 text-warning">· {f.inProgress} open</span>}</td>
+          <td className={cell} title={`${f.total} version${f.total === 1 ? "" : "s"}${f.inProgress ? `, ${f.inProgress} not yet live or archived` : ""}`}>{f.total} version{f.total === 1 ? "" : "s"}{f.inProgress > 0 && <span className="ms-1 text-warning">{tx("a.ForecastsSection.open", { inProgress: f.inProgress })}</span>}</td>
           {cols.channel && <td className={cell} title={channels(f.groupId)}>{channels(f.groupId)}</td>}
-          {cols.interval && <td className={cell}>{f.kind === "SHORT" ? "15 min" : "Daily"}</td>}
+          {cols.interval && <td className={cell}>{f.kind === "SHORT" ? tx("a.ForecastsSection.15Min") : tx("a.ForecastsSection.daily")}</td>}
           {cols.owner && <td className={cell} title={h.createdBy ?? ""}>{h.createdBy ?? "–"}</td>}
           <td className={`${cell} text-subtle-foreground`} title={when(f.updatedAt)}>{shortWhen(f.updatedAt)}</td>
           <td className={cellMenu}>{menu(h, f.members, title, true)}</td>
@@ -152,12 +153,12 @@ export function ForecastsSection() {
           return (
             <tr key={v.id} className={`border-b bg-surface/40 transition-colors hover:bg-surface ${v.status === "ARCHIVED" ? "text-muted-foreground" : ""}`} data-version={v.id} data-of={f.key}>
               <td className={cell} />
-              <td className={`${cell} pl-8`} title={v.name}>
+              <td className={`${cell} ps-8`} title={v.name}>
                 <button className="font-medium hover:underline" onClick={() => openVersion(v)}>v{v.seq}</button>
-                {from && <>{" "}<span className="ml-1 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground">{from}</span></>}
-                {isNew(v) && <>{" "}<span className="ml-1 rounded-full bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info">NEW</span></>}
-                {isAuto(v.name) && <>{" "}<span className="ml-1 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground" title="Made by the scheduled auto-refresh">auto refresh</span></>}
-                {customName(v.name) &&<>{" "}<span className="ml-1 text-[12px] text-subtle-foreground">{v.name}</span></>}
+                {from && <>{" "}<span className="ms-1 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground">{from}</span></>}
+                {isNew(v) && <>{" "}<span className="ms-1 rounded-full bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info">NEW</span></>}
+                {isAuto(v.name) && <>{" "}<span className="ms-1 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground" title={tx("a.ForecastsSection.madeByTheScheduledAuto")}>{tx("a.ForecastsSection.autoRefresh3")}</span></>}
+                {customName(v.name) &&<>{" "}<span className="ms-1 text-[12px] text-subtle-foreground">{v.name}</span></>}
               </td>
               <td className={cell}><StatusPill status={v.status} /></td>
               <td className={cell} title={`${v.fromDay} to ${v.toDay}`}>{horizonLabel(v.fromDay, v.toDay)}</td>
@@ -177,7 +178,7 @@ export function ForecastsSection() {
   };
   const section = (title: string, list: Family<VersionMeta>[]) => list.length > 0 && (
     <>
-      {(live.length > 0 && rest.length > 0) && <tr className="border-b bg-surface"><th colSpan={colCount} scope="colgroup" className="px-3 py-1.5 text-left text-[12px] font-semibold uppercase tracking-wide text-subtle-foreground">{title} ({list.length})</th></tr>}
+      {(live.length > 0 && rest.length > 0) && <tr className="border-b bg-surface"><th colSpan={colCount} scope="colgroup" className="px-3 py-1.5 text-start text-[12px] font-semibold uppercase tracking-wide text-subtle-foreground">{title} ({list.length})</th></tr>}
       {list.map(familyRows)}
     </>
   );
@@ -186,41 +187,41 @@ export function ForecastsSection() {
     <div>
       <PageHeader
         breadcrumb={["Forecasting", "Forecasts"]}
-        title="Forecasts"
-        description="One row per forecast, its versions underneath. History is never overwritten: each change creates a new version."
+        title={tx("a.ForecastsSection.forecasts")}
+        description={tx("a.ForecastsSection.oneRowPerForecastIts")}
         actions={can("forecast:create") && (
-          <PrimaryButton onClick={() => go("forecast-builder")}><Plus className="size-3.5" /> New forecast</PrimaryButton>
+          <PrimaryButton onClick={() => go("forecast-builder")}><Plus className="size-3.5" />{' '}{tx("a.ForecastsSection.newForecast")}</PrimaryButton>
         )}
       />
       <Toolbar>
         <label className="flex h-9 items-center gap-1.5 rounded-lg border bg-background px-3">
           <Search className="size-3.5 text-subtle-foreground" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search forecasts" aria-label="Search forecasts" className="w-56 bg-transparent text-[13px] outline-none" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("a.ForecastsSection.searchForecasts")} aria-label={tx("a.ForecastsSection.searchForecasts")} className="w-56 bg-transparent text-[13px] outline-none" />
         </label>
-        <Select label="Status" value={status} onChange={setStatus} options={[{ id: "", label: "All statuses" }, ...(Object.keys(STATUS_LABEL) as VersionStatus[]).map((s) => ({ id: s, label: STATUS_LABEL[s] }))]} />
-        <Select label="Group" value={groupFilter} onChange={setGroupFilter} options={[{ id: "", label: "All groups" }, ...groups.map((g) => ({ id: g.id, label: g.name }))]} />
+        <Select label={tx("a.ForecastsSection.status")} value={status} onChange={setStatus} options={[{ id: "", label: tx("a.ForecastsSection.allStatuses") }, ...(Object.keys(STATUS_LABEL) as VersionStatus[]).map((s) => ({ id: s, label: STATUS_LABEL[s] }))]} />
+        <Select label={tx("a.ForecastsSection.group")} value={groupFilter} onChange={setGroupFilter} options={[{ id: "", label: tx("a.ForecastsSection.allGroups") }, ...groups.map((g) => ({ id: g.id, label: g.name }))]} />
         <div className="relative">
-          <button type="button" aria-haspopup="true" aria-expanded={showCols} onClick={() => setShowCols((s) => !s)} className="flex h-9 items-center gap-2 rounded-lg border bg-background px-3 hover:bg-surface"><SlidersHorizontal className="size-3.5 text-subtle-foreground" />Columns{extra.length > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] text-background">+{extra.length}</span>}</button>
+          <button type="button" aria-haspopup="true" aria-expanded={showCols} onClick={() => setShowCols((s) => !s)} className="flex h-9 items-center gap-2 rounded-lg border bg-background px-3 hover:bg-surface"><SlidersHorizontal className="size-3.5 text-subtle-foreground" />{tx("a.ForecastsSection.columns")}{extra.length > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] text-background">+{extra.length}</span>}</button>
           {showCols && (
-            <div role="group" aria-label="Optional columns" className="absolute left-0 z-40 mt-1.5 w-52 space-y-2 rounded-lg border bg-background p-3 shadow-lg">
-              <p className="text-[12px] text-subtle-foreground">Shown in addition to the usual columns</p>
+            <div role="group" aria-label={tx("a.ForecastsSection.optionalColumns")} className="absolute start-0 z-40 mt-1.5 w-52 space-y-2 rounded-lg border bg-background p-3 shadow-lg">
+              <p className="text-[12px] text-subtle-foreground">{tx("a.ForecastsSection.shownInAdditionToThe")}</p>
               {OPTIONAL_COLUMNS.map((c) => <label key={c.id} className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={cols[c.id]} onChange={(e) => setCol(c.id, e.target.checked)} />{c.label}</label>)}
-              <button type="button" className="text-[12px] underline text-muted-foreground" onClick={() => setShowCols(false)}>Done</button>
+              <button type="button" className="text-[12px] underline text-muted-foreground" onClick={() => setShowCols(false)}>{tx("a.ForecastsSection.done")}</button>
             </div>)}
         </div>
-        <button type="button" onClick={() => setOpen(open.size ? new Set() : new Set(families.map((f) => f.key)))} disabled={filtering} className="h-9 rounded-lg border bg-background px-3 hover:bg-surface disabled:opacity-50">{open.size ? "Collapse all" : "Expand all"}</button>
-        <span className="num ml-auto text-subtle-foreground" role="status">{families.length} forecast{families.length === 1 ? "" : "s"} · {versionCount} version{versionCount === 1 ? "" : "s"}</span>
+        <button type="button" onClick={() => setOpen(open.size ? new Set() : new Set(families.map((f) => f.key)))} disabled={filtering} className="h-9 rounded-lg border bg-background px-3 hover:bg-surface disabled:opacity-50">{open.size ? tx("a.ForecastsSection.collapseAll") : tx("a.ForecastsSection.expandAll")}</button>
+        <span className="num ms-auto text-subtle-foreground" role="status">{families.length} forecast{families.length === 1 ? "" : "s"}{' '}{tx("a.ForecastsSection.version", { versionCount })}{versionCount === 1 ? "" : "s"}</span>
       </Toolbar>
 
       {all.error && <p className="px-6 py-3 text-[13px] text-critical">{all.error}</p>}
       {all.data === null && !all.error ? <div className="px-6 py-4"><Waiting what="forecasts" shape="table" reload={all.reload} /></div> : (all.data?.length ?? 0) === 0 && !all.loading ? (
-        <div className="p-6"><Empty title="No forecasts yet">Create the first one in Forecast Builder once interval history is imported.</Empty></div>
+        <div className="p-6"><Empty title={tx("a.ForecastsSection.noForecastsYet")}>{tx("a.ForecastsSection.createTheFirstOneIn")}</Empty></div>
       ) : families.length === 0 ? (
-        <div className="p-6"><Empty title="No forecast matches">Change the search or the filters.</Empty></div>
+        <div className="p-6"><Empty title={tx("a.ForecastsSection.noForecastMatches")}>{tx("a.ForecastsSection.changeTheSearchOrThe")}</Empty></div>
       ) : (
         <div className={extra.length ? "overflow-x-auto" : ""}>
           <table className="num w-full table-fixed text-[13px]" style={{ minWidth: 860 + extra.length * 110 }}>
-            <thead className="border-b bg-surface text-left text-[12px] text-subtle-foreground">{head}</thead>
+            <thead className="border-b bg-surface text-start text-[12px] text-subtle-foreground">{head}</thead>
             <tbody>
               {section("Live", live)}
               {section(live.length ? "Not live yet" : "Forecasts", rest)}
@@ -235,27 +236,27 @@ export function ForecastsSection() {
           onCompare={(id) => { const v = (all.data ?? []).find((x) => x.id === id); if (!v) return; const members = (all.data ?? []).filter((m) => m.wfmGroupId === v.wfmGroupId && m.kind === v.kind); const b = defaultBase(v, members); if (b) { setRefreshFor(null); setCmp({ v, members, base: b.id }); } }} />)}
       {cmp && <CompareDrawer version={cmp.v} members={cmp.members} baseId={cmp.base} onBase={(id) => setCmp({ ...cmp, base: id })} onClose={() => setCmp(null)} />}
       {pending?.kind === "publish" && (
-        <Confirm title={`Publish v${pending.v.seq}?`} confirmLabel="Publish" busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={() => void confirm("")}>
-          <p>Staffing coverage and the auto-scheduler will use v{pending.v.seq} for {horizonLabel(pending.v.fromDay, pending.v.toDay)}.</p>
+        <Confirm title={tx("a.ForecastsSection.publishV", { seq: pending.v.seq })} confirmLabel={tx("a.ForecastsSection.publish")} busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={() => void confirm("")}>
+          <p>{tx("a.ForecastsSection.staffingCoverageAndTheAuto", { seq: pending.v.seq })}{' '}{horizonLabel(pending.v.fromDay, pending.v.toDay)}.</p>
           {pending.v.kind === "SHORT"
-            ? <ul className="mt-2 list-disc space-y-1 pl-5">{publishLines(pending.v, all.data ?? []).lines.map((l) => <li key={l}>{l}</li>)}</ul>
-            : <p className="mt-2">The long-term forecast that is live now is archived.</p>}
+            ? <ul className="mt-2 list-disc space-y-1 ps-5">{publishLines(pending.v, all.data ?? []).lines.map((l) => <li key={l}>{l}</li>)}</ul>
+            : <p className="mt-2">{tx("a.ForecastsSection.theLongTermForecastThat")}</p>}
         </Confirm>)}
       {pending?.kind === "return" && (
-        <Confirm title={`Return v${pending.v.seq} to draft?`} confirmLabel="Return to draft" reason busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
-          <p>It can be changed again, then submitted. Say why it is being returned.</p>
+        <Confirm title={tx("a.ForecastsSection.returnVToDraft", { seq: pending.v.seq })} confirmLabel={tx("a.ForecastsSection.returnToDraft")} reason busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
+          <p>{tx("a.ForecastsSection.itCanBeChangedAgain")}</p>
         </Confirm>)}
       {pending?.kind === "archive" && (
-        <Confirm title={`Archive v${pending.v.seq}?`} confirmLabel="Archive" reason busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
-          <p>It leaves the working list but is kept. Clone it to work on it again. The live version cannot be archived: publish another one to replace it.</p>
+        <Confirm title={tx("a.ForecastsSection.archiveV", { seq: pending.v.seq })} confirmLabel={tx("a.ForecastsSection.archive")} reason busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
+          <p>{tx("a.ForecastsSection.itLeavesTheWorkingList")}</p>
         </Confirm>)}
       {pending?.kind === "withdraw" && (
-        <Confirm title={`Withdraw v${pending.v.seq}?`} confirmLabel="Withdraw" reason danger busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
-          <p>It stops being the live forecast for {horizonLabel(pending.v.fromDay, pending.v.toDay)} and is archived. Nothing is deleted: it can be cloned, or deleted afterwards.</p>
+        <Confirm title={tx("a.ForecastsSection.withdrawV", { seq: pending.v.seq })} confirmLabel={tx("a.ForecastsSection.withdraw")} reason danger busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
+          <p>{tx("a.ForecastsSection.itStopsBeingTheLive")}{' '}{horizonLabel(pending.v.fromDay, pending.v.toDay)}{' '}{tx("a.ForecastsSection.andIsArchivedNothingIs")}</p>
           <UsageNote usage={usage.data} verb="withdraw" />
         </Confirm>)}
       {cleanup && (
-        <Confirm title={`Clear out versions of ${cleanup.name}`} confirmLabel={`Delete ${cleanTicked.size}`} reason danger busy={busy} error={error} disabled={cleanTicked.size === 0} onCancel={() => { setCleanup(null); setError(""); }}
+        <Confirm title={tx("a.ForecastsSection.clearOutVersionsOf", { name: cleanup.name })} confirmLabel={tx("a.ForecastsSection.delete", { size: cleanTicked.size })} reason danger busy={busy} error={error} disabled={cleanTicked.size === 0} onCancel={() => { setCleanup(null); setError(""); }}
           onConfirm={async (reason) => {
             setBusy(true); setError("");
             try {
@@ -263,7 +264,7 @@ export function ForecastsSection() {
               setCleanup(null); setNotice({ kind: "ok", text: `Deleted ${r.deleted} ${r.deleted === 1 ? "version" : "versions"}.${r.skipped.length ? ` ${r.skipped.length} left as they were: ${r.skipped.slice(0, 3).map((x) => `${x.name} (${x.reason})`).join("; ")}.` : ""}` }); await refresh();
             } catch (e: any) { setError(e.message); } finally { setBusy(false); }
           }}>
-          <p>The versions that are not live. Untick any you want to keep. The live version is never touched.</p>
+          <p>{tx("a.ForecastsSection.theVersionsThatAreNot")}</p>
           <div className="mt-2 max-h-56 space-y-1 overflow-auto rounded-md border border-[#E5E5E0] p-2">
             {cleanup.members.map((m) => (
               <label key={m.id} className="flex cursor-pointer items-center gap-2 text-[13px]">
@@ -274,8 +275,8 @@ export function ForecastsSection() {
           </div>
         </Confirm>)}
       {pending?.kind === "delete" && (
-        <Confirm title={`Delete v${pending.v.seq}?`} confirmLabel="Delete" danger busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={() => void confirm("")}>
-          <p>"{pending.v.name}" and its numbers are removed for good. Archive it instead to keep it.</p>
+        <Confirm title={tx("a.ForecastsSection.deleteV", { seq: pending.v.seq })} confirmLabel={tx("a.ForecastsSection.delete2")} danger busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={() => void confirm("")}>
+          <p>{tx("a.ForecastsSection.andItsNumbersAreRemoved", { name: pending.v.name })}</p>
           <UsageNote usage={usage.data} verb="delete" />
         </Confirm>)}
     </div>

@@ -4,6 +4,8 @@
  * Forecasting, Workforce, Scheduling, Configuration › WFM Groups and Data Management are live; Overview, Intraday, Audit and Users are still the reference prototype.
  */
 
+import { MfaSetupView } from './components/auth/MfaPanels';
+import { reloadOrgTheme } from './services/themeLoad';
 import { installModalDismiss } from './services/modalDismiss';
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { PageSkeleton } from './components/common/loading';
@@ -20,6 +22,7 @@ import { api, getStoredSession, Session, storeSession } from './services/api';
 import { useLiveEvents } from './services/live';
 import { fromPath, HOME, toPath } from './services/routes';
 
+import { t as tr } from './i18n';
 // each module loads when first opened, so the first screen does not wait for all of them
 const OverviewDashboard = lazy(() => import('./components/overview/OverviewDashboard').then((m) => ({ default: m.OverviewDashboard })));
 const SchedulingHub = lazy(() => import('./components/scheduling/SchedulingHub').then((m) => ({ default: m.SchedulingHub })));
@@ -107,19 +110,17 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
         <div className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4 text-center">
-          <div className="w-10 h-10 rounded bg-[#171717] mx-auto flex items-center justify-center text-white">
+          <div className="w-10 h-10 rounded bg-brand mx-auto flex items-center justify-center text-white">
             <ShieldAlert className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-[16px] font-semibold text-[#171717]">Redirecting to Super Admin Portal</h1>
-            <p className="text-[12px] text-[#737373] mt-1">Platform Super Admin is now hosted separately on port 3002.</p>
+            <h1 className="text-[16px] font-semibold text-[#171717]">{tr("a.App.redirectingToSuperAdminPortal")}</h1>
+            <p className="text-[12px] text-[#737373] mt-1">{tr("a.App.platformSuperAdminIsNow")}</p>
           </div>
           <a
             href="http://localhost:3002"
-            className="w-full px-4 py-2 rounded bg-[#171717] hover:bg-[#333333] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2"
-          >
-            Go to http://localhost:3002 →
-          </a>
+            className="w-full px-4 py-2 rounded bg-brand hover:bg-brand-hover text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2"
+          >{tr("a.App.goToHttpLocalhost3002")}</a>
         </div>
       </div>
     );
@@ -127,6 +128,7 @@ export default function App() {
 
   if (!session) return <LoginView onLogin={signedIn} />;
   if (session.mustChangePassword) return <ChangePasswordView session={session} onChanged={setSession} onSignOut={signOut} />;
+  if (session.mfa?.setupRequired) return <MfaSetupView session={session} onSignOut={signOut} onDone={() => { api<Session>('/auth/me').then((s) => { storeSession(localStorage.getItem('wfm_token'), s); setSession(s); }).catch(() => {}); }} />;
   return (
     <ForecastProvider key={session.workspace?.id || session.tenant.id} session={session} onNavigate={navigate}>
       <Shell session={session} module={module} sub={sub} navigate={navigate} onSignOut={signOut} onSwitchWorkspace={switchWs} />
@@ -143,6 +145,8 @@ const Shell: React.FC<{
   onSwitchWorkspace: (s: Session) => void;
 }> = ({ session, module, sub, navigate, onSignOut, onSwitchWorkspace }) => {
   const { group } = useForecast();
+  useEffect(() => reloadOrgTheme(), [session.tenant.id]);
+  useEffect(() => { const on = () => reloadOrgTheme(); window.addEventListener('wfm:theme-changed', on); return () => window.removeEventListener('wfm:theme-changed', on); }, []);
   const live = useLiveEvents(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [trace, setTrace] = useState({ isOpen: false, intervalStart: '14:00', volume: 580, ahtSeconds: 440 });
@@ -184,17 +188,13 @@ const Shell: React.FC<{
                     <ShieldAlert className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-[17px] font-bold text-[#171717]">Automated Scheduling Not Licensed</h3>
-                    <p className="text-[12px] text-[#737373] mt-1.5 leading-relaxed">
-                      The Automated Scheduling module is not included in your organization's subscription license. Contact your Platform Super Administrator to enable it.
-                    </p>
+                    <h3 className="text-[17px] font-bold text-[#171717]">{tr("a.App.automatedSchedulingNotLicensed")}</h3>
+                    <p className="text-[12px] text-[#737373] mt-1.5 leading-relaxed">{tr("a.App.theAutomatedSchedulingModuleIs")}</p>
                   </div>
                   <button
                     onClick={() => navigate('overview')}
-                    className="px-4 py-2 bg-[#171717] hover:bg-[#333333] text-white text-xs font-semibold rounded transition-colors"
-                  >
-                    Return to Overview
-                  </button>
+                    className="px-4 py-2 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded transition-colors"
+                  >{tr("a.App.returnToOverview")}</button>
                 </div>
               </div>
             )
@@ -209,17 +209,13 @@ const Shell: React.FC<{
                     <ShieldAlert className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-[17px] font-bold text-[#171717]">Forecasting Engine Not Licensed</h3>
-                    <p className="text-[12px] text-[#737373] mt-1.5 leading-relaxed">
-                      The Forecasting Engine module is not included in your organization's subscription license. Contact your Platform Super Administrator to enable it.
-                    </p>
+                    <h3 className="text-[17px] font-bold text-[#171717]">{tr("a.App.forecastingEngineNotLicensed")}</h3>
+                    <p className="text-[12px] text-[#737373] mt-1.5 leading-relaxed">{tr("a.App.theForecastingEngineModuleIs")}</p>
                   </div>
                   <button
                     onClick={() => navigate('overview')}
-                    className="px-4 py-2 bg-[#171717] hover:bg-[#333333] text-white text-xs font-semibold rounded transition-colors"
-                  >
-                    Return to Overview
-                  </button>
+                    className="px-4 py-2 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded transition-colors"
+                  >{tr("a.App.returnToOverview")}</button>
                 </div>
               </div>
             )
@@ -235,17 +231,13 @@ const Shell: React.FC<{
                     <ShieldAlert className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-[17px] font-bold text-[#171717]">Intraday & RTA Not Licensed</h3>
-                    <p className="text-[12px] text-[#737373] mt-1.5 leading-relaxed">
-                      The Intraday Management and Real-Time Adherence module is not included in your organization's subscription license. Contact your Platform Super Administrator to enable it.
-                    </p>
+                    <h3 className="text-[17px] font-bold text-[#171717]">{tr("a.App.intradayRtaNotLicensed")}</h3>
+                    <p className="text-[12px] text-[#737373] mt-1.5 leading-relaxed">{tr("a.App.theIntradayManagementAndReal")}</p>
                   </div>
                   <button
                     onClick={() => navigate('overview')}
-                    className="px-4 py-2 bg-[#171717] hover:bg-[#333333] text-white text-xs font-semibold rounded transition-colors"
-                  >
-                    Return to Overview
-                  </button>
+                    className="px-4 py-2 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded transition-colors"
+                  >{tr("a.App.returnToOverview")}</button>
                 </div>
               </div>
             )

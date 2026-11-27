@@ -2,6 +2,8 @@
  * Configuration: WFM groups (queues that share one pool of agents, with their service targets) and queues.
  * JSON matches the front-end types (percentages as whole numbers, e.g. serviceLevelGoal = 80).
  */
+import { normaliseNeeds } from './queueNeeds.ts';
+import { CHANNELS, defaultConcurrency } from './channelDefaults.ts';
 import { Router } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '../db.ts';
@@ -11,11 +13,12 @@ import { bad, notFound, parse, conflict } from '../http.ts';
 import { dropCache } from '../infra.ts';
 import { ensureMarked, hhmm, slotOf } from './workforceRoutes.ts';
 import { cleanAliases, impactChanges } from './groupRules.ts';
+import { splitOvernightWindow } from './shiftZone.ts';
 
 export const config = Router();
 
 const code = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'GROUP';
-const CH = ['VOICE', 'CHAT', 'EMAIL', 'BACKOFFICE'] as const;
+const CH = CHANNELS;
 
 const GroupBody = z.object({
   name: z.string().min(1).max(80), code: z.string().min(1).max(30).optional(), description: z.string().max(500).optional(),
@@ -24,8 +27,14 @@ const GroupBody = z.object({
   targetOccupancy: z.number().gt(30).lte(100).optional(), shrinkagePercent: z.number().min(0).max(90).optional(),
   chatEfficiency: z.number().min(0.3).max(1).optional(), historyStaleDays: z.number().int().min(1).max(60).optional(), agentCostPerHour: z.number().min(0).max(100000).nullable().optional(),
   method: z.enum(['erlang_c', 'erlang_a']).optional(), patienceSec: z.number().int().min(10).max(3600).optional(),
-  blended: z.boolean().optional(), model: z.enum(['auto', 'snaive', 'wavg', 'ets', 'gbm', 'combo', 'croston', 'sarima', 'arima', 'lstm']).optional(),
+  blended: z.boolean().optional(), model: z.enum(['auto', 'snaive', 'wavg', 'ets', 'gbm', 'combo', 'croston', 'sarima', 'arima', 'lstm', 'mstl']).optional(),
   fteHoursWeek: z.number().min(10).max(60).optional(),
+  chatConcurrency: z.number().min(1).max(10).optional(),                // conversations one person holds at once in a new chat queue of this group
+  messagingConcurrency: z.number().min(1).max(10).optional(),           // the same for a new messaging queue
+  smsConcurrency: z.number().min(1).max(10).optional(),                 // ... a new SMS queue
+  deferrableConcurrency: z.number().min(1).max(10).optional(),          // items one person works in parallel in a new email or work-item queue (1 = one at a time)
+  allocationAdjust: z.boolean().optional(),                             // plan the people needed for the fixed allocation (off by default)
+  allocationEnabled: z.boolean().optional(),                            // supervisors and admins may set what share of a person's planned work goes to each queue (information only)
   payWeekStart: z.number().int().min(0).max(6).nullable().optional(),   // null = use the company default
   weekendDays: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one weekend day').max(3, 'A weekend is at most three days').refine((a) => new Set(a).size === a.length, 'Each weekend day once').nullable().optional(),   // null = use the company's weekend
   siteId: z.string().uuid().nullable().optional(),                      // the site this group's people work at
@@ -42,14 +51,15 @@ const QueueBody = z.object({
   slaTargetSeconds: z.number().int().positive().optional(), slaTargetPercent: z.number().int().min(1).max(99).optional(),
   turnaroundHours: z.number().int().min(0).max(720).optional(),
   aliases: z.array(z.string().trim().min(1).max(80)).max(20).optional(),   // other names this queue has in the phone system or in files; an import row naming one lands here
-  skillId: z.string().uuid().nullable().optional(),    // the skill this queue's contacts need; queues of one group with different skills are staffed skill by skill
+  skillId: z.string().uuid().nullable().optional(),    // one skill, level 1: kept for older callers; `skills` is the full form
+  skills: z.array(z.object({ skillId: z.string().uuid(), minProficiency: z.number().int().min(1).max(5) })).max(5).optional(),   // everything this queue's contacts need, each at a minimum level; kinds of work with different needs are staffed need by need
   volumeBasis: z.enum(['OFFERED', 'ANSWERED']).optional(),   // whether history volume counts every call that arrived, or only the answered ones (abandoned callers are then added back)
   shapeFromQueueId: z.string().uuid().nullable().optional(),   // a new queue borrows this queue's pattern through the day until it has enough history of its own
   abandonRepeatPct: z.number().int().min(0).max(100).optional(),   // share of abandoned callers who ring again, so are already counted
 });
 
 export const groupDto = (g: any, queues: any[], cats: { name: string; pct: number }[] = []) => ({
-  id: g.id, tenantId: g.tenantId, name: g.name, code: g.code, description: g.description, timezone: g.timezone, status: g.status, siteId: g.siteId ?? null, managerId: g.managerId ?? null, managerName: g.managerName ?? null, defaultRotationRef: g.defaultRotationRef ?? null,
+  id: g.id, tenantId: g.tenantId, name: g.name, code: g.code, description: g.description, timezone: g.timezone, status: g.status, allocationEnabled: !!g.allocationEnabled, allocationAdjust: !!g.allocationAdjust, chatConcurrency: Number(g.chatConcurrency ?? 2), messagingConcurrency: Number(g.messagingConcurrency ?? 3), smsConcurrency: Number(g.smsConcurrency ?? 4), deferrableConcurrency: Number(g.deferrableConcurrency ?? 1), siteId: g.siteId ?? null, managerId: g.managerId ?? null, managerName: g.managerName ?? null, defaultRotationRef: g.defaultRotationRef ?? null,
   queueIds: queues.map((q) => q.id), queueNames: queues.map((q) => q.name), channels: [...new Set(queues.map((q) => q.channel))], agentCount: 0,
   serviceLevelGoal: Math.round(g.serviceLevel * 100), serviceLevelThresholdSec: g.answerSec, targetOccupancy: Math.round(g.occupancyCap * 100),
   shrinkagePercent: Math.round(g.shrinkage * 100), chatEfficiency: Number(g.chatEfficiency ?? 0.85), method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, payWeekStart: (g.payWeekStart ?? null) as number | null, weekendDays: Array.isArray(g.weekendDays) ? (g.weekendDays as unknown[]).map(Number).sort((a, c) => a - c) : null,
@@ -58,7 +68,7 @@ export const groupDto = (g: any, queues: any[], cats: { name: string; pct: numbe
 });
 export const queueDto = (q: any) => ({
   id: q.id, name: q.name, code: q.code, channel: q.channel, wfmGroupId: q.wfmGroupId, slaTargetSeconds: q.slaTargetSeconds, slaTargetPercent: q.slaTargetPercent,
-  ahtDefault: q.ahtDefault, concurrency: q.concurrency, openSlot: q.openSlot, closeSlot: q.closeSlot, turnaroundHours: q.turnaroundHours ?? null, skillId: q.skillId ?? null,
+  ahtDefault: q.ahtDefault, concurrency: q.concurrency, openSlot: q.openSlot, closeSlot: q.closeSlot, turnaroundHours: q.turnaroundHours ?? null, skillId: q.skillId ?? null, skills: (q.skills ?? []) as { skillId: string; name: string; minProficiency: number }[],
   volumeBasis: q.volumeBasis ?? 'OFFERED', abandonRepeatPct: q.abandonRepeatPct ?? 0, shapeFromQueueId: q.shapeFromQueueId ?? null, aliases: (q.aliases ?? []) as string[],
 });
 
@@ -106,6 +116,9 @@ config.post('/groups', requires('config:write'), async (req, res) => {
        RETURNING id`,
       [b.name.trim(), b.code ?? code(b.name), b.description ?? '', b.timezone ?? tz, b.serviceLevelGoal ?? null, b.serviceLevelThresholdSec ?? null, b.shrinkagePercent ?? null,
         b.targetOccupancy ?? null, b.method ?? null, b.patienceSec ?? null, b.blended ?? null, b.model ?? null, b.fteHoursWeek ?? null, b.payWeekStart ?? null, b.siteId ?? null, b.managerId ?? null, b.defaultRotationRef ?? null, b.chatEfficiency ?? null, b.weekendDays ? [...b.weekendDays].sort((a, c) => a - c) : null]);
+    if (b.allocationEnabled !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_enabled = $2 WHERE tenant_id = :t AND id = $1', [g!.id, b.allocationEnabled]);
+    if (b.allocationAdjust !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_adjust = $2 WHERE tenant_id = :t AND id = $1', [g!.id, b.allocationAdjust]);
+    if ([b.chatConcurrency, b.messagingConcurrency, b.smsConcurrency, b.deferrableConcurrency].some((v) => v !== undefined)) await tx.exec('UPDATE wfm_groups SET chat_concurrency = coalesce($2::numeric, chat_concurrency), messaging_concurrency = coalesce($3::numeric, messaging_concurrency), sms_concurrency = coalesce($4::numeric, sms_concurrency), deferrable_concurrency = coalesce($5::numeric, deferrable_concurrency) WHERE tenant_id = :t AND id = $1', [g!.id, b.chatConcurrency ?? null, b.messagingConcurrency ?? null, b.smsConcurrency ?? null, b.deferrableConcurrency ?? null]);
     const [dto] = await loadGroups(tx, g!.id);
     await audit(tx, p, req, { action: 'CREATE', entityType: 'WFM_GROUP', entityId: g!.id, entityName: b.name, after: dto, reason: b.reason });
     return dto;
@@ -140,6 +153,9 @@ config.put('/groups/:id', requires('config:write'), async (req, res) => {
       [id, b.name?.trim() ?? null, b.description ?? null, b.timezone ?? null, b.status ?? null, b.serviceLevelGoal ?? null, b.serviceLevelThresholdSec ?? null, b.shrinkagePercent ?? null,
         b.targetOccupancy ?? null, b.method ?? null, b.patienceSec ?? null, b.blended ?? null, b.model ?? null, b.fteHoursWeek ?? null, 'payWeekStart' in b, b.payWeekStart ?? null,
         b.siteId !== undefined, b.siteId ?? null, b.managerId !== undefined, b.managerId ?? null, b.defaultRotationRef !== undefined, b.defaultRotationRef ?? null, b.chatEfficiency ?? null, b.historyStaleDays ?? null, b.agentCostPerHour !== undefined, b.agentCostPerHour ?? null, 'weekendDays' in b, b.weekendDays ? [...b.weekendDays].sort((a, c) => a - c) : null]);
+    if (b.allocationEnabled !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_enabled = $2 WHERE tenant_id = :t AND id = $1', [id, b.allocationEnabled]);
+    if (b.allocationAdjust !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_adjust = $2 WHERE tenant_id = :t AND id = $1', [id, b.allocationAdjust]);
+    if ([b.chatConcurrency, b.messagingConcurrency, b.smsConcurrency, b.deferrableConcurrency].some((v) => v !== undefined)) await tx.exec('UPDATE wfm_groups SET chat_concurrency = coalesce($2::numeric, chat_concurrency), messaging_concurrency = coalesce($3::numeric, messaging_concurrency), sms_concurrency = coalesce($4::numeric, sms_concurrency), deferrable_concurrency = coalesce($5::numeric, deferrable_concurrency) WHERE tenant_id = :t AND id = $1', [id, b.chatConcurrency ?? null, b.messagingConcurrency ?? null, b.smsConcurrency ?? null, b.deferrableConcurrency ?? null]);
     const [after] = await loadGroups(tx, id);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'WFM_GROUP', entityId: id, entityName: after.name, before, after, reason: b.reason || undefined, diffSummary: moved.length ? `Changed ${moved.join(', ')}` : undefined });
     return after;
@@ -210,26 +226,32 @@ config.delete('/groups/:id/shrinkage-categories/:catId', requires('config:write'
 
 // ---------------------------------------------------------------- manual coverage windows (schedule generation without a forecast)
 
-const CoverageWindowBody = z.object({ dayOfWeek: z.number().int().min(0).max(6), startTime: z.string(), endTime: z.string(), headcount: z.number().int().min(0).max(500) });
-const coverageWindowDto = (w: any) => ({ id: w.id, dayOfWeek: w.dayOfWeek, startTime: hhmm(w.startSlot), endTime: w.endSlot >= 96 ? '24:00' : hhmm(w.endSlot), headcount: w.headcount });
+const CoverageWindowBody = z.object({ dayOfWeek: z.number().int().min(0).max(6), startTime: z.string(), endTime: z.string(), headcount: z.number().int().min(0).max(500), kind: z.enum(['MANUAL', 'DEFAULT', 'FLOOR']).default('MANUAL') });
+const coverageWindowDto = (w: any) => ({ id: w.id, dayOfWeek: w.dayOfWeek, startTime: hhmm(w.startSlot), endTime: w.endSlot >= 96 ? '24:00' : hhmm(w.endSlot), headcount: w.headcount, kind: w.kind ?? 'MANUAL' });
 
+/** The three kinds of weekly window: MANUAL (a schedule with no forecast), DEFAULT (hours that are not forecast), FLOOR (the least the plan may go to). */
 config.get('/groups/:id/coverage-windows', requires('config:read'), async (req, res) => {
   const id = String(req.params.id);
   res.json(await withTenant(me(req).tenantId, async (tx) => {
     const [g] = await loadGroups(tx, id); if (!g) throw notFound('WFM group');
-    return (await tx.q<any>('SELECT * FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1 ORDER BY day_of_week, start_slot', [id])).map(coverageWindowDto);
+    const kind = ['MANUAL', 'DEFAULT', 'FLOOR'].includes(String(req.query.kind)) ? String(req.query.kind) : 'MANUAL';
+    return (await tx.q<any>('SELECT * FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1 AND kind = $2 ORDER BY day_of_week, start_slot', [id, kind])).map(coverageWindowDto);
   }));
 });
 config.post('/groups/:id/coverage-windows', requires('config:write'), async (req, res) => {
   const p = me(req), id = String(req.params.id), b = parse(CoverageWindowBody, req.body);
   const startSlot = slotOf(b.startTime), endSlot = b.endTime === '24:00' ? 96 : slotOf(b.endTime);
-  if (Number.isNaN(startSlot) || Number.isNaN(endSlot) || endSlot <= startSlot) throw bad(`Window ${b.startTime}-${b.endTime}: the end must be after the start (HH:MM)`);
+  // an end at or before the start means the window runs through midnight (22:00 to 06:00): kept as tonight plus the next morning, which is how a day-by-day plan reads it
+  const pieces = Number.isNaN(startSlot) || Number.isNaN(endSlot) ? [] : splitOvernightWindow(b.dayOfWeek, startSlot, endSlot);
+  if (!pieces.length) throw bad(`Window ${b.startTime}-${b.endTime}: use HH:MM, and an end that differs from the start (an end before the start means the window runs through midnight)`);
   const out = await withTenant(p.tenantId, async (tx) => {
     const [g] = await loadGroups(tx, id); if (!g) throw notFound('WFM group');
-    const w = await tx.one<any>('INSERT INTO coverage_windows (tenant_id, wfm_group_id, day_of_week, start_slot, end_slot, headcount) VALUES (:t, $1, $2, $3, $4, $5) RETURNING *',
-      [id, b.dayOfWeek, startSlot, endSlot, b.headcount]);
-    await audit(tx, p, req, { action: 'CREATE', entityType: 'COVERAGE_WINDOW', entityId: w!.id, entityName: `${g.name}: ${b.startTime}-${b.endTime}`, after: b });
-    return coverageWindowDto(w);
+    const made: any[] = [];
+    for (const pc of pieces) made.push(await tx.one<any>('INSERT INTO coverage_windows (tenant_id, wfm_group_id, day_of_week, start_slot, end_slot, headcount, kind) VALUES (:t, $1, $2, $3, $4, $5, $6) RETURNING *',
+      [id, pc.dayOfWeek, pc.startSlot, pc.endSlot, b.headcount, b.kind]));
+    const w = made[0];
+    await audit(tx, p, req, { action: 'CREATE', entityType: 'COVERAGE_WINDOW', entityId: w!.id, entityName: `${g.name}: ${b.kind.toLowerCase()} ${b.startTime}-${b.endTime}`, after: b });
+    return { ...coverageWindowDto(w), pieces: made.map(coverageWindowDto) };
   });
   await dropCache(p.tenantId, 'sched:*');
   res.status(201).json(out);
@@ -258,8 +280,30 @@ export async function ensureFreeAliases(tx: Tx, aliases: string[], selfId: strin
   if (hit) throw conflict(`"${hit.alias}" already belongs to the queue "${hit.name}". A file row has to match one queue only.`);
 }
 
+/** The skills each queue needs, read onto the queue rows. */
+async function attachSkills(tx: Tx, rows: any[]) {
+  if (!rows.length) return rows;
+  const s = await tx.q<any>('SELECT qs.queue_id, qs.skill_id, k.name, qs.min_proficiency FROM queue_skills qs JOIN skills k ON k.id = qs.skill_id WHERE qs.tenant_id = :t AND qs.queue_id = ANY($1::uuid[]) ORDER BY k.name', [rows.map((r) => r.id)]);
+  const by = new Map<string, any[]>();
+  for (const x of s) (by.get(x.queueId) ?? by.set(x.queueId, []).get(x.queueId)!).push({ skillId: x.skillId, name: x.name, minProficiency: x.minProficiency });
+  for (const r of rows) r.skills = by.get(r.id) ?? [];
+  return rows;
+}
+/** Replace what a queue needs. Checked first: the skills exist, none twice, levels 1 to 5, at most five. `skills` columns stay in step: the first skill is mirrored on the queue row. */
+async function setNeeds(tx: Tx, queueId: string, input: { skillId: string; minProficiency: number }[]) {
+  const ids = [...new Set(input.map((n) => n.skillId))];
+  const found = ids.length ? await tx.q<{ id: string; name: string }>('SELECT id, name FROM skills WHERE tenant_id = :t AND id = ANY($1::uuid[])', [ids]) : [];
+  if (found.length !== ids.length) throw bad('One of those skills does not exist.');
+  const r = normaliseNeeds(input, (id) => found.find((f) => f.id === id)?.name ?? 'That skill');
+  if (!r.ok) throw bad(r.message);
+  await tx.exec('DELETE FROM queue_skills WHERE tenant_id = :t AND queue_id = $1', [queueId]);
+  if (r.needs.length) await tx.exec('INSERT INTO queue_skills (tenant_id, queue_id, skill_id, min_proficiency) SELECT :t, $1, * FROM unnest($2::uuid[], $3::int[])', [queueId, r.needs.map((n) => n.skillId), r.needs.map((n) => n.minProficiency)]);
+  await tx.exec('UPDATE queues SET skill_id = $2::uuid WHERE tenant_id = :t AND id = $1', [queueId, input[0]?.skillId ?? null]);
+}
+const needsOf = (b: { skills?: { skillId: string; minProficiency: number }[]; skillId?: string | null }) => b.skills ?? (b.skillId ? [{ skillId: b.skillId, minProficiency: 1 }] : []);
+
 config.get('/queues', requires('config:read'), async (req, res) => {
-  res.json((await withTenant(me(req).tenantId, (tx) => tx.q<any>('SELECT * FROM queues WHERE tenant_id = :t ORDER BY name'))).map(queueDto));
+  res.json((await withTenant(me(req).tenantId, async (tx) => attachSkills(tx, await tx.q<any>('SELECT * FROM queues WHERE tenant_id = :t ORDER BY name')))).map(queueDto));
 });
 
 config.post('/queues', requires('config:write'), async (req, res) => {
@@ -269,11 +313,14 @@ config.post('/queues', requires('config:write'), async (req, res) => {
     await ensureFreeName(tx, 'queues', b.name.trim(), null, 'queue');
     const aliases = cleanAliases(b.aliases);
     await ensureFreeAliases(tx, [b.name.trim(), ...aliases], null);
+    const grp = b.wfmGroupId ? await tx.one<any>('SELECT chat_concurrency, messaging_concurrency, sms_concurrency, deferrable_concurrency FROM wfm_groups WHERE tenant_id = :t AND id = $1', [b.wfmGroupId]) : null;
     const q = await tx.one<any>(
       `INSERT INTO queues (tenant_id, wfm_group_id, name, code, channel, aht_default, concurrency, open_slot, close_slot, sla_target_seconds, sla_target_percent, turnaround_hours, skill_id, volume_basis, abandon_repeat_pct, aliases)
        VALUES (:t, $1::uuid, $2, $3, $4, coalesce($5::int, 300), coalesce($6::numeric, $7::numeric), coalesce($8::int, 0), coalesce($9::int, 96), coalesce($10::int, 20), coalesce($11::int, 80), $12::int, $13::uuid, coalesce($14::text, 'OFFERED'), coalesce($15::int, 0), $16::text[]) RETURNING *`,
-      [b.wfmGroupId ?? null, b.name.trim(), b.code ?? code(b.name), b.channel, b.ahtDefault ?? null, b.concurrency ?? null, b.channel === 'CHAT' ? 2 : 1,
+      [b.wfmGroupId ?? null, b.name.trim(), b.code ?? code(b.name), b.channel, b.ahtDefault ?? null, b.concurrency ?? null, defaultConcurrency(b.channel, grp),
         b.openSlot ?? null, b.closeSlot ?? null, b.slaTargetSeconds ?? null, b.slaTargetPercent ?? null, b.turnaroundHours ?? null, b.skillId ?? null, b.volumeBasis ?? null, b.abandonRepeatPct ?? null, aliases]);
+    await setNeeds(tx, q!.id, needsOf(b));
+    await attachSkills(tx, [q]);
     await audit(tx, p, req, { action: 'CREATE', entityType: 'QUEUE', entityId: q!.id, entityName: b.name, after: queueDto(q) });
     return queueDto(q);
   });
@@ -285,6 +332,7 @@ config.put('/queues/:id', requires('config:write'), async (req, res) => {
   const out = await withTenant(p.tenantId, async (tx) => {
     const before = await tx.one<any>('SELECT * FROM queues WHERE tenant_id = :t AND id = $1', [id]);
     if (!before) throw notFound('Queue');
+    await attachSkills(tx, [before]);
     if (b.name && b.name.trim().toLowerCase() !== before.name.toLowerCase()) { await ensureFreeName(tx, 'queues', b.name.trim(), id, 'queue'); await ensureFreeAliases(tx, [b.name.trim()], id); }
     const aliases = b.aliases === undefined ? null : cleanAliases(b.aliases);
     if (aliases) await ensureFreeAliases(tx, aliases, id);
@@ -306,6 +354,8 @@ config.put('/queues/:id', requires('config:write'), async (req, res) => {
       [id, b.name ?? null, b.channel ?? null, b.wfmGroupId !== undefined, b.wfmGroupId ?? null, b.ahtDefault ?? null, b.concurrency ?? null, b.openSlot ?? null, b.closeSlot ?? null,
         b.slaTargetSeconds ?? null, b.slaTargetPercent ?? null, b.turnaroundHours ?? null, b.skillId !== undefined, b.skillId ?? null, b.volumeBasis ?? null, b.abandonRepeatPct ?? null, aliases,
         b.shapeFromQueueId !== undefined, b.shapeFromQueueId ?? null]);
+    if (b.skills !== undefined || b.skillId !== undefined) await setNeeds(tx, id, needsOf(b));
+    await attachSkills(tx, [q]);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'QUEUE', entityId: id, entityName: q!.name, before: queueDto(before), after: queueDto(q) });
     return queueDto(q);
   });
@@ -321,7 +371,13 @@ config.delete('/queues/:id', requires('config:write'), async (req, res) => {
     if (!q) throw notFound('Queue');
     const [{ n }] = await tx.q<{ n: number }>('SELECT coalesce(sum(intervals), 0)::int AS n FROM interval_daily WHERE tenant_id = :t AND queue_id = $1', [id]);
     if (n > 0 && !force) throw conflict(`This queue has ${n.toLocaleString()} intervals of history. Deleting it deletes that history too; repeat with ?force=true to confirm.`);
+    // people who had part of their time on this queue drop below 100%: say so to the planners, so it is not found weeks later
+    const hit = await tx.one<{ n: number; g: string | null }>(`SELECT count(DISTINCT a.employee_id)::int AS n, max(wg.name) AS g FROM agent_queue_allocation a JOIN wfm_groups wg ON wg.id = a.wfm_group_id WHERE a.tenant_id = :t AND a.queue_id = $1`, [id]);
     await tx.exec('DELETE FROM queues WHERE tenant_id = :t AND id = $1', [id]);
+    if (hit && hit.n > 0) {
+      const mgrs = (await tx.q<{ id: string }>(`SELECT id FROM users WHERE tenant_id = :t AND status = 'ACTIVE' AND role IN ('WFM_ADMIN', 'WFM_MANAGER', 'SCHEDULER')`)).map((r) => r.id);
+      await (await import('../notify.ts')).notify(tx, mgrs, { kind: 'INFO', title: `Allocation incomplete in ${hit.g ?? 'a group'}`, body: `The queue "${q.name}" was removed. ${hit.n} ${hit.n === 1 ? 'person has' : 'people have'} less than 100% of their time allocated now. Open the group's Allocation tab to fix it.` });
+    }
     await audit(tx, p, req, { action: 'DELETE', entityType: 'QUEUE', entityId: id, entityName: q.name, before: queueDto(q), diffSummary: `${n} history intervals removed` });
   });
   res.json({ ok: true });

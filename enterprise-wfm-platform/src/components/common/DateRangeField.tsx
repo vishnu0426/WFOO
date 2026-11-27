@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { click, fmtLong, isDisabled, monthGrid, monthTitle, openingMonth, preview, shiftMonth, weekdayHeads, type Limits } from '../../services/dateRange';
 
+import { t as tr } from '../../i18n';
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export const DateRangeField: React.FC<{
@@ -51,8 +52,8 @@ export const DateRangeField: React.FC<{
   return (
     <>
       <button ref={trigger} type="button" disabled={disabled} aria-label={`${ariaLabel}: ${fmtLong(from)} to ${fmtLong(to)}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        className={`flex w-full items-center justify-between gap-2 rounded border bg-white p-2 text-left text-[13px] text-[#171717] disabled:bg-[#FAFAF8] disabled:text-[#6B6B6B] ${open ? 'border-[#171717]' : 'border-[#E5E5E0] hover:border-[#C9C9C2]'} ${className}`}>
-        <span className="tabular-nums">{from ? <>{fmtLong(from)} <span className="px-1 text-[#8A8A84]">→</span> {fmtLong(to)}</> : <span className="text-[#6B6B6B]">Choose the dates</span>}</span>
+        className={`flex w-full items-center justify-between gap-2 rounded border bg-white p-2 text-start text-[13px] text-[#171717] disabled:bg-[#FAFAF8] disabled:text-[#6B6B6B] ${open ? 'border-brand' : 'border-[#E5E5E0] hover:border-[#C9C9C2]'} ${className}`}>
+        <span className="tabular-nums">{from ? <>{fmtLong(from)} <span className="px-1 text-[#8A8A84]">→</span> {fmtLong(to)}</> : <span className="text-[#6B6B6B]">{tr("a.DateRangeField.chooseTheDates")}</span>}</span>
         <CalendarDays className="h-4 w-4 shrink-0 text-[#6B6B6B]" />
       </button>
       {open && box && createPortal(
@@ -62,9 +63,9 @@ export const DateRangeField: React.FC<{
             {months.map((ym, mi) => (
               <div key={ym} className="w-[266px]">
                 <div className="mb-2 flex items-center justify-between">
-                  {mi === 0 ? <button type="button" aria-label="Earlier month" className="rounded p-1 hover:bg-[#F5F5F0]" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></button> : <span className="w-6" />}
+                  {mi === 0 ? <button type="button" aria-label={tr("a.DateRangeField.earlierMonth")} className="rounded p-1 hover:bg-[#F5F5F0]" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></button> : <span className="w-6" />}
                   <div className="text-[13px] font-semibold">{monthTitle(ym)}</div>
-                  {mi === 1 ? <button type="button" aria-label="Later month" className="rounded p-1 hover:bg-[#F5F5F0]" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></button> : <span className="w-6" />}
+                  {mi === 1 ? <button type="button" aria-label={tr("a.DateRangeField.laterMonth")} className="rounded p-1 hover:bg-[#F5F5F0]" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></button> : <span className="w-6" />}
                 </div>
                 <div className="grid grid-cols-7 text-center text-[11px] text-[#8A8A84]">{heads.map((h) => <div key={h} className="py-1">{h}</div>)}</div>
                 <div className="grid grid-cols-7">
@@ -73,9 +74,9 @@ export const DateRangeField: React.FC<{
                     const off = isDisabled(day, lim, anchor), inRange = !!shown && day >= shown.from && day <= shown.to, edge = !!shown && (day === shown.from || day === shown.to);
                     return (
                       <button key={day} type="button" disabled={off} aria-label={fmtLong(day)} aria-pressed={edge} onClick={() => pick(day)} onMouseEnter={() => anchor && setHover(day)}
-                        className={`relative h-9 text-[13px] tabular-nums ${off ? 'cursor-not-allowed text-[#C4C4BE]' : 'hover:bg-[#F5F5F0]'} ${inRange && !edge ? 'bg-[#EFEFEA]' : ''} ${edge ? 'rounded bg-[#171717] font-semibold text-white hover:bg-[#171717]' : ''}`}>
+                        className={`relative h-9 text-[13px] tabular-nums ${off ? 'cursor-not-allowed text-[#C4C4BE]' : 'hover:bg-[#F5F5F0]'} ${inRange && !edge ? 'bg-[#EFEFEA]' : ''} ${edge ? 'rounded bg-brand font-semibold text-white hover:bg-brand' : ''}`}>
                         {+day.slice(8, 10)}
-                        {day === today && !edge && <span className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-[#171717]" />}
+                        {day === today && !edge && <span className="absolute bottom-1 start-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-brand" />}
                       </button>
                     );
                   })}
@@ -84,8 +85,8 @@ export const DateRangeField: React.FC<{
             ))}
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#E5E5E0] pt-2 text-[12px] text-[#6B6B6B]">
-            <span>{anchor ? `Starts ${fmtLong(anchor)}. Choose the last day.` : 'Choose the first day, then the last day.'}{note ? ` ${note}` : ''}</span>
-            <button type="button" className="underline" onClick={() => setOpen(false)}>Close</button>
+            <span>{anchor ? `Starts ${fmtLong(anchor)}. Choose the last day.` : tr("a.DateRangeField.chooseTheFirstDayThen")}{note ? ` ${note}` : ''}</span>
+            <button type="button" className="underline" onClick={() => setOpen(false)}>{tr("a.DateRangeField.close")}</button>
           </div>
         </div>, document.body)}
     </>

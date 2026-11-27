@@ -1,3 +1,4 @@
+import { tx } from './i18n';
 /**
  * Gateway client for the employee portal. Same bearer-token auth as the admin web app and the mobile app, against
  * the same /api/v1 self-service endpoints (/me/*). No refresh tokens: a 401 clears the session and reloads to login.
@@ -23,7 +24,7 @@ export const storeSession = (token: string | null, session: Session | null) => {
 };
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
+  constructor(message: string, readonly status: number, readonly code?: string) { super(tx(message)); }
 }
 
 async function fail(res: Response): Promise<never> {

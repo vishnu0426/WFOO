@@ -1,3 +1,6 @@
+import { slotMover, trailingOffset } from './zoneShift.ts';
+import { channelFamily } from './channelDefaults.ts';
+
 /**
  * CSV parsing and row normalisation for interval history. Accepts the column names common ACD/CCaaS exports use.
  * Nothing is written here: the caller stages the result and shows the planner a diff before anything goes live.
@@ -6,8 +9,10 @@
 const ALIASES = {
   queue: ['queue', 'queue_name', 'queuename', 'skill', 'workgroup', 'queue_id', 'queue_code'],
   day: ['date', 'day', 'interval_date', 'start_date'],
-  time: ['interval', 'time', 'interval_start', 'start', 'start_time', 'slot', 'timestamp', 'datetime'],
-  volume: ['volume', 'offered', 'contacts', 'calls', 'received', 'presented', 'contacts_offered', 'contacts_handled', 'handled', 'incoming_calls', 'incoming', 'calls_offered', 'offered_calls'],
+  time: ['interval', 'time', 'interval_start', 'start', 'start_time', 'start_time_interval', 'interval_start_time', 'slot', 'timestamp', 'datetime'],
+  end: ['end_time_interval', 'interval_end', 'interval_end_time', 'end', 'end_time'],      // optional: the length of the interval can be read from it
+  channel: ['channel', 'media_type', 'media', 'interaction_type', 'contact_type'],       // optional: checked against the queue's channel
+  volume: ['volume', 'offered', 'contacts', 'calls', 'received', 'presented', 'contacts_offered', 'contacts_handled', 'handled', 'handled_volume', 'offered_volume', 'interactions', 'incoming_calls', 'incoming', 'calls_offered', 'offered_calls'],
   aht: ['aht', 'aht_sec', 'aht_seconds', 'handle_time', 'avg_handle_time', 'average_handle_time', 'talk_duration_(avg)', 'talk_duration', 'avg_talk_time'],
   abandoned: ['abandoned', 'abandons', 'abandon', 'contacts_abandoned', 'abandoned_calls'],
 } as const;
@@ -55,7 +60,7 @@ export function parseDay(raw: string, fmt: DateFormat = 'iso'): string | null {
 /** "09:15", "9:15 AM", "09:15:00", "2026-01-05 09:15" or (for a `slot` column) an interval index -> minute of day. */
 export function parseMinute(raw: string, allowSlotIndex = false): number | null {
   const s = String(raw).trim();
-  const m = /(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?$/.exec(s);
+  const m = /(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*([AaPp][Mm])?\s*(?:Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
   if (m) {
     let h = +m[1];
     if (m[3]) { h %= 12; if (/p/i.test(m[3])) h += 12; }
@@ -73,27 +78,47 @@ export function parseSeconds(raw: string): number {
   return Number(s);
 }
 
-export interface QueueRef { id: string; name: string; code: string; ahtDefault: number; aliases?: string[] }
+export interface QueueRef { id: string; name: string; code: string; ahtDefault: number; aliases?: string[]; channel?: string }
 export interface StagedRecord { line: number; queueId: string; day: string; slot: number; volume: number; ahtSec: number; abandoned: number }
 export interface RowIssue { line: number; message: string }
 
-export interface NormaliseOptions { queue?: string; intervalMin?: number; dateFormat?: DateFormat; queues: QueueRef[] }
+export interface NormaliseOptions {
+  queue?: string; intervalMin?: number; dateFormat?: DateFormat; queues: QueueRef[];
+  /** The time zone the file's times are in, and the zone history is kept in. Times that carry their own offset (+03:00, Z) use that instead. */
+  fileZone?: string | null; targetZone?: string;
+}
+/** A file's channel column that disagrees with the queue (or is not a channel we know). One entry per queue and file value, not one per row. */
+export interface ChannelNote { queueId: string; fileValue: string; queueChannel: string | null; rows: number; lines: number[] }
 export interface NormaliseResult {
-  records: StagedRecord[]; errors: RowIssue[]; rowsRead: number; rowsOk: number;
+  records: StagedRecord[]; errors: RowIssue[]; rowsRead: number; rowsOk: number; channelNotes: ChannelNote[];
   columns: { field: string; source: string | null; required: boolean }[];
 }
 
-function mapColumns(rawHeader: string[]) {
+const CHANNEL_WORDS: Record<string, string> = {
+  voice: 'VOICE', phone: 'VOICE', call: 'VOICE', calls: 'VOICE', telephony: 'VOICE', inbound: 'VOICE', video: 'VIDEO', video_call: 'VIDEO',
+  chat: 'CHAT', webchat: 'CHAT',
+  messaging: 'MESSAGING', message: 'MESSAGING', messages: 'MESSAGING', whatsapp: 'MESSAGING', social: 'MESSAGING', sms: 'SMS', text: 'SMS', text_message: 'SMS',
+  email: 'EMAIL', mail: 'EMAIL', emails: 'EMAIL',
+  ticket: 'BACKOFFICE', tickets: 'BACKOFFICE', backoffice: 'BACKOFFICE', back_office: 'BACKOFFICE', case: 'BACKOFFICE', cases: 'BACKOFFICE', task: 'BACKOFFICE', tasks: 'BACKOFFICE',
+};
+/** "Voice", "web chat", "E-mail" -> VOICE / VIDEO / CHAT / MESSAGING / SMS / EMAIL / BACKOFFICE; null when it is none of the channels we know. */
+export const channelOf = (raw: string): string | null => CHANNEL_WORDS[String(raw).trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/^web_chat$/, 'webchat').replace(/^e_mail$/, 'email')] ?? null;
+
+const HAS_DATE = /\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{4}/;
+
+function mapColumns(rawHeader: string[], rows: string[][] = []) {
   const header = rawHeader.map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
-  const col: Record<keyof typeof ALIASES, number> = { queue: -1, day: -1, time: -1, volume: -1, aht: -1, abandoned: -1 };
+  const col: Record<keyof typeof ALIASES, number> = { queue: -1, day: -1, time: -1, volume: -1, aht: -1, abandoned: -1, end: -1, channel: -1 };
   for (const k of Object.keys(ALIASES) as (keyof typeof ALIASES)[]) col[k] = header.findIndex((h) => (ALIASES[k] as readonly string[]).includes(h));
+  // one column holding date and time together ("03/31/2026 09:15"): it is the date column too
+  if (col.day < 0 && col.time >= 0 && rows.slice(0, 5).length > 0 && rows.slice(0, 5).every((r) => HAS_DATE.test(r[col.time] || ''))) col.day = col.time;
   return { header, col };
 }
 
 export function normalise(matrix: string[][], o: NormaliseOptions): NormaliseResult {
-  const { header, col } = mapColumns(matrix[0]);
+  const { header, col } = mapColumns(matrix[0], matrix.slice(1, 6));
   const columns = (Object.keys(ALIASES) as (keyof typeof ALIASES)[]).map((k) => ({
-    field: k, source: col[k] >= 0 ? matrix[0][col[k]].trim() : null, required: k !== 'aht' && k !== 'abandoned' && !(k === 'queue' && !!o.queue),
+    field: k, source: col[k] >= 0 ? matrix[0][col[k]].trim() : null, required: k !== 'aht' && k !== 'abandoned' && k !== 'end' && k !== 'channel' && !(k === 'queue' && !!o.queue),
   }));
   const errors: RowIssue[] = [];
   const fatal = (msg: string) => errors.push({ line: 1, message: msg });
@@ -101,7 +126,7 @@ export function normalise(matrix: string[][], o: NormaliseOptions): NormaliseRes
   if (col.volume < 0) fatal(`No volume column (expected one of: ${ALIASES.volume.join(', ')})`);
   if (col.time < 0 && !(col.day >= 0 && matrix.slice(1, 6).every((r) => /\d:\d\d/.test(r[col.day] || '')))) fatal(`No interval/time column (expected one of: ${ALIASES.time.join(', ')})`);
   if (col.queue < 0 && !o.queue) fatal('No queue column and no default queue selected');
-  if (errors.length) return { records: [], errors, rowsRead: matrix.length - 1, rowsOk: 0, columns };
+  if (errors.length) return { records: [], errors, rowsRead: matrix.length - 1, rowsOk: 0, columns, channelNotes: [] };
 
   const byName = new Map(o.queues.map((q) => [q.name.toLowerCase(), q]));
   const byCode = new Map(o.queues.map((q) => [q.code.toLowerCase(), q]));
@@ -109,11 +134,13 @@ export function normalise(matrix: string[][], o: NormaliseOptions): NormaliseRes
   const byAlias = new Map(o.queues.flatMap((q) => (q.aliases ?? []).map((a) => [a.toLowerCase(), q] as const)));   // the names the phone system or the file uses
   const find = (v: string) => byName.get(v.toLowerCase()) ?? byCode.get(v.toLowerCase()) ?? byAlias.get(v.toLowerCase()) ?? byId.get(v);
   const def = o.queue ? find(o.queue) : undefined;
-  if (o.queue && !def) return { records: [], errors: [{ line: 0, message: `Unknown queue '${o.queue}'` }], rowsRead: matrix.length - 1, rowsOk: 0, columns };
+  if (o.queue && !def) return { records: [], errors: [{ line: 0, message: `Unknown queue '${o.queue}'` }], rowsRead: matrix.length - 1, rowsOk: 0, columns, channelNotes: [] };
 
   const step = o.intervalMin === 30 ? 2 : o.intervalMin === 60 ? 4 : 1;   // 15-minute slots per source interval
   const records: StagedRecord[] = [];
   const seen = new Set<string>();
+  const mover = slotMover(o.fileZone ?? null, o.targetZone ?? o.fileZone ?? 'UTC');
+  const notes = new Map<string, ChannelNote>();
   let rowsOk = 0;
   for (let i = 1; i < matrix.length; i++) {
     const r = matrix[i], line = i + 1;
@@ -137,16 +164,26 @@ export function normalise(matrix: string[][], o: NormaliseOptions): NormaliseRes
     const ab = col.abandoned >= 0 && (r[col.abandoned] ?? '') !== '' ? Math.max(0, Math.round(Number(r[col.abandoned]) || 0)) : 0;
     const first = Math.floor(min / 15);
     if (first + step > 96) { fail(`Interval ${tsrc} runs past midnight`); continue; }
+    if (col.channel >= 0 && (r[col.channel] ?? '').trim() !== '') {
+      const fileValue = r[col.channel].trim(), mapped = channelOf(fileValue);
+      if (mapped === null || (q.channel && mapped !== q.channel && channelFamily(mapped) !== channelFamily(q.channel))) {
+        const k = `${q.id}|${fileValue.toLowerCase()}`;
+        const n = notes.get(k) ?? notes.set(k, { queueId: q.id, fileValue, queueChannel: mapped === null ? null : q.channel ?? null, rows: 0, lines: [] }).get(k)!;
+        n.rows++; if (n.lines.length < 200) n.lines.push(line);
+      }
+    }
+    const offset = trailingOffset(tsrc || '');        // a time that says its own offset is moved by that, not by the zone chosen for the file
     let dup = false;
     for (let k = 0; k < step; k++) {        // a 30/60-minute row is spread evenly over its 15-minute slots
-      const key = `${q.id}|${day}|${first + k}`;
+      const at = offset !== null ? mover.moveFromOffset(day, (first + k) * 15, offset) : mover.move(day, (first + k) * 15);
+      const key = `${q.id}|${at.day}|${at.slot}`;
       if (seen.has(key)) { dup = true; if (k === 0) fail(`Duplicate row for ${q.name} ${day} ${tsrc}`); break; }
       seen.add(key);
-      records.push({ line, queueId: q.id, day, slot: first + k, volume: Math.round(volume / step), ahtSec: Math.round(aht), abandoned: Math.round(ab / step) });
+      records.push({ line, queueId: q.id, day: at.day, slot: at.slot, volume: Math.round(volume / step), ahtSec: Math.round(aht), abandoned: Math.round(ab / step) });
     }
     if (!dup) rowsOk++;
   }
-  return { records, errors, rowsRead: matrix.length - 1, rowsOk, columns };
+  return { records, errors, rowsRead: matrix.length - 1, rowsOk, columns, channelNotes: [...notes.values()] };
 }
 
 // ---------------------------------------------------------------- format detection
@@ -159,6 +196,11 @@ export interface Detection {
   intervalMinutes: Detected<15 | 30 | 60>;
   dateFormat: Detected<DateFormat>;
   queueId: Detected<string>;            // '' means "use the queue column"
+  /** What the file says about time zones: every time carries an offset (so the zone picker is not used), or none does. */
+  timeZone: { offsetInFile: boolean; offsetRows: number; sample: string | null };
+  /** Optional columns found: the end of each interval, and the channel (with the values seen and how they map to ours). */
+  endColumn: string | null;
+  channel: { column: string | null; values: { value: string; mapsTo: string | null }[] };
   problems: string[];                   // things that will stop the import or reject rows, in plain language
   preview: { queue: string; day: string; time: string; volume: number; aht: number | null }[];
 }
@@ -168,7 +210,7 @@ const hhmm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
 /** Works out the import settings from the first rows of a file. Reads only; the real import still validates every row. */
 export function detectFormat(matrix: string[][], fileName: string, queues: QueueRef[]): Detection {
   const rows = matrix.slice(1);
-  const { header, col } = mapColumns(matrix[0] ?? []);
+  const { header, col } = mapColumns(matrix[0] ?? [], rows.slice(0, 5));
   const problems: string[] = [];
   const out: Detection = {
     sampleRows: rows.length, problems, preview: [],
@@ -176,7 +218,19 @@ export function detectFormat(matrix: string[][], fileName: string, queues: Queue
     intervalMinutes: { value: null, confidence: 'ask', reason: '' },
     dateFormat: { value: null, confidence: 'ask', reason: '' },
     queueId: { value: null, confidence: 'ask', reason: '' },
+    timeZone: { offsetInFile: false, offsetRows: 0, sample: null },
+    endColumn: col.end >= 0 ? matrix[0][col.end].trim() : null,
+    channel: { column: col.channel >= 0 ? matrix[0][col.channel].trim() : null, values: [] },
   };
+  if (col.time >= 0) {
+    const src = (r: string[]) => (col.time >= 0 ? r[col.time] : r[col.day]) || '';
+    const withOffset = rows.filter((r) => trailingOffset(src(r)) !== null);
+    out.timeZone = { offsetInFile: rows.length > 0 && withOffset.length === rows.length, offsetRows: withOffset.length, sample: withOffset[0] ? src(withOffset[0]).trim() : null };
+  }
+  if (col.channel >= 0) {
+    const seen = [...new Set(rows.map((r) => (r[col.channel] || '').trim()).filter(Boolean))].slice(0, 8);
+    out.channel.values = seen.map((v) => ({ value: v, mapsTo: channelOf(v) }));
+  }
   if (col.day < 0) problems.push('No date column found. Expected a column named date or day.');
   if (col.volume < 0) problems.push('No volume column found. Expected a column named volume, offered, contacts or calls.');
   if (col.time < 0 && !(col.day >= 0 && rows.slice(0, 5).every((r) => /\d:\d\d/.test(r[col.day] || '')))) problems.push('No interval/time column found. Expected a column named interval or time.');
@@ -203,6 +257,7 @@ export function detectFormat(matrix: string[][], fileName: string, queues: Queue
   }
 
   // interval length: the usual gap between consecutive times for one queue on one day
+  const src0 = (r: string[]) => (col.time >= 0 ? r[col.time] : r[col.day]);
   const fromName = /(?:^|[^0-9])(15|30|60)\s*-?\s*min/i.exec(fileName)?.[1];
   if (col.time >= 0 || col.day >= 0) {
     const groups = new Map<string, number[]>();
@@ -221,7 +276,20 @@ export function detectFormat(matrix: string[][], fileName: string, queues: Queue
     const total = [...gaps.values()].reduce((a, b) => a + b, 0);
     const [gap, n] = [...gaps.entries()].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
     const iv = out.intervalMinutes;
-    if (gap === 15 || gap === 30 || gap === 60) {
+    if (col.end >= 0) {                                   // the end column states the length outright
+      const spans = new Map<number, number>();
+      for (const r of rows) {
+        const a = parseMinute(src0(r) || '', false), b = parseMinute(r[col.end] || '', false);
+        if (a === null || b === null) continue;
+        const d = (b - a + 1440) % 1440;
+        spans.set(d, (spans.get(d) ?? 0) + 1);
+      }
+      const [len, cnt] = [...spans.entries()].sort((x, y) => y[1] - x[1])[0] ?? [0, 0];
+      const all = [...spans.values()].reduce((x, y) => x + y, 0);
+      if ((len === 15 || len === 30 || len === 60) && all >= 3 && cnt / all >= 0.9) Object.assign(iv, { value: len, confidence: 'high', reason: `Each row ends ${len} minutes after it starts (end column)` });
+      else if (len > 0 && all >= 3 && cnt / all >= 0.9) problems.push(`Each row spans ${len} minutes (start to end); only 15, 30 or 60 minute data can be imported.`);
+    }
+    if (iv.value !== null) { /* settled by the end column */ } else if (gap === 15 || gap === 30 || gap === 60) {
       const share = n / total;
       if (total >= 8 && share >= 0.6) Object.assign(iv, { value: gap, confidence: 'high', reason: `Rows are ${gap} minutes apart (${Math.round(share * 100)}% of ${total} neighbouring rows)` });
       else Object.assign(iv, { value: gap, confidence: 'medium', reason: `Rows look ${gap} minutes apart, but there are too few rows or too many gaps to be sure` });

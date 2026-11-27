@@ -10,9 +10,12 @@ import { bad, conflict, notFound } from '../../http.ts';
 import { DEMAND_SQL } from './demand.ts';
 import { borrowSlots, MIN_OWN_DAYS, shareByslot, shouldBorrow } from './borrowShape.ts';
 import { tzFmt } from '../../tzFormat.ts';
+import { applyStaffingWindows, type StaffingWindow } from './staffingWindowsPure.ts';
+import { scaleStaffing } from './staffingScale.ts';
+export { applyStaffingWindows, type StaffingWindow };
 
 export const SLOT_H = 0.25;
-export const MODELS = ['auto', 'snaive', 'wavg', 'ets', 'gbm', 'combo', 'croston', 'sarima', 'arima', 'lstm'] as const;
+export const MODELS = ['auto', 'snaive', 'wavg', 'ets', 'gbm', 'combo', 'croston', 'sarima', 'arima', 'lstm', 'mstl'] as const;
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 export const num = (v: unknown, d: number) => (v === null || v === undefined || v === '' || Number.isNaN(+(v as number)) ? d : +(v as number));
@@ -32,12 +35,13 @@ export const dowOf = (s: string) => (utc(s).getUTCDay() + 6) % 7;
 
 // ---------------------------------------------------------------- group + queues (engine-shaped)
 
-export interface GQueue { id: string; idx: number; name: string; channel: 'voice' | 'chat' | 'email' | 'backoffice'; ahtDefault: number; concurrency: number; openSlot: number; closeSlot: number; turnaroundHours: number | null }
+export interface GQueue { id: string; idx: number; name: string; channel: 'voice' | 'video' | 'chat' | 'messaging' | 'sms' | 'email' | 'backoffice'; ahtDefault: number; concurrency: number; openSlot: number; closeSlot: number; turnaroundHours: number | null }
 export interface Group {
   id: string; name: string; timezone: string; serviceLevel: number; answerSec: number; shrinkage: number; occupancyCap: number; chatEfficiency: number;
-  method: 'erlang_c' | 'erlang_a'; patienceSec: number; blended: boolean; model: string; fteHoursWeek: number; queues: GQueue[];
+  method: 'erlang_c' | 'erlang_a'; patienceSec: number; blended: boolean; model: string; fteHoursWeek: number; /** allocation is on and the group plans its people needed for it (see allocationPlan.ts) */ allocationAdjust?: boolean; queues: GQueue[];
 }
-const engCh = (c: string): 'voice' | 'chat' | 'email' | 'backoffice' => (c === 'VOICE' ? 'voice' : c === 'CHAT' ? 'chat' : c === 'BACKOFFICE' ? 'backoffice' : 'email');
+const ENG: Record<string, GQueue['channel']> = { VOICE: 'voice', VIDEO: 'video', CHAT: 'chat', MESSAGING: 'messaging', SMS: 'sms', EMAIL: 'email', BACKOFFICE: 'backoffice' };
+const engCh = (c: string): GQueue['channel'] => ENG[c] ?? 'email';
 
 export async function loadGroup(tx: Tx, id: string): Promise<Group> {
   const g = await tx.one<any>('SELECT * FROM wfm_groups WHERE tenant_id = :t AND id = $1', [id]);
@@ -49,7 +53,7 @@ export async function loadGroup(tx: Tx, id: string): Promise<Group> {
   const shrinkage = cats.length ? Math.min(0.9, cats.reduce((s, c) => s + c.pct, 0) / 100) : g.shrinkage;
   return {
     id: g.id, name: g.name, timezone: g.timezone, serviceLevel: g.serviceLevel, answerSec: g.answerSec, shrinkage, occupancyCap: g.occupancyCap, chatEfficiency: Number(g.chatEfficiency ?? 0.85),
-    method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek,
+    method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, allocationAdjust: !!(g.allocationEnabled && g.allocationAdjust),
     queues: qs.map((q, i) => ({ id: q.id, idx: i + 1, name: q.name, channel: engCh(q.channel), ahtDefault: q.ahtDefault, concurrency: q.concurrency, openSlot: q.openSlot, closeSlot: q.closeSlot, turnaroundHours: q.turnaroundHours ?? null })),
   };
 }
@@ -65,7 +69,7 @@ function channelParams(group: Group, over: Overrides = {}) {
     return {
       channel, service_level: num(over.serviceLevel, group.serviceLevel), answer_sec: num(over.answerSec, group.answerSec), occupancy_cap: num(over.occupancyCap, group.occupancyCap),
       method: over.method || group.method, patience_sec: group.patienceSec,
-      concurrency: channel === 'chat' ? sum(qs.map((q) => q.concurrency)) / qs.length : 1, chat_efficiency: group.chatEfficiency,
+      concurrency: channel === 'voice' || channel === 'video' ? 1 : sum(qs.map((q) => q.concurrency)) / qs.length,   // live text and work worked later: the queues' own capacity, averaged chat_efficiency: group.chatEfficiency,
       open_slot: Math.min(...qs.map((q) => q.openSlot)), close_slot: Math.max(...qs.map((q) => q.closeSlot)),
       turnaround_hours: (channel === 'backoffice' || channel === 'email') && turnarounds.length ? Math.min(...turnarounds) : 0,
     };
@@ -199,14 +203,35 @@ export async function loadVersion(tx: Tx, id: string) {
 
 // ---------------------------------------------------------------- group-level view of a version (staffing + bands), cached per revision
 
-export interface Rec { day: string; slot: number; volume: number; aht: number; p10: number; p90: number; edited: boolean; required: number; base: number; sl: number; occ: number; warn: boolean }
+export interface Rec { day: string; slot: number; volume: number; aht: number; p10: number; p90: number; edited: boolean; required: number; base: number; sl: number; occ: number; warn: boolean; /** set when the people needed here come from a staffing window, not from the forecast */ fixed?: 'DEFAULT' | 'FLOOR' }
 export interface Daily { day: string; volume: number; aht: number; p10: number; p90: number; edited: boolean; peakRequired?: number; agentHours?: number; minSl?: number; warnIntervals?: number }
 
-export async function versionRecords(tenantId: string, v: any, queueId: string | null = null): Promise<{ records: Rec[]; daily: Daily[] }> {
+/** The group's hours-not-forecast and minimum-staffing windows (day 0 = Monday, as everywhere else). */
+export async function staffingWindows(tenantId: string, groupId: string): Promise<StaffingWindow[]> {
+  return (await withTenant(tenantId, (tx) => tx.q<any>(
+    `SELECT kind, day_of_week, start_slot, end_slot, headcount FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1 AND kind IN ('DEFAULT', 'FLOOR') ORDER BY kind, day_of_week, start_slot`, [groupId])))
+    .map((w) => ({ kind: w.kind, dow: w.dayOfWeek, startSlot: w.startSlot, endSlot: w.endSlot, headcount: w.headcount }));
+}
+
+/**
+ * The group's (or one queue's) staffing per interval and per day. When the group plans for its allocation, the group-level people needed are raised by the allocation factor, so every screen and
+ * the scheduler read the same figures; `raw` returns them as the forecast alone gives them (the factor itself is worked out from those).
+ */
+export async function versionRecords(tenantId: string, v: any, queueId: string | null = null, raw = false): Promise<{ records: Rec[]; daily: Daily[] }> {
+  const base = await versionRecordsRaw(tenantId, v, queueId);
+  if (raw || queueId || v.kind !== 'SHORT' && v.kind !== 'LONG') return base;
+  const group = await withTenant(tenantId, (tx) => loadGroup(tx, v.wfmGroupId));
+  if (!group.allocationAdjust) return base;
+  const f = await (await import('./allocationPlan.ts')).allocationFactor(tenantId, v, group);
+  return f > 1 ? scaleStaffing(base, f) : base;
+}
+
+async function versionRecordsRaw(tenantId: string, v: any, queueId: string | null = null): Promise<{ records: Rec[]; daily: Daily[] }> {
   // only the group is read before asking the cache: the forecast's rows (tens of thousands for a long short-term forecast) are read only when the answer has to be worked out
   const group = await withTenant(tenantId, (tx) => loadGroup(tx, v.wfmGroupId));
+  const windows = v.kind === 'SHORT' ? await staffingWindows(tenantId, v.wfmGroupId) : [];
   // targets feed the staffing numbers, so they are part of the cache key
-  const ck = key(tenantId, 'fv', v.id, v.rev, [group.serviceLevel, group.answerSec, group.shrinkage, group.occupancyCap, group.chatEfficiency, group.method, group.patienceSec, group.blended, group.queues.map((q) => `${q.id}${q.concurrency}${q.openSlot}${q.closeSlot}`).join(''), queueId ?? 'all'].join('-'));
+  const ck = key(tenantId, 'fv', v.id, v.rev, [group.serviceLevel, group.answerSec, group.shrinkage, group.occupancyCap, group.chatEfficiency, group.method, group.patienceSec, group.blended, group.queues.map((q) => `${q.id}${q.concurrency}${q.openSlot}${q.closeSlot}`).join(''), queueId ?? 'all', windows.map((w) => `${w.kind[0]}${w.dow}.${w.startSlot}.${w.endSlot}.${w.headcount}`).join(',')].join('-'));
   const compute = async () => {
     const { rows, drows } = await withTenant(tenantId, async (tx) => ({ rows: await versionRows(tx, v.id, { queueId }), drows: await versionRows(tx, v.id, { queueId, slots: false }) }));
     const out: { records: Rec[]; daily: Daily[] } = { records: [], daily: [] };
@@ -226,6 +251,7 @@ export async function versionRecords(tenantId: string, v: any, queueId: string |
         out.records.push({ day: c.day, slot: c.slot, volume: r2(c.volume), aht: c.volume ? r2(c.work / c.volume) : 0, p10: r2(Math.max(0, c.volume - Math.sqrt(c.lo2))), p90: r2(c.volume + Math.sqrt(c.hi2)),
           edited: c.edited, required: s.required, base: s.base, sl: r2(s.sl), occ: r2(s.occ), warn: s.warn });
       }
+      out.records = applyStaffingWindows(out.records, windows);
       const dd = new Map<string, { auto: number; p10: number; p90: number }>();
       for (const r of drows) { const c = dd.get(r.day) ?? { auto: 0, p10: 0, p90: 0 }; c.auto += r.volume; c.p10 += r.p10; c.p90 += r.p90; dd.set(r.day, c); }
       const sd = new Map<string, any>();
@@ -290,13 +316,14 @@ export const bucketRecords = (records: Rec[], grain: '15' | '30' | '60'): Rec[] 
   const m = new Map<string, any>();
   for (const r of records) {
     const k = `${r.day}|${Math.floor(r.slot / per)}`;
-    const c = m.get(k) ?? { day: r.day, slot: Math.floor(r.slot / per) * per, volume: 0, work: 0, lo2: 0, hi2: 0, edited: false, required: 0, base: 0, sl: 1, occ: 0, warn: false };
+    const c = m.get(k) ?? { day: r.day, slot: Math.floor(r.slot / per) * per, volume: 0, work: 0, lo2: 0, hi2: 0, edited: false, required: 0, base: 0, sl: 1, occ: 0, warn: false, fixed: undefined as Rec['fixed'] };
+    c.fixed = c.fixed === 'DEFAULT' || r.fixed === 'DEFAULT' ? 'DEFAULT' : r.fixed ?? c.fixed;
     c.volume += r.volume; c.work += r.volume * r.aht; c.lo2 += (r.volume - r.p10) ** 2; c.hi2 += (r.p90 - r.volume) ** 2; c.edited = c.edited || r.edited;
     c.required = Math.max(c.required, r.required); c.base = Math.max(c.base, r.base); c.sl = Math.min(c.sl, r.volume > 1 ? r.sl : 1); c.occ = Math.max(c.occ, r.occ); c.warn = c.warn || r.warn;
     m.set(k, c);
   }
   return [...m.values()].map((c) => ({ day: c.day, slot: c.slot, volume: r2(c.volume), aht: c.volume ? r2(c.work / c.volume) : 0, p10: r2(Math.max(0, c.volume - Math.sqrt(c.lo2))), p90: r2(c.volume + Math.sqrt(c.hi2)),
-    edited: c.edited, required: c.required, base: c.base, sl: r2(c.sl), occ: r2(c.occ), warn: c.warn }));
+    edited: c.edited, required: c.required, base: c.base, sl: r2(c.sl), occ: r2(c.occ), warn: c.warn, ...(c.fixed ? { fixed: c.fixed } : {}) }));
 };
 
 export function rollup(daily: Daily[], grain: 'week' | 'month') {
@@ -461,7 +488,7 @@ export async function erlangFactor(tenantId: string, group: Group): Promise<numb
   const v = await withTenant(tenantId, (tx) => tx.one<any>(
     `SELECT * FROM forecast_versions WHERE tenant_id = :t AND wfm_group_id = $1 AND kind = 'SHORT' ORDER BY (status = 'PUBLISHED') DESC, seq DESC LIMIT 1`, [group.id]));
   if (!v) return fallback;
-  const { records } = await versionRecords(tenantId, v);
+  const { records } = await versionRecords(tenantId, v, null, true);        // as the forecast alone gives them: the allocation adjustment is applied on top of this factor, not inside it
   const work = sum(records.map((r) => (r.volume * r.aht) / 3600));
   const hours = sum(records.map((r) => r.base * SLOT_H));
   return work > 0 && hours > 0 ? hours / work : fallback;

@@ -2,6 +2,7 @@
  * What a connector does with rows once it has them, shared by every way rows can arrive: pushed to /live by a relay, or pulled by
  * the server itself on a schedule or by "Run now". Also writes the run history the Data Feeds page shows.
  */
+import { backfillLabel, backfillStart } from './backfillWindow.ts';
 import { camelize, pool, withTenant, withWorkspace, type Tx } from '../../db.ts';
 import { nextRunAfter } from './schedule.ts';
 import { CONFIG_SECRET_KEYS, openFields } from '../../secrets.ts';
@@ -181,7 +182,7 @@ const addDays = (iso: string, n: number) => { const [y, m, d] = iso.split('-').m
  * writing the same interval again just replaces it) and saves them to live history. "Load history" instead reads the last N weeks a week at a time
  * and stages them for review, so nothing historical reaches the forecasts until a person has looked at it.
  */
-export async function pullDatabase(connector: any, config: Record<string, any>, opts: { backfill?: boolean; db?: DbClientLike } = {}): Promise<RunSummary> {
+export async function pullDatabase(connector: any, config: Record<string, any>, opts: { backfill?: boolean; fromDay?: string; db?: DbClientLike } = {}): Promise<RunSummary> {
   const preset = presetById(connector.preset)!;
   const intervalMin = Number(config.intervalMinutes) || 15;
   const today = isoDay(new Date());
@@ -191,6 +192,9 @@ export async function pullDatabase(connector: any, config: Record<string, any>, 
     return summariseLive(rows.length, await applyLiveRows(connector, preset, rows, { intervalMin }));
   }
   const weeks = config.backfillWeeks ? Number(config.backfillWeeks) : 8;
+  const window = backfillStart(today, opts.fromDay, weeks);
+  if ('error' in window) throw new Error(window.error);
+  const spanText = backfillLabel(today, window.start);
   let buffer: Record<string, unknown>[] = [], read = 0, ok = 0, bad = 0, jobs = 0, firstError = '';
   const flush = async () => {
     if (!buffer.length) return;
@@ -198,15 +202,15 @@ export async function pullDatabase(connector: any, config: Record<string, any>, 
     jobs++; ok += out.rowsMapped; bad += out.mappingErrorCount; firstError = firstError || out.mappingErrors[0] || '';
     buffer = [];
   };
-  for (let start = addDays(today, -weeks * 7); start <= today; start = addDays(start, 7)) {
+  for (let start = window.start; start <= today; start = addDays(start, 7)) {
     const end = addDays(start, 6) < today ? addDays(start, 6) : today;
     const { rows } = await readPostgres(config, start, end, MAX_DB_ROWS, opts.db);
     read += rows.length; buffer.push(...rows);
     if (buffer.length >= 100_000) await flush();
   }
   await flush();
-  if (!jobs) return { rowsIn: read, rowsOk: 0, rowsRejected: 0, message: `The query returned no rows for the last ${weeks} weeks`, partial: true };
-  return { rowsIn: read, rowsOk: ok, rowsRejected: bad, partial: bad > 0, message: `Loaded ${ok.toLocaleString()} rows from the last ${weeks} week${weeks === 1 ? '' : 's'} into ${jobs} staged import${jobs === 1 ? '' : 's'} for review${bad ? `. ${bad.toLocaleString()} rows could not be matched to a queue: ${firstError}` : ''}` };
+  if (!jobs) return { rowsIn: read, rowsOk: 0, rowsRejected: 0, message: `The query returned no rows for ${spanText}`, partial: true };
+  return { rowsIn: read, rowsOk: ok, rowsRejected: bad, partial: bad > 0, message: `Loaded ${ok.toLocaleString()} rows from ${spanText} into ${jobs} staged import${jobs === 1 ? '' : 's'} for review${bad ? `. ${bad.toLocaleString()} rows could not be matched to a queue: ${firstError}` : ''}` };
 }
 
 /** A look at what the query returns, read-only and saving nothing, so the admin can check it before scheduling it. */
@@ -251,7 +255,7 @@ export async function testRestPull(connector: any, preset: Preset, fetchImpl?: F
 }
 
 /** Runs one pull or file pick-up now, records it in the history, and never throws: a failure is a FAILED run the planner can see. */
-export async function runConnector(connector: any, trigger: Exclude<RunTrigger, 'PUSH'>, deps: { sftp?: SftpLike; fetchImpl?: FetchFn; db?: DbClientLike; backfill?: boolean } = {}): Promise<{ status: string; message: string; rowsIn: number; rowsOk: number; rowsRejected: number }> {
+export async function runConnector(connector: any, trigger: Exclude<RunTrigger, 'PUSH'>, deps: { sftp?: SftpLike; fetchImpl?: FetchFn; db?: DbClientLike; backfill?: boolean; fromDay?: string } = {}): Promise<{ status: string; message: string; rowsIn: number; rowsOk: number; rowsRejected: number }> {
   const started = new Date();
   const preset = presetById(connector.preset);
   const isDb = connector.preset === 'DATABASE_POSTGRES_PULL';
@@ -261,7 +265,7 @@ export async function runConnector(connector: any, trigger: Exclude<RunTrigger, 
     const config = openFields(connector.config, CONFIG_SECRET_KEYS);
     const support = pullSupport(preset, config);
     if (!preset || !support.canPull) throw new Error(support.note || 'This connector does not pull data; the source sends it to us.');
-    summary = kind === 'FILE' ? await pullSftp(connector, config, deps.sftp) : isDb ? await pullDatabase(connector, config, { backfill: deps.backfill, db: deps.db }) : await pullRest(connector, preset, deps.fetchImpl);
+    summary = kind === 'FILE' ? await pullSftp(connector, config, deps.sftp) : isDb ? await pullDatabase(connector, config, { backfill: deps.backfill, fromDay: deps.fromDay, db: deps.db }) : await pullRest(connector, preset, deps.fetchImpl);
   } catch (e: any) { summary = { rowsIn: 0, rowsOk: 0, rowsRejected: 0, message: e?.message ?? String(e), failed: true }; }
   const status = await recordRun(connector, trigger, kind, started, summary).catch((e) => { console.error('[connectors] could not record run:', e.message); return summary.failed ? 'FAILED' : 'OK'; });
   return { status, message: summary.message, rowsIn: summary.rowsIn, rowsOk: summary.rowsOk, rowsRejected: summary.rowsRejected };

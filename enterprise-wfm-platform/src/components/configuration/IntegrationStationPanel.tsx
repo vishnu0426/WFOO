@@ -14,6 +14,7 @@ import { useApi } from "../forecasting/hooks";
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select, Table } from "../forecasting/ui";
 import { describeSchedule, NO_SCHEDULE, ScheduleEditor, type ScheduleDraft } from "../data/ScheduleEditor";
 
+import { t as tx } from '../../i18n';
 const CATEGORIES = [
   { id: "ACD", label: "ACD (voice/chat volume, agent state)" }, { id: "CRM", label: "CRM (agent presence)" },
   { id: "HRMS", label: "HRMS (employee sync)" }, { id: "DATABASE", label: "Database (direct read)" },
@@ -33,7 +34,7 @@ const agoText = (iso: string | null) => {
 const CONFIG_LABEL: Record<string, string> = { subject: "Subject listened to", natsUser: "User name", natsPass: "Password", tlsRejectUnauthorized: "Server certificate" };
 const configRow = (k: string, v: string): { label: string; value: string; warn?: string } =>
   k === "tlsRejectUnauthorized" ? (String(v) === "false" ? { label: CONFIG_LABEL[k], value: "Not checked", warn: "The connection does not verify the server's certificate, so it could be talking to an impostor. Fine on a private network, not over the internet." } : { label: CONFIG_LABEL[k], value: "Checked" })
-    : k === "tlsCaCert" ? { label: "CA certificate", value: v ? "Uploaded" : "None" }
+    : k === "tlsCaCert" ? { label: tx("a.IntegrationStationPanel.caCertificate"), value: v ? "Uploaded" : "None" }
     : { label: CONFIG_LABEL[k] ?? k, value: String(v) };
 
 type DetailTab = "overview" | "live" | "runs" | "mapping" | "rules";
@@ -56,18 +57,18 @@ const ConnectionTest: React.FC<{ connector?: Connector; draft?: { preset: string
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="text-[13px] font-semibold">Test the connection</div>
-        <Btn disabled={!canWrite || busy} onClick={run} title={canWrite ? undefined : "You need permission to change configuration"}>{busy ? "Testing…" : "Test connection"}</Btn>
-        {busy && <span className="text-[12px] text-[#6B6B6B]">Listening for about 8 seconds to see whether messages arrive.</span>}
+        <div className="text-[13px] font-semibold">{tx("a.IntegrationStationPanel.testTheConnection")}</div>
+        <Btn disabled={!canWrite || busy} onClick={run} title={canWrite ? undefined : tx("a.IntegrationStationPanel.youNeedPermissionToChange")}>{busy ? tx("a.IntegrationStationPanel.testing") : tx("a.IntegrationStationPanel.testConnection")}</Btn>
+        {busy && <span className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.listeningForAbout8Seconds")}</span>}
       </div>
-      <p className="text-[12px] text-[#6B6B6B]">Opens a separate connection with these settings. {connector ? "It does not disturb the live feed and nothing is saved." : "Nothing is saved until you press Create connector."}</p>
+      <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.opensASeparateConnectionWith")}{' '}{connector ? tx("a.IntegrationStationPanel.itDoesNotDisturbThe") : tx("a.IntegrationStationPanel.nothingIsSavedUntilYou")}</p>
       {error && <Banner kind="err" onClose={() => setError("")}>{error}</Banner>}
       {result && (
         <ul className={`rounded-lg border divide-y text-[13px] ${result.ok ? "border-[#2F7D5A]/30" : "border-[#E9D9B4]"}`} aria-live="polite">
           {result.steps.map((s) => (
-            <li key={s.name} className="flex gap-3 px-3 py-2">
+            <li key={tx(s.name)} className="flex gap-3 px-3 py-2">
               <span aria-label={s.status} className={`w-4 shrink-0 font-bold ${STEP_MARK[s.status].cls}`}>{STEP_MARK[s.status].icon}</span>
-              <div><div className="font-semibold">{s.name}</div><div className="text-[12px] text-[#525252]">{s.detail}</div></div>
+              <div><div className="font-semibold">{tx(s.name)}</div><div className="text-[12px] text-[#525252]">{s.detail}</div></div>
             </li>
           ))}
         </ul>
@@ -94,23 +95,23 @@ const LiveEvents: React.FC<{ connector: Connector }> = ({ connector }) => {
   const tiles: FeedOutcome[] = ["ACCEPTED", "REJECTED", "WAITING", "IGNORED"];
   return (
     <div className="space-y-3">
-      {quietMin >= SILENT_MIN && <Banner kind="warn">Nothing has arrived for {quietMin} minutes. Check that the phone system is sending to this subject.</Banner>}
+      {quietMin >= SILENT_MIN && <Banner kind="warn">{tx("a.IntegrationStationPanel.nothingHasArrivedForMinutes", { quietMin })}</Banner>}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {tiles.map((o) => <Tile key={o} label={`${OUTCOME_LABEL[o]}, last hour`} value={d ? d.lastHour[o].toLocaleString() : "–"} tone={o === "ACCEPTED" && d && d.lastHour[o] > 0 ? "good" : "neutral"} note={o === "IGNORED" ? "heartbeats and other types set to be ignored" : undefined} />)}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {([["", "All"], ["REJECTED", "Not accepted"], ["WAITING", "Waiting for a rule"], ["ACCEPTED", "Accepted"]] as const).map(([v, l]) => (
+        {([["", tx("a.IntegrationStationPanel.all")], ["REJECTED", tx("a.IntegrationStationPanel.notAccepted")], ["WAITING", tx("a.IntegrationStationPanel.waitingForARule")], ["ACCEPTED", tx("a.IntegrationStationPanel.accepted")]] as const).map(([v, l]) => (
           <button key={v} type="button" onClick={() => { setOutcome(v); setOpen(null); }} aria-pressed={outcome === v}
-            className={`rounded-md border px-2.5 py-1 text-[12px] ${outcome === v ? "border-[#171717] bg-[#FAFAF8] font-semibold" : "border-[#E5E5E0] text-[#6B6B6B] hover:bg-[#FAFAF8]"}`}>{l}</button>
+            className={`rounded-md border px-2.5 py-1 text-[12px] ${outcome === v ? "border-brand bg-[#FAFAF8] font-semibold" : "border-[#E5E5E0] text-[#6B6B6B] hover:bg-[#FAFAF8]"}`}>{l}</button>
         ))}
         <span className="flex-1" />
-        <span className="text-[11px] text-[#6B6B6B]">{paused ? "Paused" : feed.refreshing ? "Updating…" : "Updates every 5 seconds"}</span>
-        <Btn onClick={() => setPaused((p) => !p)}>{paused ? "Resume" : "Pause"}</Btn>
-        <Btn onClick={reload}>Refresh</Btn>
+        <span className="text-[11px] text-[#6B6B6B]">{paused ? tx("a.IntegrationStationPanel.paused") : feed.refreshing ? tx("a.IntegrationStationPanel.updating") : tx("a.IntegrationStationPanel.updatesEvery5Seconds")}</span>
+        <Btn onClick={() => setPaused((p) => !p)}>{paused ? tx("a.IntegrationStationPanel.resume") : tx("a.IntegrationStationPanel.pause")}</Btn>
+        <Btn onClick={reload}>{tx("a.IntegrationStationPanel.refresh")}</Btn>
       </div>
       {feed.error && !d && <Banner kind="err">{feed.error}</Banner>}
-      {d && !d.available && <Banner kind="warn">The recent-events store is not available right now, so this list is empty. The feed itself keeps working.</Banner>}
-      {d && d.available && d.events.length === 0 && <p className="text-[12px] text-[#6B6B6B]">{outcome ? "Nothing here for that filter." : "No events yet. Messages appear here as they arrive, newest first and kept for a day; heartbeats are only counted above."}</p>}
+      {d && !d.available && <Banner kind="warn">{tx("a.IntegrationStationPanel.theRecentEventsStoreIs")}</Banner>}
+      {d && d.available && d.events.length === 0 && <p className="text-[12px] text-[#6B6B6B]">{outcome ? tx("a.IntegrationStationPanel.nothingHereForThatFilter") : tx("a.IntegrationStationPanel.noEventsYetMessagesAppear")}</p>}
       {d && d.events.length > 0 && (
         <Table head={["Received", "Agent id", "Event type", "State", "Result", "Why"]}>
           {d.events.map((e, i) => (
@@ -123,7 +124,7 @@ const LiveEvents: React.FC<{ connector: Connector }> = ({ connector }) => {
                 <td className="p-3"><Pill tone={OUTCOME_TONE[e.outcome]}>{OUTCOME_LABEL[e.outcome]}</Pill></td>
                 <td className="p-3 text-[12px]">{e.message ?? ""}</td>
               </tr>
-              {open === i && <tr><td colSpan={6} className="p-3 bg-[#FAFAF8]"><div className="text-[11px] text-[#6B6B6B] mb-1">Message as received</div><pre className="font-mono text-[11.5px] whitespace-pre-wrap break-all">{JSON.stringify(e.raw, null, 2)}</pre></td></tr>}
+              {open === i && <tr><td colSpan={6} className="p-3 bg-[#FAFAF8]"><div className="text-[11px] text-[#6B6B6B] mb-1">{tx("a.IntegrationStationPanel.messageAsReceived")}</div><pre className="font-mono text-[11.5px] whitespace-pre-wrap break-all">{JSON.stringify(e.raw, null, 2)}</pre></td></tr>}
             </React.Fragment>
           ))}
         </Table>
@@ -150,8 +151,8 @@ const ProviderIntro: React.FC<{ preset: IntegrationPreset }> = ({ preset }) => {
       {g ? (
         <>
           <p className="text-[#171717]">{g.what}</p>
-          <div><div className="font-semibold text-[#171717]">Before you start</div><ul className="list-disc pl-5 space-y-0.5">{g.needs.map((n) => <li key={n}>{n}</li>)}</ul></div>
-          {g.limits.length > 0 && <div className="rounded border border-[#B7791F]/20 bg-[#FFF5DD] text-[#8F6200] px-2.5 py-1.5"><div className="font-semibold">What it does not do yet</div><ul className="list-disc pl-5 space-y-0.5">{g.limits.map((n) => <li key={n}>{n}</li>)}</ul></div>}
+          <div><div className="font-semibold text-[#171717]">{tx("a.IntegrationStationPanel.beforeYouStart")}</div><ul className="list-disc ps-5 space-y-0.5">{g.needs.map((n) => <li key={n}>{n}</li>)}</ul></div>
+          {g.limits.length > 0 && <div className="rounded border border-[#B7791F]/20 bg-[#FFF5DD] text-[#8F6200] px-2.5 py-1.5"><div className="font-semibold">{tx("a.IntegrationStationPanel.whatItDoesNotDo")}</div><ul className="list-disc ps-5 space-y-0.5">{g.limits.map((n) => <li key={n}>{n}</li>)}</ul></div>}
         </>
       ) : preset.note ? <p>{preset.note}</p> : null}
     </div>
@@ -165,7 +166,7 @@ const NextSteps: React.FC<{ created: ConnectorCreated; preset?: IntegrationPrese
   const copy = (id: string, text: string) => { navigator.clipboard?.writeText(text).then(() => { setCopied(id); setTimeout(() => setCopied(""), 1500); }).catch(() => {}); };
   const block = (id: string, title: string, text: string) => (
     <div key={id}>
-      <div className="flex items-center justify-between"><span className="font-semibold">{title}</span><button className="text-[11px] underline" onClick={() => copy(id, text)}>{copied === id ? "Copied" : "Copy"}</button></div>
+      <div className="flex items-center justify-between"><span className="font-semibold">{title}</span><button className="text-[11px] underline" onClick={() => copy(id, text)}>{copied === id ? tx("a.IntegrationStationPanel.copied") : tx("a.IntegrationStationPanel.copy")}</button></div>
       <pre className="font-mono text-[11.5px] bg-white/60 rounded px-2 py-1 whitespace-pre-wrap break-all select-all">{text}</pre>
     </div>
   );
@@ -184,10 +185,10 @@ export AACC_SQL_PASSWORD=<read-only password>`)}
   } else if (preset?.method === "ONPREM_RELAY" || preset?.id === "GENERIC_DATABASE") {
     body = block("g1", "Send rows from your own connector", `curl -X POST ${gateway}/api/v1/integrations/${created.id}/live -H "Authorization: Bearer ${key}" -H "Content-Type: application/json" -d '{"rows":[{"queue":"Support","day":"2026-11-05","time":"09:00","volume":120}]}'`);
   } else if (preset?.method === "STREAM_SUBSCRIBE") {
-    body = <ol className="list-decimal pl-5 space-y-0.5"><li>Set the connector to Active so it connects.</li><li>Open the connector and check the field mapping and event types once messages arrive.</li><li>Match each agent to an employee.</li></ol>;
+    body = <ol className="list-decimal ps-5 space-y-0.5"><li>{tx("a.IntegrationStationPanel.setTheConnectorToActive")}</li><li>{tx("a.IntegrationStationPanel.openTheConnectorAndCheck")}</li><li>{tx("a.IntegrationStationPanel.matchEachAgentToAn")}</li></ol>;
   }
   if (!body) return null;
-  return <div className="space-y-2 pt-2 border-t border-black/10 text-[12px]"><div className="font-semibold">What to do next</div>{body}</div>;
+  return <div className="space-y-2 pt-2 border-t border-black/10 text-[12px]"><div className="font-semibold">{tx("a.IntegrationStationPanel.whatToDoNext")}</div>{body}</div>;
 };
 
 export const IntegrationStationPanel: React.FC<{ focusId?: string; onChange?: () => void; feeds?: boolean }> = ({ focusId, onChange, feeds }) => {
@@ -216,22 +217,22 @@ export const IntegrationStationPanel: React.FC<{ focusId?: string; onChange?: ()
       {justCreated && (
         <Banner kind="ok" onClose={() => setJustCreated(null)}>
           <div className="space-y-1">
-            <div className="font-semibold">"{justCreated.name}" created. {justCreated.apiKey ? "Save this API key now -- it will not be shown again." : "Save this webhook secret now -- it will not be shown again."}</div>
+            <div className="font-semibold">{tx("a.IntegrationStationPanel.created", { name: justCreated.name })}{' '}{justCreated.apiKey ? tx("a.IntegrationStationPanel.saveThisApiKeyNow") : tx("a.IntegrationStationPanel.saveThisWebhookSecretNow")}</div>
             {justCreated.apiKey && <div className="font-mono text-[12px] bg-white/60 rounded px-2 py-1 select-all">{justCreated.apiKey}</div>}
             <NextSteps created={justCreated} preset={catalog.data ? Object.values(catalog.data).flat().find((p) => p.id === justCreated.preset) : undefined} />
             {justCreated.webhookSecret && <>
-              <div className="font-mono text-[12px] bg-white/60 rounded px-2 py-1 select-all">Secret: {justCreated.webhookSecret}</div>
-              <div className="font-mono text-[12px] bg-white/60 rounded px-2 py-1 select-all">URL: {location.origin.replace(/:\d+$/, ":4000")}{justCreated.webhookUrl}</div>
+              <div className="font-mono text-[12px] bg-white/60 rounded px-2 py-1 select-all">{tx("a.IntegrationStationPanel.secret", { webhookSecret: justCreated.webhookSecret })}</div>
+              <div className="font-mono text-[12px] bg-white/60 rounded px-2 py-1 select-all">{tx("a.IntegrationStationPanel.url")}{' '}{location.origin.replace(/:\d+$/, ":4000")}{justCreated.webhookUrl}</div>
             </>}
           </div>
         </Banner>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-5 items-start">
-        <Card title="Connectors" sub="Real, vendor-specific integrations -- ACD, CRM, HRMS, a database, an on-prem system or a scheduled file. Historical data lands in Staged Ingestion for review, exactly like a manual CSV upload; live data feeds interval history or RTA state directly."
-          actions={canWrite && <Btn variant="primary" onClick={() => { setCreating((c) => !c); setSelected(""); }}><Plus className="w-3.5 h-3.5" />{creating ? "Close" : "New"}</Btn>}>
+        <Card title={tx("a.IntegrationStationPanel.connectors")} sub={tx("a.IntegrationStationPanel.realVendorSpecificIntegrationsAcd")}
+          actions={canWrite && <Btn variant="primary" onClick={() => { setCreating((c) => !c); setSelected(""); }}><Plus className="w-3.5 h-3.5" />{creating ? tx("a.IntegrationStationPanel.close") : tx("a.IntegrationStationPanel.new")}</Btn>}>
           {connectors.loading && !connectors.data ? <Waiting what="connectors" shape="table" reload={connectors.reload} /> : connectors.error && !connectors.data ? <LoadFailed what="connectors" error={connectors.error} reload={connectors.reload} /> : !connectors.data?.length ? (
-            <Empty title="No connectors yet">Add one for the ACD, CRM or HRMS system you actually use, or a direct database read.</Empty>
+            <Empty title={tx("a.IntegrationStationPanel.noConnectorsYet")}>{tx("a.IntegrationStationPanel.addOneForTheAcd")}</Empty>
           ) : (() => {
             const live = connectors.data.filter((c) => c.status !== "DRAFT"), drafts = connectors.data.filter((c) => c.status === "DRAFT");
             const open = showDrafts || drafts.some((c) => c.id === selected);
@@ -240,14 +241,15 @@ export const IntegrationStationPanel: React.FC<{ focusId?: string; onChange?: ()
               const needs = c.status === "ACTIVE" && !!c.lastError;
               return (
                 <button key={c.id} onClick={() => { setSelected(c.id); setCreating(false); }} aria-current={selected === c.id}
-                  className={`w-full text-left px-3 py-2.5 rounded-lg border ${selected === c.id ? "border-[#171717] bg-[#FAFAF8]" : "border-transparent hover:bg-[#FAFAF8]"}`}>
+                  className={`w-full text-start px-3 py-2.5 rounded-lg border ${selected === c.id ? "border-brand bg-[#FAFAF8]" : "border-transparent hover:bg-[#FAFAF8]"}`}>
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold text-[13px] leading-snug">{c.name}</span>
-                    <Pill tone={needs ? "bad" : statusTone(c.status)}>{needs ? "Needs attention" : c.status.charAt(0) + c.status.slice(1).toLowerCase()}</Pill>
+                    <span className="font-semibold text-[13px] leading-snug">{tx(c.name)}</span>
+                    <Pill tone={needs ? "bad" : statusTone(c.status)}>{needs ? tx("a.IntegrationStationPanel.needsAttention") : c.status.charAt(0) + c.status.slice(1).toLowerCase()}</Pill>
                   </div>
                   <div className="text-[11px] text-[#6B6B6B] mt-0.5" title={c.lastReceivedAt ? when(c.lastReceivedAt) : undefined}>
-                    {pr && pr.label !== c.name ? `${pr.label} · ` : ""}{c.lastReceivedAt ? `last data ${agoText(c.lastReceivedAt)}` : "no data yet"}{typeof c.rows24h === "number" ? ` · ${c.rows24h.toLocaleString()} in 24 h` : ""}
+                    {pr && pr.label !== c.name ? `${pr.label} · ` : ""}{c.lastReceivedAt ? `last data ${agoText(c.lastReceivedAt)}` : tx("a.IntegrationStationPanel.noDataYet")}{typeof c.rows24h === "number" ? ` · ${c.rows24h.toLocaleString()} in 24 h` : ""}
                   </div>
+                  {c.proof && <div data-testid="connector-proof" data-state={c.proof.state} title={c.proof.evidence + (c.proof.next ? ' ' + c.proof.next : '')} className={`text-[11px] mt-1 font-medium ${c.proof.state === 'PROVEN' ? 'text-[#2A7553]' : c.proof.state === 'NOT_PROVEN' ? 'text-[#6B6B6B]' : 'text-[#8F6200]'}`}>{c.proof.state === 'PROVEN' ? '✓ ' : c.proof.state === 'NOT_PROVEN' ? '○ ' : '! '}{tx(c.proof.label)}</div>}
                   {c.lastError && <div className="text-[11px] text-[#BC3F3F] mt-1 line-clamp-2" title={c.lastError}>{c.lastError}</div>}
                 </button>
               );
@@ -257,8 +259,8 @@ export const IntegrationStationPanel: React.FC<{ focusId?: string; onChange?: ()
                 {live.map(item)}
                 {drafts.length > 0 && (
                   <div className="pt-1">
-                    <button type="button" className="w-full text-left px-3 py-1.5 text-[12px] text-[#6B6B6B] hover:text-[#171717]" aria-expanded={open} onClick={() => setShowDrafts((v) => !v)}>
-                      {open ? "▾" : "▸"} Drafts ({drafts.length}) <span className="text-[11px]">not connected yet</span>
+                    <button type="button" className="w-full text-start px-3 py-1.5 text-[12px] text-[#6B6B6B] hover:text-[#171717]" aria-expanded={open} onClick={() => setShowDrafts((v) => !v)}>
+                      {open ? "▾" : "▸"}{' '}{tx("a.IntegrationStationPanel.drafts", { length: drafts.length })}{' '}<span className="text-[11px]">{tx("a.IntegrationStationPanel.notConnectedYet")}</span>
                     </button>
                     {open && drafts.map(item)}
                   </div>
@@ -269,7 +271,7 @@ export const IntegrationStationPanel: React.FC<{ focusId?: string; onChange?: ()
         </Card>
 
         <div className="min-w-0 space-y-4">
-          {creating && catalog.data && <Card title="New connector"><NewConnectorForm feeds={feeds} catalog={catalog.data} groups={groups} onCreated={(c) => { setCreating(false); setJustCreated(c); setSelected(c.id); setTick((t) => t + 1); }} onError={setError} /></Card>}
+          {creating && catalog.data && <Card title={tx("a.IntegrationStationPanel.newConnector")}><NewConnectorForm feeds={feeds} catalog={catalog.data} groups={groups} onCreated={(c) => { setCreating(false); setJustCreated(c); setSelected(c.id); setTick((t) => t + 1); }} onError={setError} /></Card>}
           {!creating && selected && connectors.data?.find((c) => c.id === selected) && (
             <ConnectorDetail feeds={feeds} connector={connectors.data.find((c) => c.id === selected)!} catalog={catalog.data ?? null} canWrite={canWrite} onChanged={() => { setTick((t) => t + 1); onChange?.(); }} onDeleted={() => { setSelected(""); setTick((t) => t + 1); }} onError={setError} run={run} />
           )}
@@ -298,20 +300,20 @@ const FileField: React.FC<{ f: IntegrationField; value: string; onChange: (v: st
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex"><input type="file" accept=".pem,.crt,.cer,.key,text/plain" className="hidden" aria-label={f.label} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} /><span className="cursor-pointer px-3 py-1.5 rounded-md border border-[#E5E5E0] text-[13px] hover:bg-[#FAFAF8]">{value ? "Replace file" : "Choose file"}</span></label>
-        {value && <button type="button" className="text-[12px] underline text-[#6B6B6B]" onClick={() => onChange("")}>Remove</button>}
-        {!value && <span className="text-[12px] text-[#6B6B6B]">or paste it below</span>}
+        <label className="inline-flex"><input type="file" accept=".pem,.crt,.cer,.key,text/plain" className="hidden" aria-label={tx(f.label)} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} /><span className="cursor-pointer px-3 py-1.5 rounded-md border border-[#E5E5E0] text-[13px] hover:bg-[#FAFAF8]">{value ? tx("a.IntegrationStationPanel.replaceFile") : tx("a.IntegrationStationPanel.chooseFile")}</span></label>
+        {value && <button type="button" className="text-[12px] underline text-[#6B6B6B]" onClick={() => onChange("")}>{tx("a.IntegrationStationPanel.remove")}</button>}
+        {!value && <span className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.orPasteItBelow")}</span>}
       </div>
-      {info && <p className="text-[12px] text-[#2A7553]">✓ {info.subject}{info.count > 1 ? ` and ${info.count - 1} more` : ""}, valid until {info.validTo}.</p>}
+      {info && <p className="text-[12px] text-[#2A7553]">✓ {info.subject}{info.count > 1 ? ` and ${info.count - 1} more` : ""}{tx("a.IntegrationStationPanel.validUntil", { validTo: info.validTo })}</p>}
       {problem && <p className="text-[12px] text-[#BC3F3F]" role="alert">{problem}</p>}
-      {!value && <textarea className="w-full p-2 border border-[#E5E5E0] rounded text-[12px] font-mono h-16" spellCheck={false} placeholder="-----BEGIN CERTIFICATE-----" value={value} onChange={(e) => onChange(e.target.value)} />}
+      {!value && <textarea className="w-full p-2 border border-[#E5E5E0] rounded text-[12px] font-mono h-16" spellCheck={false} placeholder={tx("a.IntegrationStationPanel.beginCertificate")} value={value} onChange={(e) => onChange(e.target.value)} />}
     </div>
   );
 };
 
 export const FieldInput: React.FC<{ f: IntegrationField; value: string; onChange: (v: string) => void }> = ({ f, value, onChange }) => {
-  if (f.kind === "select") return <Select value={value || f.defaultValue || ""} onChange={(e) => onChange(e.target.value)}>{!f.defaultValue && <option value="">Choose…</option>}{f.options?.map((o) => <option key={o} value={o}>{f.optionLabels?.[o] ?? o}</option>)}</Select>;
-  if (f.kind === "textarea") return <textarea className="w-full p-2 border border-[#E5E5E0] rounded text-[12px] font-mono h-32" spellCheck={false} placeholder="SELECT queue, day, time, volume, ahtSec FROM ... WHERE day BETWEEN {from} AND {to}" value={value} onChange={(e) => onChange(e.target.value)} />;
+  if (f.kind === "select") return <Select value={value || f.defaultValue || ""} onChange={(e) => onChange(e.target.value)}>{!f.defaultValue && <option value="">{tx("a.IntegrationStationPanel.choose")}</option>}{f.options?.map((o) => <option key={o} value={o}>{f.optionLabels?.[o] ?? o}</option>)}</Select>;
+  if (f.kind === "textarea") return <textarea className="w-full p-2 border border-[#E5E5E0] rounded text-[12px] font-mono h-32" spellCheck={false} placeholder={tx("a.IntegrationStationPanel.selectQueueDayTimeVolume")} value={value} onChange={(e) => onChange(e.target.value)} />;
   if (f.kind === "file") return <FileField f={f} value={value} onChange={onChange} />;
   return <Input type={f.kind === "password" ? "password" : "text"} value={value} onChange={(e) => onChange(e.target.value)} />;
 };
@@ -343,10 +345,10 @@ const NewConnectorForm: React.FC<{ feeds?: boolean; catalog: IntegrationCatalog;
   return (
     <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Field label="Category"><Select value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>
-        <Field label="Provider"><Select value={presetId} onChange={(e) => setPresetId(e.target.value)}>{presets.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
-        <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={preset ? `${preset.label} connector` : ""} /></Field>
-        <Field label="WFM group" hint="blank = tenant-wide (HRMS/CRM)"><Select value={groupId} onChange={(e) => setGroupId(e.target.value)}><option value="">All groups</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></Field>
+        <Field label={tx("a.IntegrationStationPanel.category")}><Select value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{tx(c.label)}</option>)}</Select></Field>
+        <Field label={tx("a.IntegrationStationPanel.provider")}><Select value={presetId} onChange={(e) => setPresetId(e.target.value)}>{presets.map((p) => <option key={p.id} value={p.id}>{tx(p.label)}</option>)}</Select></Field>
+        <Field label={tx("a.IntegrationStationPanel.name")}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={preset ? `${preset.label} connector` : ""} /></Field>
+        <Field label={tx("a.IntegrationStationPanel.wfmGroup")} hint={tx("a.IntegrationStationPanel.blankTenantWideHrmsCrm")}><Select value={groupId} onChange={(e) => setGroupId(e.target.value)}><option value="">{tx("a.IntegrationStationPanel.allGroups")}</option>{groups.map((g) => <option key={g.id} value={g.id}>{tx(g.name)}</option>)}</Select></Field>
       </div>
       {preset && <ProviderIntro preset={preset} />}
       {preset && preset.fields.length > 0 && (
@@ -360,14 +362,14 @@ const NewConnectorForm: React.FC<{ feeds?: boolean; catalog: IntegrationCatalog;
       )}
       {feeds && preset?.canPull && (
         <div className="space-y-1">
-          <div className="text-[12px] font-semibold">When should we fetch it?</div>
+          <div className="text-[12px] font-semibold">{tx("a.IntegrationStationPanel.whenShouldWeFetchIt")}</div>
           <ScheduleEditor value={schedule} onChange={setSchedule} timezone={session.tenant.timezone} />
-          <p className="text-[12px] text-[#6B6B6B]">It starts running once the connector is set to Active.</p>
+          <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.itStartsRunningOnceThe")}</p>
         </div>
       )}
-      {preset && preset.fields.length === 0 && <p className="text-[12px] text-[#6B6B6B]">No credentials to enter -- we issue an API key on creation and your own connector script uses it.</p>}
+      {preset && preset.fields.length === 0 && <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.noCredentialsToEnterWe")}</p>}
       {preset?.method === "STREAM_SUBSCRIBE" && <ConnectionTest draft={{ preset: presetId, config: Object.fromEntries(preset.fields.filter(shown).map((f) => [f.key, config[f.key] ?? f.defaultValue ?? ""]).filter(([, v]) => v !== "")) }} canWrite />}
-      <Btn variant="primary" disabled={busy} onClick={create}>Create connector</Btn>
+      <Btn variant="primary" disabled={busy} onClick={create}>{tx("a.IntegrationStationPanel.createConnector")}</Btn>
     </div>
   );
 };
@@ -421,10 +423,14 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
     try { setTest(await api(`/integrations/${connector.id}/test-pull`, { method: "POST", timeoutMs: 90_000 })); }
     catch (e: any) { setError(e.message); } finally { setTesting(false); }
   };
+  const [loading, setLoading] = useState(false);               // the "Load history" box is open
+  const today = new Date().toISOString().slice(0, 10);
+  const earliest = new Date(Date.now() - 730 * 86_400_000).toISOString().slice(0, 10);
+  const [fromDay, setFromDay] = useState(new Date(Date.now() - 56 * 86_400_000).toISOString().slice(0, 10));   // eight weeks back, as before
   const runNow = async (mode?: "backfill") => {
     setBusy(true); setResult(null); setError("");
     try {
-      const r = await api<{ status: string; message: string }>(`/integrations/${connector.id}/run`, { method: "POST", body: mode ? { mode } : {}, timeoutMs: 10 * 60_000 });
+      const r = await api<{ status: string; message: string }>(`/integrations/${connector.id}/run`, { method: "POST", body: mode ? { mode, fromDay } : {}, timeoutMs: 10 * 60_000 });
       setResult({ ok: r.status !== "FAILED", text: r.message }); setTick((t) => t + 1); onChanged();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -446,50 +452,61 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="text-[13px] font-semibold">Schedule and runs</div>
+        <div className="text-[13px] font-semibold">{tx("a.IntegrationStationPanel.scheduleAndRuns")}</div>
         {connector.canPull && (
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            {(isDb || connector.method === "API_PULL") && <Btn disabled={!canWrite || testing} onClick={runTest}>{testing ? "Testing…" : isDb ? "Test the query" : "Test connection"}</Btn>}
-            {isDb && <Btn disabled={!canWrite || busy || connector.status !== "ACTIVE"} onClick={() => runNow("backfill")}>Load history</Btn>}
-            <Btn variant="primary" disabled={!canWrite || busy || connector.status !== "ACTIVE"} onClick={() => runNow()}>{busy ? "Running…" : isDb ? "Run now (last 2 days)" : "Run now"}</Btn>
+            {(isDb || connector.method === "API_PULL") && <Btn disabled={!canWrite || testing} onClick={runTest}>{testing ? tx("a.IntegrationStationPanel.testing") : isDb ? tx("a.IntegrationStationPanel.testTheQuery") : tx("a.IntegrationStationPanel.testConnection")}</Btn>}
+            {isDb && <Btn disabled={!canWrite || busy || connector.status !== "ACTIVE"} onClick={() => setLoading((v) => !v)}>{tx("a.IntegrationStationPanel.loadHistory")}</Btn>}
+            <Btn variant="primary" disabled={!canWrite || busy || connector.status !== "ACTIVE"} onClick={() => runNow()}>{busy ? tx("a.IntegrationStationPanel.running") : isDb ? tx("a.IntegrationStationPanel.runNowLast2Days") : tx("a.IntegrationStationPanel.runNow")}</Btn>
           </div>
         )}
       </div>
       {connector.canPull && (
         <div className="space-y-2 p-3 border border-[#E5E5E0] rounded bg-[#FAFAF8]">
-          <div className="text-[12px] font-semibold">When we fetch it</div>
+          <div className="text-[12px] font-semibold">{tx("a.IntegrationStationPanel.whenWeFetchIt")}</div>
           <ScheduleEditor value={draft} onChange={setDraft} disabled={!canWrite} timezone={session.tenant.timezone} />
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <Btn variant="primary" disabled={!canWrite || !dirty} onClick={saveSchedule}>Save schedule</Btn>
-            <span className="text-[#6B6B6B]">{dirty ? "Not saved yet." : describeSchedule(saved, session.tenant.timezone)}</span>
+            <Btn variant="primary" disabled={!canWrite || !dirty} onClick={saveSchedule}>{tx("a.IntegrationStationPanel.saveSchedule")}</Btn>
+            <span className="text-[#6B6B6B]">{dirty ? tx("a.IntegrationStationPanel.notSavedYet") : describeSchedule(saved, session.tenant.timezone)}</span>
           </div>
         </div>
       )}
       <p className="text-[12px] text-[#6B6B6B]">
-        {connector.note || "This source sends its data to us, so there is nothing to schedule. Each delivery appears below."}
-        {connector.canPull && connector.status !== "ACTIVE" && " Set the connector to Active for the schedule to run, or to run it by hand."}
+        {connector.note || tx("a.IntegrationStationPanel.thisSourceSendsItsData")}
+        {connector.canPull && connector.status !== "ACTIVE" && tx("a.IntegrationStationPanel.setTheConnectorToActive2")}
         {connector.canPull && connector.status === "ACTIVE" && connector.scheduleMin && connector.nextRunAt && ` Next run ${when(connector.nextRunAt)} (${session.tenant.timezone}).`}
       </p>
-      {isDb && connector.backfillStatus === "NOT_STARTED" && connector.status === "ACTIVE" && <Banner kind="info">No history has been loaded yet. Use Load history first: it stages the last weeks for review on the Staged Ingestion page, and forecasts need at least 4 weeks to work from.</Banner>}
+      {isDb && loading && (
+        <div className="space-y-2 p-3 border border-[#E5E5E0] rounded bg-[#FAFAF8]">
+          <div className="text-[12px] font-semibold">{tx("a.IntegrationStationPanel.loadHistoryFrom")}</div>
+          <div className="flex flex-wrap items-end gap-3 text-[12px]">
+            <input type="date" aria-label={tx("a.IntegrationStationPanel.startDay")} className="p-2 border border-[#E5E5E0] rounded text-[13px] bg-white" value={fromDay} min={earliest} max={today} onChange={(e) => setFromDay(e.target.value)} />
+            <Btn variant="primary" disabled={!canWrite || busy || !fromDay || fromDay < earliest || fromDay > today} onClick={async () => { await runNow("backfill"); setLoading(false); }}>{busy ? tx("a.IntegrationStationPanel.loading") : tx("a.IntegrationStationPanel.loadHistory")}</Btn>
+            <Btn onClick={() => setLoading(false)}>{tx("a.IntegrationStationPanel.cancel")}</Btn>
+          </div>
+          <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.readsFromThisDayUp")}</p>
+        </div>
+      )}
+      {isDb && connector.backfillStatus === "NOT_STARTED" && connector.status === "ACTIVE" && <Banner kind="info">{tx("a.IntegrationStationPanel.noHistoryHasBeenLoaded")}</Banner>}
       {error && <Banner kind="err" onClose={() => setError("")}>{error}</Banner>}
       {test && (
         <div className="space-y-2">
-          <div className="text-[12px] text-[#6B6B6B]">The query returned {test.rowCount} row{test.rowCount === 1 ? "" : "s"} for the last two days (at most 20 are read for a test). Nothing was saved.</div>
+          <div className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.theQueryReturnedRow", { rowCount: test.rowCount })}{test.rowCount === 1 ? "" : "s"}{' '}{tx("a.IntegrationStationPanel.forTheLastTwoDays")}</div>
           {test.problems.map((p) => <Banner key={p} kind="warn">{p}</Banner>)}
           {test.sample.length > 0 && (
             <div className="overflow-x-auto border border-[#E5E5E0] rounded">
-              <table className="w-full text-[12px]"><thead className="bg-[#FAFAF8] text-[#6B6B6B]"><tr>{test.columns.map((c) => <th key={c} className="p-1.5 text-left">{c}</th>)}</tr></thead>
+              <table className="w-full text-[12px]"><thead className="bg-[#FAFAF8] text-[#6B6B6B]"><tr>{test.columns.map((c) => <th key={c} className="p-1.5 text-start">{c}</th>)}</tr></thead>
                 <tbody>{test.sample.map((r, i) => <tr key={i} className="border-t border-[#E5E5E0]">{test.columns.map((c) => <td key={c} className="p-1.5 font-mono">{String(r[c] ?? "")}</td>)}</tr>)}</tbody></table>
             </div>
           )}
         </div>
       )}
-      {result && <Banner kind={result.ok ? "ok" : "err"} onClose={() => setResult(null)}>{result.text}</Banner>}
+      {result && <Banner kind={result.ok ? "ok" : "err"} onClose={() => setResult(null)}>{tx(result.text)}</Banner>}
       {attention.length > 0 && (
         <Banner kind="warn">
-          <div className="font-semibold">{attention.length} file{attention.length === 1 ? "" : "s"} could not be read and {attention.length === 1 ? "was" : "were"} left alone</div>
+          <div className="font-semibold">{attention.length} file{attention.length === 1 ? "" : "s"}{' '}{tx("a.IntegrationStationPanel.couldNotBeReadAnd")}{' '}{attention.length === 1 ? "was" : "were"}{' '}{tx("a.IntegrationStationPanel.leftAlone")}</div>
           {attention.slice(0, 5).map((f) => <div key={f.fileName + f.seenAt}>{f.fileName}: {f.message}</div>)}
-          <div className="mt-1">Fix the file and put it back in the folder. A changed file is picked up again.</div>
+          <div className="mt-1">{tx("a.IntegrationStationPanel.fixTheFileAndPut")}</div>
         </Banner>
       )}
       {history.data && history.data.runs.length > 0 && (
@@ -498,14 +515,14 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
             <tr key={i}>
               <td className="p-3 whitespace-nowrap">{when(r.startedAt)}</td>
               <td className="p-3">{KIND_LABEL[r.kind] ?? r.kind}<div className="text-[11px] text-[#6B6B6B]">{TRIGGER_LABEL[r.trigger] ?? r.trigger}</div></td>
-              <td className="p-3"><Pill tone={RUN_TONE[r.status] ?? "neutral"}>{r.status === "OK" ? "OK" : r.status === "PARTIAL" ? "Partly" : "Failed"}</Pill></td>
-              <td className="p-3 text-right font-mono">{r.rowsOk.toLocaleString()} / {r.rowsIn.toLocaleString()}</td>
+              <td className="p-3"><Pill tone={RUN_TONE[r.status] ?? "neutral"}>{r.status === "OK" ? "OK" : r.status === "PARTIAL" ? tx("a.IntegrationStationPanel.partly") : tx("a.IntegrationStationPanel.failed")}</Pill></td>
+              <td className="p-3 text-end font-mono">{r.rowsOk.toLocaleString()} / {r.rowsIn.toLocaleString()}</td>
               <td className="p-3 text-[12px]">{r.message}</td>
             </tr>
           ))}
         </Table>
       )}
-      {history.data && history.data.runs.length === 0 && <p className="text-[12px] text-[#6B6B6B]">No runs yet.</p>}
+      {history.data && history.data.runs.length === 0 && <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.noRunsYet")}</p>}
     </div>
   );
 };
@@ -522,7 +539,7 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
   const [menu, setMenu] = useState(false);
   const hasRules = preset?.writesTo === "agent_state" || connector.category === "ACD" || connector.category === "CRM" || connector.category === "HRMS";
   const tabs: { id: DetailTab; label: string }[] = [
-    { id: "overview", label: "Overview" }, ...(preset?.method === "STREAM_SUBSCRIBE" ? [{ id: "live" as const, label: "Live events" }] : []), ...(feeds ? [{ id: "runs" as const, label: "Schedule and runs" }] : []), { id: "mapping", label: "Field mapping" }, ...(hasRules ? [{ id: "rules" as const, label: preset?.writesTo === "agent_state" ? "Event types and agents" : "Matching" }] : []),
+    { id: "overview", label: tx("a.IntegrationStationPanel.overview") }, ...(preset?.method === "STREAM_SUBSCRIBE" ? [{ id: "live" as const, label: tx("a.IntegrationStationPanel.liveEvents") }] : []), ...(feeds ? [{ id: "runs" as const, label: tx("a.IntegrationStationPanel.scheduleAndRuns") }] : []), { id: "mapping", label: tx("a.IntegrationStationPanel.fieldMapping") }, ...(hasRules ? [{ id: "rules" as const, label: preset?.writesTo === "agent_state" ? "Event types and agents" : "Matching" }] : []),
   ];
   const [tab, setTab] = useState<DetailTab>("overview");
   useEffect(() => setTab("overview"), [connector.id]);                 // a different connector opens on its overview
@@ -549,44 +566,44 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
   const remove = () => { if (!confirm(`Delete "${connector.name}"?`)) return; run(async () => { await api(`/integrations/${connector.id}`, { method: "DELETE" }); onDeleted(); }); };
 
   return (
-    <Card title={connector.name} sub={preset && preset.label !== connector.name ? preset.label : CATEGORIES.find((c) => c.id === connector.category)?.label ?? connector.category}
+    <Card title={tx(connector.name)} sub={preset && preset.label !== connector.name ? preset.label : CATEGORIES.find((c) => c.id === connector.category)?.label ?? connector.category}
       actions={canWrite && <>
-        <Select value={connector.status} onChange={(e) => setStatus(e.target.value)} className="!w-auto"><option value="DRAFT">Draft</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option></Select>
+        <Select value={connector.status} onChange={(e) => setStatus(e.target.value)} className="!w-auto"><option value="DRAFT">{tx("a.IntegrationStationPanel.draft")}</option><option value="ACTIVE">{tx("a.IntegrationStationPanel.active")}</option><option value="PAUSED">{tx("a.IntegrationStationPanel.paused")}</option></Select>
         <div className="relative">
-          <Btn aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><MoreHorizontal className="w-4 h-4" /></Btn>
+          <Btn aria-label={tx("a.IntegrationStationPanel.moreActions")} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><MoreHorizontal className="w-4 h-4" /></Btn>
           {menu && (
-            <div role="menu" className="absolute right-0 mt-1 w-44 rounded border border-[#E5E5E0] bg-white shadow-md z-10">
-              <button role="menuitem" className="w-full text-left px-3 py-2 text-[12px] text-[#BC3F3F] hover:bg-[#FAFAF8] flex items-center gap-2" onClick={() => { setMenu(false); remove(); }}><Trash2 className="w-3.5 h-3.5" />Delete connector…</button>
+            <div role="menu" className="absolute end-0 mt-1 w-44 rounded border border-[#E5E5E0] bg-white shadow-md z-10">
+              <button role="menuitem" className="w-full text-start px-3 py-2 text-[12px] text-[#BC3F3F] hover:bg-[#FAFAF8] flex items-center gap-2" onClick={() => { setMenu(false); remove(); }}><Trash2 className="w-3.5 h-3.5" />{tx("a.IntegrationStationPanel.deleteConnector")}</button>
             </div>
           )}
         </div>
       </>}>
-      <div role="tablist" aria-label="Connector sections" className="flex flex-wrap gap-1 border-b border-[#E5E5E0] -mt-1">
+      <div role="tablist" aria-label={tx("a.IntegrationStationPanel.connectorSections")} className="flex flex-wrap gap-1 border-b border-[#E5E5E0] -mt-1">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} type="button" onClick={() => setTab(t.id)}
-            className={`px-3 py-2 text-[13px] -mb-px border-b-2 ${tab === t.id ? "border-[#171717] font-semibold text-[#171717]" : "border-transparent text-[#6B6B6B] hover:text-[#171717]"}`}>{t.label}</button>
+            className={`px-3 py-2 text-[13px] -mb-px border-b-2 ${tab === t.id ? "border-brand font-semibold text-[#171717]" : "border-transparent text-[#6B6B6B] hover:text-[#171717]"}`}>{tx(t.label)}</button>
         ))}
       </div>
-      {connector.lastError && <Banner kind="err">Last error: {connector.lastError}</Banner>}
+      {connector.lastError && <Banner kind="err">{tx("a.IntegrationStationPanel.lastError", { lastError: connector.lastError })}</Banner>}
 
       {tab === "overview" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {preset?.method === "STREAM_SUBSCRIBE"
-              ? <Tile label="Connection" value={connector.connectedAt ? "Connected" : "Not connected"} tone={connector.connectedAt ? "good" : "neutral"} note={connector.connectedAt ? `since ${when(connector.connectedAt)}` : "Set the connector to Active"} />
-              : <Tile label="Backfill" value={connector.backfillStatus.replace("_", " ").toLowerCase()} note={connector.backfillThrough ? `through ${connector.backfillThrough}` : undefined} />}
-            <Tile label="Last data received" value={connector.lastReceivedAt ? agoText(connector.lastReceivedAt) : "never"} note={connector.lastReceivedAt ? when(connector.lastReceivedAt) : undefined} />
-            {typeof connector.rows24h === "number" && <Tile label="Rows in 24 hours" value={connector.rows24h.toLocaleString()} />}
-            <Tile label="Created" value={when(connector.createdAt)} note={connector.createdBy ? `by ${connector.createdBy}` : undefined} />
+              ? <Tile label={tx("a.IntegrationStationPanel.connection")} value={connector.connectedAt ? "Connected" : "Not connected"} tone={connector.connectedAt ? "good" : "neutral"} note={connector.connectedAt ? `since ${when(connector.connectedAt)}` : "Set the connector to Active"} />
+              : <Tile label={tx("a.IntegrationStationPanel.backfill")} value={connector.backfillStatus.replace("_", " ").toLowerCase()} note={connector.backfillThrough ? `through ${connector.backfillThrough}` : undefined} />}
+            <Tile label={tx("a.IntegrationStationPanel.lastDataReceived")} value={connector.lastReceivedAt ? agoText(connector.lastReceivedAt) : "never"} note={connector.lastReceivedAt ? when(connector.lastReceivedAt) : undefined} />
+            {typeof connector.rows24h === "number" && <Tile label={tx("a.IntegrationStationPanel.rowsIn24Hours")} value={connector.rows24h.toLocaleString()} />}
+            <Tile label={tx("a.IntegrationStationPanel.created2")} value={when(connector.createdAt)} note={connector.createdBy ? `by ${connector.createdBy}` : undefined} />
           </div>
           {preset?.method === "STREAM_SUBSCRIBE" && <ConnectionTest connector={connector} canWrite={canWrite} />}
           {configRows.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[13px] font-semibold">Connection details</div>
+              <div className="text-[13px] font-semibold">{tx("a.IntegrationStationPanel.connectionDetails")}</div>
               <dl className="border border-[#E5E5E0] rounded-lg divide-y divide-[#E5E5E0] text-[13px]">
                 {configRows.map((r) => (
-                  <div key={r.label} className="grid grid-cols-[200px_minmax(0,1fr)] gap-3 px-3 py-2">
-                    <dt className="text-[#6B6B6B]">{r.label}</dt>
+                  <div key={tx(r.label)} className="grid grid-cols-[200px_minmax(0,1fr)] gap-3 px-3 py-2">
+                    <dt className="text-[#6B6B6B]">{tx(r.label)}</dt>
                     <dd className="min-w-0 break-words">
                       <span className="font-mono text-[12px]">{r.value}</span>
                       {r.warn && <div className="text-[12px] text-[#8F6200] mt-0.5">{r.warn}</div>}
@@ -594,7 +611,7 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
                   </div>
                 ))}
               </dl>
-              <p className="text-[11px] text-[#6B6B6B]">Passwords and keys are kept hidden.</p>
+              <p className="text-[11px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.passwordsAndKeysAreKept")}</p>
             </div>
           )}
         </div>
@@ -606,8 +623,8 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
 
       {tab === "mapping" && sampleFields.length > 0 && targetFields.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[13px] font-semibold">Map by drag and drop</div>
-          <p className="text-[12px] text-[#6B6B6B]">From the last real message this connector received. Drag a field from the sample onto the target it belongs to.</p>
+          <div className="text-[13px] font-semibold">{tx("a.IntegrationStationPanel.mapByDragAndDrop")}</div>
+          <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.fromTheLastRealMessage")}</p>
           <div className="flex flex-wrap gap-1.5 p-2.5 border border-dashed border-[#D6D6D0] rounded-lg bg-[#FAFAF8]">
             {sampleFields.map((f) => (
               <span key={f.path} draggable={canWrite} onDragStart={(e) => e.dataTransfer.setData('text/plain', f.path)}
@@ -623,7 +640,7 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
                 <div key={tf} onDragOver={canWrite ? (e) => e.preventDefault() : undefined} onDrop={canWrite ? dropOnTarget(tf) : undefined}
                   className={`border-2 border-dashed rounded-lg p-2 text-[11px] ${row ? "border-[#2F7D5A] bg-[#EAF5EF]" : "border-[#E5E5E0] bg-white"}`}>
                   <div className="font-semibold">{FIELD_LABEL[tf] ?? tf}</div>
-                  <div className="font-mono text-[#525252] truncate">{row ? row.sourcePath : "drop a field here"}</div>
+                  <div className="font-mono text-[#525252] truncate">{row ? row.sourcePath : tx("a.IntegrationStationPanel.dropAFieldHere")}</div>
                 </div>
               );
             })}
@@ -633,24 +650,24 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
 
 
       {tab === "mapping" && <div className="space-y-2">
-        <div className="text-[13px] font-semibold">Field mapping{sampleFields.length > 0 && targetFields.length > 0 ? ", by hand" : ""}</div>
-        <p className="text-[12px] text-[#6B6B6B]">Where each of our fields comes from in this vendor's own payload. Pre-filled for a named preset; blank for Generic -- fill in your own response shape. The same rows the drag-and-drop above writes to -- use this for a transform (ms → seconds etc.) or a field outside the usual set.</p>
+        <div className="text-[13px] font-semibold">{tx("a.IntegrationStationPanel.fieldMapping")}{sampleFields.length > 0 && targetFields.length > 0 ? tx("a.IntegrationStationPanel.byHand") : ""}</div>
+        <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.whereEachOfOurFields")}</p>
         {rows.map((r, i) => {
           const required = targetFields.includes(r.targetField);
           return (
             <div key={i} className="flex items-center gap-2">
               {required ? (
-                <div className="w-50 shrink-0 px-2.5 py-2 text-[13px] font-semibold" title={`Backend field: ${r.targetField} -- the name is fixed so ingest can't silently break`}>
+                <div className="w-50 shrink-0 px-2.5 py-2 text-[13px] font-semibold" title={tx("a.IntegrationStationPanel.backendFieldTheNameIs", { targetField: r.targetField })}>
                   {FIELD_LABEL[r.targetField] ?? r.targetField}
                 </div>
               ) : (
-                <Input disabled={!canWrite} value={r.targetField} onChange={(e) => setRows((s) => s.map((x, j) => (j === i ? { ...x, targetField: e.target.value } : x)))} placeholder="our field (volume, ahtSec, state...)" className="max-w-[200px]" />
+                <Input disabled={!canWrite} value={r.targetField} onChange={(e) => setRows((s) => s.map((x, j) => (j === i ? { ...x, targetField: e.target.value } : x)))} placeholder={tx("a.IntegrationStationPanel.ourFieldVolumeAhtsecState")} className="max-w-[200px]" />
               )}
               <span className="text-[11px] text-[#6B6B6B]">←</span>
-              <Input disabled={!canWrite} value={r.sourcePath} onChange={(e) => setRows((s) => s.map((x, j) => (j === i ? { ...x, sourcePath: e.target.value } : x)))} placeholder="their field (data.stats.offered)" className="max-w-[260px]" />
-              <Select disabled={!canWrite} value={r.transform ?? ""} onChange={(e) => setRows((s) => s.map((x, j) => (j === i ? { ...x, transform: e.target.value || null } : x)))} className="!w-auto"><option value="">no conversion</option><option value="ms_to_s">ms → seconds</option><option value="minutes_to_s">minutes → seconds</option></Select>
+              <Input disabled={!canWrite} value={r.sourcePath} onChange={(e) => setRows((s) => s.map((x, j) => (j === i ? { ...x, sourcePath: e.target.value } : x)))} placeholder={tx("a.IntegrationStationPanel.theirFieldDataStatsOffered")} className="max-w-[260px]" />
+              <Select disabled={!canWrite} value={r.transform ?? ""} onChange={(e) => setRows((s) => s.map((x, j) => (j === i ? { ...x, transform: e.target.value || null } : x)))} className="!w-auto"><option value="">{tx("a.IntegrationStationPanel.noConversion")}</option><option value="ms_to_s">{tx("a.IntegrationStationPanel.msSeconds")}</option><option value="minutes_to_s">{tx("a.IntegrationStationPanel.minutesSeconds")}</option></Select>
               {canWrite && (required ? (
-                <button title="Clear what it's mapped from (the slot itself stays, since this field is required)" className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => setRows((s) => s.map((x, j) => (j === i ? { ...x, sourcePath: "" } : x)))}><Trash2 className="w-4 h-4" /></button>
+                <button title={tx("a.IntegrationStationPanel.clearWhatItSMapped")} className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => setRows((s) => s.map((x, j) => (j === i ? { ...x, sourcePath: "" } : x)))}><Trash2 className="w-4 h-4" /></button>
               ) : (
                 <button className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => setRows((s) => s.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>
               ))}
@@ -659,17 +676,17 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
         })}
         {canWrite && (
           <div className="flex items-center gap-2 flex-wrap">
-            <Btn onClick={() => setRows((s) => [...s, { targetField: "", sourcePath: "", transform: null }])}><Plus className="w-3.5 h-3.5" />Add field</Btn>
-            <Btn disabled={testBusy || !sampleFields.length} title={sampleFields.length ? undefined : "Needs a real sample to test against -- nothing received yet"} onClick={testMaps}>{testBusy ? "Testing…" : "Test mapping"}</Btn>
-            <Btn variant="primary" disabled={busy} onClick={saveMaps}>Save field mapping</Btn>
+            <Btn onClick={() => setRows((s) => [...s, { targetField: "", sourcePath: "", transform: null }])}><Plus className="w-3.5 h-3.5" />{tx("a.IntegrationStationPanel.addField")}</Btn>
+            <Btn disabled={testBusy || !sampleFields.length} title={sampleFields.length ? undefined : tx("a.IntegrationStationPanel.needsARealSampleTo")} onClick={testMaps}>{testBusy ? tx("a.IntegrationStationPanel.testing") : tx("a.IntegrationStationPanel.testMapping")}</Btn>
+            <Btn variant="primary" disabled={busy} onClick={saveMaps}>{tx("a.IntegrationStationPanel.saveFieldMapping")}</Btn>
           </div>
         )}
         {testError && <Banner kind="err" onClose={() => setTestError("")}>{testError}</Banner>}
         {testResult && (
           <div className={`border rounded-lg p-3 space-y-2 text-[12px] ${testResult.ok ? "border-[#2F7D5A]/30 bg-[#EAF5EF]" : "border-[#E9D9B4] bg-[#FFF5DD]"}`}>
             <div className="flex items-start justify-between gap-3">
-              <div className="font-semibold">{testResult.ok ? "This mapping is ready -- nothing was saved or sent anywhere." : "This mapping has a problem -- nothing was saved or sent anywhere."}</div>
-              <button aria-label="Close" className="text-[#6B6B6B] hover:text-[#171717] text-[14px] leading-none shrink-0" onClick={() => setTestResult(null)}>&times;</button>
+              <div className="font-semibold">{testResult.ok ? tx("a.IntegrationStationPanel.thisMappingIsReadyNothing") : tx("a.IntegrationStationPanel.thisMappingHasAProblem")}</div>
+              <button aria-label={tx("a.IntegrationStationPanel.close")} className="text-[#6B6B6B] hover:text-[#171717] text-[14px] leading-none shrink-0" onClick={() => setTestResult(null)}>&times;</button>
             </div>
             {testResult.issues.map((msg, i) => <div key={i} className="text-[#8F6200]">{msg}</div>)}
             {testResult.notes.map((msg, i) => <div key={i} className="text-[#6B6B6B]">{msg}</div>)}
@@ -690,8 +707,8 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
 };
 
 /** What a raw event type (e.g. EVT_AGENT_READY) means, for the messages that carry no state of their own --
- * logins, logouts, heartbeats. A new event type starts PENDING and every message of that type is dropped
- * until someone sets it here; this is the only place that can resolve a PENDING rule. */
+ * logins, logouts, heartbeats. A new event type starts PENDING: its messages are kept under the event's own name and judged once
+ * RTA State Mapping covers that name. Set it here only to ignore it (heartbeats) or to rename the state. */
 const EventTypeRules: React.FC<{ connectorId: string; canWrite: boolean; onSaved?: () => void }> = ({ connectorId, canWrite, onSaved }) => {
   const [tick, setTick] = useState(0);
   const rules = useApi<EventRule[]>(`/integrations/${connectorId}/event-rules`, [connectorId, tick]);
@@ -720,10 +737,8 @@ const EventTypeRules: React.FC<{ connectorId: string; canWrite: boolean; onSaved
 
   return (
     <div className="space-y-2">
-      <div className="text-[13px] font-semibold">Event types</div>
-      <p className="text-[12px] text-[#6B6B6B]">
-        What each raw event type means when the message itself carries no state of its own.
-        {pending.length > 0 ? ` ${pending.length} event type${pending.length === 1 ? " is" : "s are"} waiting for a rule -- every message of that type is being dropped until it's set.` : " All event types seen so far have a rule."}
+      <div className="text-[13px] font-semibold">{tx("a.IntegrationStationPanel.eventTypes")}</div>
+      <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.whatEachRawEventType")}{pending.length > 0 ? ` ${pending.length} event type${pending.length === 1 ? " has" : "s have"} no rule. Nothing is lost: they are stored under their own name. Say what they mean under RTA State Mapping (Unmapped states), or mark one as ignored here.` : tx("a.IntegrationStationPanel.allEventTypesSeenSo")}
       </p>
       {error && <Banner kind="err" onClose={() => setError("")}>{error}</Banner>}
       <div className="space-y-1.5">
@@ -733,31 +748,31 @@ const EventTypeRules: React.FC<{ connectorId: string; canWrite: boolean; onSaved
               <div className="space-y-2">
                 <div className="font-mono font-semibold">{r.eventType}</div>
                 <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-1.5"><input type="radio" checked={form.mode === "SKIP"} onChange={() => setForm((f) => ({ ...f, mode: "SKIP" }))} />Ignore this event type</label>
-                  <label className="flex items-center gap-1.5"><input type="radio" checked={form.mode === "STATE"} onChange={() => setForm((f) => ({ ...f, mode: "STATE" }))} />It means a state change</label>
+                  <label className="flex items-center gap-1.5"><input type="radio" checked={form.mode === "SKIP"} onChange={() => setForm((f) => ({ ...f, mode: "SKIP" }))} />{tx("a.IntegrationStationPanel.ignoreThisEventType")}</label>
+                  <label className="flex items-center gap-1.5"><input type="radio" checked={form.mode === "STATE"} onChange={() => setForm((f) => ({ ...f, mode: "STATE" }))} />{tx("a.IntegrationStationPanel.itMeansAStateChange")}</label>
                 </div>
                 {form.mode === "STATE" && (
                   <div className="flex gap-2">
-                    <Input value={form.state} onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))} placeholder="State, e.g. READY" className="max-w-40" />
-                    <Input value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} placeholder="Reason (optional)" className="max-w-40" />
+                    <Input value={form.state} onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))} placeholder={tx("a.IntegrationStationPanel.stateEGReady")} className="max-w-40" />
+                    <Input value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} placeholder={tx("a.IntegrationStationPanel.reasonOptional")} className="max-w-40" />
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <Btn variant="primary" disabled={busy || (form.mode === "STATE" && !form.state.trim())} onClick={() => save(r.eventType)}>Save</Btn>
-                  <Btn onClick={() => setEditing(null)}>Cancel</Btn>
+                  <Btn variant="primary" disabled={busy || (form.mode === "STATE" && !form.state.trim())} onClick={() => save(r.eventType)}>{tx("a.IntegrationStationPanel.save")}</Btn>
+                  <Btn onClick={() => setEditing(null)}>{tx("a.IntegrationStationPanel.cancel")}</Btn>
                 </div>
               </div>
             ) : (
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div>
                   <span className="font-mono font-semibold">{r.eventType}</span>
-                  <span className="text-[#6B6B6B]"> · seen {r.seenCount}x · last {when(r.lastSeenAt)}</span>
+                  <span className="text-[#6B6B6B]">{' '}{tx("a.IntegrationStationPanel.seenXLast", { seenCount: r.seenCount })}{' '}{when(r.lastSeenAt)}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {r.action === "PENDING" ? <Pill tone="warn">Waiting for a rule</Pill>
-                    : r.action === "SKIP" ? <Pill>Ignored</Pill>
+                  {r.action === "PENDING" ? <Pill tone="info">{tx("a.IntegrationStationPanel.storedUnderItsOwnName")}</Pill>
+                    : r.action === "SKIP" ? <Pill>{tx("a.IntegrationStationPanel.ignored")}</Pill>
                     : <Pill tone="good">{"→ "}{r.state}{r.reason ? ` / ${r.reason}` : ""}</Pill>}
-                  {canWrite && <button className="text-[11px] underline" onClick={() => startEdit(r)}>{r.action === "PENDING" ? "Set rule" : "Edit"}</button>}
+                  {canWrite && <button className="text-[11px] underline" onClick={() => startEdit(r)}>{tx("a.IntegrationStationPanel.edit")}</button>}
                 </div>
               </div>
             )}
@@ -780,7 +795,7 @@ const EntityMatching: React.FC<{ connectorId: string; entityType: "queue" | "emp
     setBusy(true); setError("");
     try {
       const seen = pasted.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [sourceId, ...rest] = l.split(","); return { sourceId: sourceId.trim(), sourceLabel: (rest.join(",") || sourceId).trim() }; });
-      if (!seen.length) return setError("Paste at least one line as: id, label");
+      if (!seen.length) return setError(tx("a.IntegrationStationPanel.pasteAtLeastOneLine"));
       setSuggestions(await api(`/integrations/${connectorId}/entity-matches/suggest`, { method: "POST", body: { entityType, seen } }));
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -792,8 +807,8 @@ const EntityMatching: React.FC<{ connectorId: string; entityType: "queue" | "emp
 
   return (
     <div className="space-y-2">
-      <div className="text-[13px] font-semibold">{entityType === "queue" ? "Queue" : "Employee"} matching</div>
-      <p className="text-[12px] text-[#6B6B6B]">The part that can't be guessed: this vendor's own identifiers, matched to ours. {existing.data?.length ? `${existing.data.length} already matched.` : "None matched yet."}</p>
+      <div className="text-[13px] font-semibold">{entityType === "queue" ? tx("a.IntegrationStationPanel.queue") : tx("a.IntegrationStationPanel.employee")} matching</div>
+      <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.thePartThatCanT")}{' '}{existing.data?.length ? tx("a.IntegrationStationPanel.alreadyMatched", { length: existing.data.length }) : tx("a.IntegrationStationPanel.noneMatchedYet")}</p>
       {error && <Banner kind="err" onClose={() => setError("")}>{error}</Banner>}
       {existing.data && existing.data.length > 0 && (
         <div className="text-[12px] space-y-1 max-h-32 overflow-y-auto border border-[#E5E5E0] rounded p-2">
@@ -802,12 +817,12 @@ const EntityMatching: React.FC<{ connectorId: string; entityType: "queue" | "emp
       )}
       {canWrite && (
         <>
-          <textarea className="w-full p-2 border border-[#E5E5E0] rounded text-[12px] font-mono h-20" placeholder={`one per line: their id, their label\n8892, Support Voice`} value={pasted} onChange={(e) => setPasted(e.target.value)} />
-          <Btn disabled={busy} onClick={suggest}>Suggest matches</Btn>
+          <textarea className="w-full p-2 border border-[#E5E5E0] rounded text-[12px] font-mono h-20" placeholder={tx("a.IntegrationStationPanel.onePerLineTheirId")} value={pasted} onChange={(e) => setPasted(e.target.value)} />
+          <Btn disabled={busy} onClick={suggest}>{tx("a.IntegrationStationPanel.suggestMatches")}</Btn>
           {suggestions && (
             <div className="space-y-1">
-              {suggestions.map((s) => <div key={s.sourceId} className="text-[12px] flex justify-between"><span>{s.sourceLabel}</span><span className={s.targetId ? "text-[#2A7553]" : "text-[#BC3F3F]"}>{s.targetName ?? "no match"} {s.targetId ? `(${Math.round(s.score * 100)}%)` : ""}</span></div>)}
-              <Btn variant="primary" disabled={busy} onClick={confirm}>Save these matches</Btn>
+              {suggestions.map((s) => <div key={s.sourceId} className="text-[12px] flex justify-between"><span>{s.sourceLabel}</span><span className={s.targetId ? "text-[#2A7553]" : "text-[#BC3F3F]"}>{s.targetName ?? tx("a.IntegrationStationPanel.noMatch")} {s.targetId ? `(${Math.round(s.score * 100)}%)` : ""}</span></div>)}
+              <Btn variant="primary" disabled={busy} onClick={confirm}>{tx("a.IntegrationStationPanel.saveTheseMatches")}</Btn>
             </div>
           )}
         </>

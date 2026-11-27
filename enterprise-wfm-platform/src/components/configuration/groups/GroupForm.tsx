@@ -12,19 +12,21 @@ import { Combobox } from '../../common/Combobox';
 import type { ComboGroup } from '../../../services/comboFilter';
 import { DAYS_LONG, GroupImpact, IMPACT_LABEL, Section, Site, useDebounced } from './shared';
 import { ZoneField } from './ZoneField';
+import { Switch } from '../../common/Switch';
 import { useForecast } from '../../../services/forecastStore';
 import { defaultZone } from '../../../services/timeZones';
 
+import { t as tr } from '../../../i18n';
 export type GroupFormValues = {
   name: string; description: string; siteId: string | null; managerId: string | null; timezone: string; defaultRotationRef: string | null; serviceLevelGoal: number; serviceLevelThresholdSec: number; targetOccupancy: number;
-  shrinkagePercent: number; chatEfficiency: number; method: 'erlang_c' | 'erlang_a'; patienceSec: number; blended: boolean; model: string; fteHoursWeek: number; payWeekStart: number | null; weekendDays: number[] | null;
+  shrinkagePercent: number; chatEfficiency: number; method: 'erlang_c' | 'erlang_a'; patienceSec: number; blended: boolean; model: string; fteHoursWeek: number; payWeekStart: number | null; weekendDays: number[] | null; allocationEnabled: boolean; allocationAdjust: boolean; chatConcurrency: number; messagingConcurrency: number; smsConcurrency: number; deferrableConcurrency: number;
 };
 export const DEFAULTS: GroupFormValues = {
-  name: '', description: '', siteId: null, managerId: null, timezone: 'UTC', defaultRotationRef: null, serviceLevelGoal: 80, serviceLevelThresholdSec: 20, targetOccupancy: 85, shrinkagePercent: 30, chatEfficiency: 0.85, method: 'erlang_c', patienceSec: 120, blended: false, model: 'auto', fteHoursWeek: 40, payWeekStart: null, weekendDays: null,
+  name: '', description: '', siteId: null, managerId: null, timezone: 'UTC', defaultRotationRef: null, serviceLevelGoal: 80, serviceLevelThresholdSec: 20, targetOccupancy: 85, shrinkagePercent: 30, chatEfficiency: 0.85, method: 'erlang_c', patienceSec: 120, blended: false, model: 'auto', fteHoursWeek: 40, payWeekStart: null, weekendDays: null, allocationEnabled: false, allocationAdjust: false, chatConcurrency: 2, messagingConcurrency: 3, smsConcurrency: 4, deferrableConcurrency: 1,
 };
 export const valuesOf = (g: GroupDto): GroupFormValues => ({
   name: g.name, description: g.description ?? '', siteId: g.siteId ?? null, managerId: g.managerId ?? null, timezone: g.timezone, defaultRotationRef: g.defaultRotationRef ?? null, serviceLevelGoal: g.serviceLevelGoal, serviceLevelThresholdSec: g.serviceLevelThresholdSec, targetOccupancy: g.targetOccupancy,
-  shrinkagePercent: g.shrinkagePercent, chatEfficiency: g.chatEfficiency ?? 0.85, method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, payWeekStart: g.payWeekStart ?? null, weekendDays: g.weekendDays ?? null,
+  shrinkagePercent: g.shrinkagePercent, chatEfficiency: g.chatEfficiency ?? 0.85, method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, payWeekStart: g.payWeekStart ?? null, weekendDays: g.weekendDays ?? null, allocationEnabled: !!g.allocationEnabled, allocationAdjust: !!g.allocationAdjust, chatConcurrency: g.chatConcurrency ?? 2, messagingConcurrency: g.messagingConcurrency ?? 3, smsConcurrency: g.smsConcurrency ?? 4, deferrableConcurrency: g.deferrableConcurrency ?? 1,
 });
 
 /** Plain-language names of the staffing and pay settings this edit moves. */
@@ -62,7 +64,7 @@ const PeoplePicker: React.FC<{ teams: Team[]; value: PeopleChoice; onChange: (v:
     <div className="space-y-3">
       {teams.length > 0 && (
         <div>
-          <div className="text-[12px] font-semibold text-[#171717] mb-1">Teams <span className="font-normal text-[#6B6B6B]">every active member is added</span></div>
+          <div className="text-[12px] font-semibold text-[#171717] mb-1">{tr("a.GroupForm.teams")}{' '}<span className="font-normal text-[#6B6B6B]">{tr("a.GroupForm.everyActiveMemberIsAdded")}</span></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-1.5 max-h-40 overflow-auto">
             {teams.map((t) => (
               <label key={t.id} className="flex items-center gap-2 text-[13px] border border-[#E5E5E0] rounded px-2.5 py-1.5 bg-white cursor-pointer">
@@ -74,22 +76,22 @@ const PeoplePicker: React.FC<{ teams: Team[]; value: PeopleChoice; onChange: (v:
         </div>
       )}
       <div className="max-w-md">
-        <Field label="Individual people" hint="Search by name or number">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type at least two letters…" />
+        <Field label={tr("a.GroupForm.individualPeople")} hint={tr("a.GroupForm.searchByNameOrNumber")}>
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("a.GroupForm.typeAtLeastTwoLetters")} />
         </Field>
         {search.length >= 2 && (
           <div className="border border-[#E5E5E0] rounded-md bg-white divide-y divide-[#E5E5E0] max-h-40 overflow-auto mt-1">
-            {found.filter((e) => !chosen.has(e.id)).length === 0 ? <div className="p-2 text-[12px] text-[#6B6B6B]">No one new matches.</div>
-              : found.filter((e) => !chosen.has(e.id)).map((e) => <button key={e.id} type="button" className="w-full text-left p-2 text-[12px] hover:bg-[#F5F5F0]" onClick={() => { onChange({ ...value, employees: [...value.employees, { id: e.id, name: e.name }] }); setQ(''); }}>{e.name} <span className="text-[#6B6B6B]">{e.employeeNumber} · {e.teamName ?? 'no team'}</span></button>)}
+            {found.filter((e) => !chosen.has(e.id)).length === 0 ? <div className="p-2 text-[12px] text-[#6B6B6B]">{tr("a.GroupForm.noOneNewMatches")}</div>
+              : found.filter((e) => !chosen.has(e.id)).map((e) => <button key={e.id} type="button" className="w-full text-start p-2 text-[12px] hover:bg-[#F5F5F0]" onClick={() => { onChange({ ...value, employees: [...value.employees, { id: e.id, name: e.name }] }); setQ(''); }}>{e.name} <span className="text-[#6B6B6B]">{e.employeeNumber} · {e.teamName ?? tr("a.GroupForm.noTeam")}</span></button>)}
           </div>
         )}
       </div>
       {value.employees.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {value.employees.map((e) => <span key={e.id} className="inline-flex items-center gap-1 text-[12px] bg-[#F5F5F0] rounded-full pl-2.5 pr-1.5 py-0.5">{e.name}<button type="button" aria-label={`Remove ${e.name}`} className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => onChange({ ...value, employees: value.employees.filter((x) => x.id !== e.id) })}>×</button></span>)}
+          {value.employees.map((e) => <span key={e.id} className="inline-flex items-center gap-1 text-[12px] bg-[#F5F5F0] rounded-full ps-2.5 pe-1.5 py-0.5">{e.name}<button type="button" aria-label={tr("a.GroupForm.remove", { name: e.name })} className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => onChange({ ...value, employees: value.employees.filter((x) => x.id !== e.id) })}>×</button></span>)}
         </div>
       )}
-      <p className="text-[12px] text-[#6B6B6B]">{value.teamIds.length + value.employees.length === 0 ? 'Optional: you can also add people later from the People tab.' : `${value.teamIds.length} team${value.teamIds.length === 1 ? '' : 's'} (about ${teamCount} people) and ${value.employees.length} named ${value.employees.length === 1 ? 'person' : 'people'} will be added. Anyone without a primary group gets this one.`}</p>
+      <p className="text-[12px] text-[#6B6B6B]">{value.teamIds.length + value.employees.length === 0 ? tr("a.GroupForm.optionalYouCanAlsoAdd") : `${value.teamIds.length} team${value.teamIds.length === 1 ? '' : 's'} (about ${teamCount} people) and ${value.employees.length} named ${value.employees.length === 1 ? 'person' : 'people'} will be added. Anyone without a primary group gets this one.`}</p>
     </div>
   );
 };
@@ -105,7 +107,7 @@ export const GroupForm: React.FC<{
   const [impact, setImpact] = useState<GroupImpact | null>(null);
   const library = useApi<SavedTemplate[]>('/scheduling/rotations/templates');
   const { session, go } = useForecast();
-  const siteGroups = useMemo<ComboGroup[]>(() => [{ label: 'Sites', items: [{ value: '', label: 'No site' }, ...sites.filter((s) => s.status !== 'CLOSED' || s.id === f.siteId).map((s) => ({ value: s.id, label: s.name + (s.status === 'CLOSED' ? ' (closed)' : ''), right: s.regionName ?? undefined, keywords: s.code + ' ' + s.country + ' ' + s.timezone }))] }], [sites, f.siteId]);
+  const siteGroups = useMemo<ComboGroup[]>(() => [{ label: tr("a.GroupForm.sites"), items: [{ value: '', label: tr("a.GroupForm.noSite") }, ...sites.filter((s) => s.status !== 'CLOSED' || s.id === f.siteId).map((s) => ({ value: s.id, label: s.name + (s.status === 'CLOSED' ? ' (closed)' : ''), right: s.regionName ?? undefined, keywords: s.code + ' ' + s.country + ' ' + s.timezone }))] }], [sites, f.siteId]);
   // only what has been created: the patterns made for this group on Rotation Patterns, and the patterns saved to the organisation's library. The built-in shapes are offered when a pattern is created, not here.
   const made = useApi<RotationPattern[]>(id ? '/scheduling/rotations?groupId=' + id : null, [id]);
   const createdPatterns = (made.data ?? []).filter((p) => p.templateRef);
@@ -117,10 +119,10 @@ export const GroupForm: React.FC<{
     const saved = fresh((library.data ?? []).map((t) => ({ value: t.id, label: t.name })));
     const cur = f.defaultRotationRef, builtIn = cur ? LIBRARY.find((p) => p.id === cur) : undefined;
     return [
-      { label: 'No pattern', items: [{ value: '', label: 'None' }] },
-      ...(patterns.length ? [{ label: 'Created for this group', items: patterns }] : []),
-      ...(saved.length ? [{ label: 'Your library', items: saved }] : []),
-      ...(cur && !seen.has(cur) ? [{ label: 'Current choice', items: [{ value: cur, label: builtIn ? builtIn.label : 'A pattern that is no longer available' }] }] : []),
+      { label: tr("a.GroupForm.noPattern"), items: [{ value: '', label: tr("a.GroupForm.none") }] },
+      ...(patterns.length ? [{ label: tr("a.GroupForm.createdForThisGroup"), items: patterns }] : []),
+      ...(saved.length ? [{ label: tr("a.GroupForm.yourLibrary"), items: saved }] : []),
+      ...(cur && !seen.has(cur) ? [{ label: tr("a.GroupForm.currentChoice"), items: [{ value: cur, label: builtIn ? builtIn.label : 'A pattern that is no longer available' }] }] : []),
     ];
   }, [made.data, library.data, f.defaultRotationRef]);
   const orgZone = session?.tenant?.timezone ?? null;
@@ -143,54 +145,72 @@ export const GroupForm: React.FC<{
   };
 
   return (
-    <Card title={id ? 'Edit WFM group' : 'New WFM group'} sub={id ? 'Staffing numbers use the new targets as soon as you save. The forecast model is chosen for each forecast run in Forecast Builder, so published forecasts never change from here.' : 'Set the targets, then choose who works in it. Queues are added on the next screen. The forecast model is chosen for each forecast run in Forecast Builder.'}>
+    <Card title={id ? tr("a.GroupForm.editWfmGroup") : tr("a.GroupForm.newWfmGroup")} sub={id ? tr("a.GroupForm.staffingNumbersUseTheNew") : tr("a.GroupForm.setTheTargetsThenChoose")}>
       <div className="space-y-5">
-        <Section title="General">
+        <Section title={tr("a.GroupForm.general")}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-            <Field label="Name"><Input value={f.name} maxLength={80} onChange={(e) => set('name', e.target.value)} autoFocus={!id} /></Field>
-            <Field label="Site" hint="Where this group's people work">
-              <Combobox value={f.siteId ?? ''} onChange={(v) => set('siteId', v || null)} ariaLabel="Site" placeholder="No site" searchPlaceholder="Search sites…" groups={siteGroups} />
+            <Field label={tr("a.GroupForm.name")}><Input value={f.name} maxLength={80} onChange={(e) => set('name', e.target.value)} autoFocus={!id} /></Field>
+            <Field label={tr("a.GroupForm.site")} hint={tr("a.GroupForm.whereThisGroupSPeople")}>
+              <Combobox value={f.siteId ?? ''} onChange={(v) => set('siteId', v || null)} ariaLabel="Site" placeholder={tr("a.GroupForm.noSite")} searchPlaceholder="Search sites…" groups={siteGroups} />
             </Field>
-            <Field label="Time zone" hint="The clock this group's days, schedules and adherence run on">
+            <Field label={tr("a.GroupForm.timeZone")} hint={tr("a.GroupForm.theClockThisGroupS")}>
               <ZoneField value={f.timezone} siteZone={siteZone} siteName={site?.name} orgZone={orgZone} onChange={(z, byPerson) => { if (byPerson) setZoneTouched(true); set('timezone', z); }} />
             </Field>
-            <Field label="Group manager" hint="Gets what is escalated above the team supervisors"><PersonPicker ariaLabel="Group manager" value={f.managerId ?? ''} statuses="ONBOARDING,ACTIVE,LEAVE" only="manager" placeholder="Choose the manager (optional)" onChange={(id) => set('managerId', id || null)} /></Field>
-            <Field label="Rotation pattern" hint="Optional. Where Rotation Patterns and Generate Schedule start.">
-              <Combobox value={f.defaultRotationRef ?? ''} onChange={(v) => set('defaultRotationRef', v || null)} ariaLabel="Rotation pattern" placeholder="None" searchPlaceholder="Search patterns…" groups={rotationGroups} />
-              {nothingCreated && <div className="mt-1 text-[12px] text-[#6B6B6B]">No patterns created yet. <button type="button" className="underline" onClick={() => go('rotations', 'scheduling')}>Create one in Rotation Patterns</button></div>}
+            <Field label={tr("a.GroupForm.groupManager")} hint={tr("a.GroupForm.getsWhatIsEscalatedAbove")}><PersonPicker ariaLabel="Group manager" value={f.managerId ?? ''} statuses="ONBOARDING,ACTIVE,LEAVE" only="manager" placeholder={tr("a.GroupForm.chooseTheManagerOptional")} onChange={(id) => set('managerId', id || null)} /></Field>
+            <Field label={tr("a.GroupForm.rotationPattern")} hint={tr("a.GroupForm.optionalWhereRotationPatternsAnd")}>
+              <Combobox value={f.defaultRotationRef ?? ''} onChange={(v) => set('defaultRotationRef', v || null)} ariaLabel="Rotation pattern" placeholder={tr("a.GroupForm.none")} searchPlaceholder="Search patterns…" groups={rotationGroups} />
+              {nothingCreated && <div className="mt-1 text-[12px] text-[#6B6B6B]">{tr("a.GroupForm.noPatternsCreatedYet")}{' '}<button type="button" className="underline" onClick={() => go('rotations', 'scheduling')}>{tr("a.GroupForm.createOneInRotationPatterns")}</button></div>}
             </Field>
-            <div className="md:col-span-2"><Field label="Description"><Input value={f.description} maxLength={500} onChange={(e) => set('description', e.target.value)} /></Field></div>
+            <div className="md:col-span-2"><Field label={tr("a.GroupForm.description")}><Input value={f.description} maxLength={500} onChange={(e) => set('description', e.target.value)} /></Field></div>
           </div>
         </Section>
 
-        <Section title="Service targets">
+        <Section title={tr("a.GroupForm.serviceTargets")}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-start">
-            <Field label="Service level goal (%)" hint="Share of contacts answered in time"><Input type="number" min={1} max={99} value={f.serviceLevelGoal} onChange={num('serviceLevelGoal')} /></Field>
-            <Field label="Answer within (seconds)" hint="The time that goal is measured against"><Input type="number" min={1} max={600} value={f.serviceLevelThresholdSec} onChange={num('serviceLevelThresholdSec')} /></Field>
-            <Field label="Occupancy cap (%)" hint="Most time agents should be busy"><Input type="number" min={31} max={100} value={f.targetOccupancy} onChange={num('targetOccupancy')} /></Field>
-            <Field label="Shrinkage (%)" hint="Breaks, training, absence"><Input type="number" min={0} max={90} value={f.shrinkagePercent} onChange={num('shrinkagePercent')} /></Field>
-            <Field label="Chat efficiency" hint="How well agents handle chats at once: 1 means three chats at once take a third of the time of one each; lower means they take longer. Measure it from your own chat productivity (0.3 to 1)"><Input type="number" min={0.3} max={1} step={0.01} value={f.chatEfficiency} onChange={num('chatEfficiency')} /></Field>
+            <Field label={tr("a.GroupForm.serviceLevelGoal")} hint={tr("a.GroupForm.shareOfContactsAnsweredIn")}><Input type="number" min={1} max={99} value={f.serviceLevelGoal} onChange={num('serviceLevelGoal')} /></Field>
+            <Field label={tr("a.GroupForm.answerWithinSeconds")} hint={tr("a.GroupForm.theTimeThatGoalIs")}><Input type="number" min={1} max={600} value={f.serviceLevelThresholdSec} onChange={num('serviceLevelThresholdSec')} /></Field>
+            <Field label={tr("a.GroupForm.occupancyCap")} hint={tr("a.GroupForm.mostTimeAgentsShouldBe")}><Input type="number" min={31} max={100} value={f.targetOccupancy} onChange={num('targetOccupancy')} /></Field>
+            <Field label={tr("a.GroupForm.shrinkage")} hint={tr("a.GroupForm.breaksTrainingAbsence")}><Input type="number" min={0} max={90} value={f.shrinkagePercent} onChange={num('shrinkagePercent')} /></Field>
+            <Field label={tr("a.GroupForm.chatEfficiency")} hint={tr("a.GroupForm.howWellAgentsHandleChats")}><Input type="number" min={0.3} max={1} step={0.01} value={f.chatEfficiency} onChange={num('chatEfficiency')} /></Field>
           </div>
         </Section>
 
-        <Section title="Staffing method">
+        <Section title={tr("a.GroupForm.staffingMethod")}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-start">
-            <Field label="Method" hint="Erlang A allows for customers who hang up"><Select value={f.method} onChange={(e) => set('method', e.target.value as GroupFormValues['method'])}><option value="erlang_c">Erlang C</option><option value="erlang_a">Erlang A (with abandonment)</option></Select></Field>
-            <Field label="Customer patience (seconds)" hint={f.method === 'erlang_a' ? 'How long callers wait before hanging up' : 'Only used by Erlang A'}><Input type="number" min={10} max={3600} disabled={f.method !== 'erlang_a'} value={f.patienceSec} onChange={num('patienceSec')} /></Field>
-            <Field label="Voice and chat share agents?" hint="Blend the two into one pool"><Select value={f.blended ? 'yes' : 'no'} onChange={(e) => set('blended', e.target.value === 'yes')}><option value="no">No, separate</option><option value="yes">Yes, blended</option></Select></Field>
+            <Field label={tr("a.GroupForm.method")} hint={tr("a.GroupForm.erlangAAllowsForCustomers")}><Select value={f.method} onChange={(e) => set('method', e.target.value as GroupFormValues['method'])}><option value="erlang_c">{tr("a.GroupForm.erlangC")}</option><option value="erlang_a">{tr("a.GroupForm.erlangAWithAbandonment")}</option></Select></Field>
+            <Field label={tr("a.GroupForm.customerPatienceSeconds")} hint={f.method === 'erlang_a' ? tr("a.GroupForm.howLongCallersWaitBefore") : tr("a.GroupForm.onlyUsedByErlangA")}><Input type="number" min={10} max={3600} disabled={f.method !== 'erlang_a'} value={f.patienceSec} onChange={num('patienceSec')} /></Field>
+            <Field label={tr("a.GroupForm.chatsAtOnce")} tip={tr("a.GroupForm.howManyChatConversationsOne")}><Input type="number" min={1} max={10} value={f.chatConcurrency} onChange={num('chatConcurrency')} /></Field>
+            <Field label={tr("a.GroupForm.messagingAtOnce")} tip={tr("a.GroupForm.howManyMessagingConversationsMessaging")}><Input type="number" min={1} max={10} value={f.messagingConcurrency} onChange={num('messagingConcurrency')} /></Field>
+            <Field label={tr("a.GroupForm.smsAtOnce")} tip={tr("a.GroupForm.howManySmsConversationsOne")}><Input type="number" min={1} max={10} value={f.smsConcurrency} onChange={num('smsConcurrency')} /></Field>
+            <Field label={tr("a.GroupForm.workItemsAtOnce")} tip={tr("a.GroupForm.howManyEmailOrWork")}><Input type="number" min={1} max={10} value={f.deferrableConcurrency} onChange={num('deferrableConcurrency')} /></Field>
+            <Field label={tr("a.GroupForm.voiceAndChatShareAgents")} hint={tr("a.GroupForm.blendTheTwoIntoOne")}><Select value={f.blended ? 'yes' : 'no'} onChange={(e) => set('blended', e.target.value === 'yes')}><option value="no">{tr("a.GroupForm.noSeparate")}</option><option value="yes">{tr("a.GroupForm.yesBlended")}</option></Select></Field>
           </div>
         </Section>
 
-        <Section title="Working week">
+        <Section title={tr("a.GroupForm.allocationOfAgents")}>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2"><span className="text-[13px] font-semibold text-[#171717]">{tr("a.GroupForm.allocationOfAgents")}</span><span className="rounded-full border border-[#BFD3F5] bg-[#EEF4FF] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#1D4ED8]">{tr("a.GroupForm.new")}</span></div>
+            <p className="text-[13px] text-[#525252] max-w-2xl">{tr("a.GroupForm.whenEnabledSupervisorsAndAdmins")}</p>
+            <Switch checked={f.allocationEnabled} onChange={(on) => set('allocationEnabled', on)} label={tr("a.GroupForm.enableAllocationOfAgentsTime")} />
+            {f.allocationEnabled && (
+              <div className="pt-1" data-testid="allocation-adjust">
+                <Switch checked={f.allocationAdjust} onChange={(on) => set('allocationAdjust', on)} label={tr("a.GroupForm.planThePeopleNeededFor")} />
+                <p className="mt-1 text-[12px] text-[#6B6B6B] max-w-2xl">{tr("a.GroupForm.offThePeopleNeededOn")}</p>
+              </div>
+            )}
+          </div>
+        </Section>
+
+        <Section title={tr("a.GroupForm.workingWeek")}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-start">
-            <Field label="Pay week starts on" hint="Weekly hours and overtime are counted from this day">
-              <Select value={f.payWeekStart ?? ''} onChange={(e) => set('payWeekStart', e.target.value === '' ? null : Number(e.target.value))}><option value="">Company setting</option>{DAYS_LONG.map((n, i) => <option key={n} value={i}>{n}</option>)}</Select>
+            <Field label={tr("a.GroupForm.payWeekStartsOn")} hint={tr("a.GroupForm.weeklyHoursAndOvertimeAre")}>
+              <Select value={f.payWeekStart ?? ''} onChange={(e) => set('payWeekStart', e.target.value === '' ? null : Number(e.target.value))}><option value="">{tr("a.GroupForm.companySetting")}</option>{DAYS_LONG.map((n, i) => <option key={n} value={i}>{n}</option>)}</Select>
             </Field>
-            <Field label="Weekend days" hint="Used for weekend pay and fair sharing of weekend shifts. It does not close the group: a 24x7 group is still covered on these days">
+            <Field label={tr("a.GroupForm.weekendDays")} hint={tr("a.GroupForm.usedForWeekendPayAnd")}>
               <div className="space-y-1.5">
-                <label className="flex items-center gap-1.5 text-[13px] text-[#171717]"><input type="checkbox" checked={f.weekendDays === null} onChange={(e) => set('weekendDays', e.target.checked ? null : [5, 6])} /> Use the company setting</label>
+                <label className="flex items-center gap-1.5 text-[13px] text-[#171717]"><input type="checkbox" checked={f.weekendDays === null} onChange={(e) => set('weekendDays', e.target.checked ? null : [5, 6])} />{' '}{tr("a.GroupForm.useTheCompanySetting")}</label>
                 {f.weekendDays !== null && (
-                  <div className="flex flex-wrap gap-x-3 gap-y-1" role="group" aria-label="Weekend days">
+                  <div className="flex flex-wrap gap-x-3 gap-y-1" role="group" aria-label={tr("a.GroupForm.weekendDays")}>
                     {DAYS_LONG.map((n, i) => { const on = f.weekendDays!.includes(i); return (
                       <label key={n} className="flex items-center gap-1 text-[13px] text-[#171717]">
                         <input type="checkbox" checked={on} disabled={(!on && f.weekendDays!.length >= 3) || (on && f.weekendDays!.length <= 1)} onChange={() => set('weekendDays', on ? f.weekendDays!.filter((x) => x !== i) : [...f.weekendDays!, i].sort((a, b) => a - b))} /> {n.slice(0, 3)}
@@ -199,34 +219,33 @@ export const GroupForm: React.FC<{
                 )}
               </div>
             </Field>
-            <Field label="Full-time hours per week" hint="What counts as 1 full-time person"><Input type="number" min={10} max={60} value={f.fteHoursWeek} onChange={num('fteHoursWeek')} /></Field>
+            <Field label={tr("a.GroupForm.fullTimeHoursPerWeek")} hint={tr("a.GroupForm.whatCountsAs1Full")}><Input type="number" min={10} max={60} value={f.fteHoursWeek} onChange={num('fteHoursWeek')} /></Field>
           </div>
         </Section>
 
         {!id && (
-          <Section title="People">
+          <Section title={tr("a.GroupForm.people")}>
             <PeoplePicker teams={teams} value={people} onChange={setPeople} />
           </Section>
         )}
 
         {touchesSchedules && impact && impact.scheduleVersions + impact.forecastVersions > 0 && (
-          <Banner kind="warn">
-            This group already has {impact.scheduleVersions} schedule{impact.scheduleVersions === 1 ? '' : 's'}{impact.publishedSchedules ? ` (${impact.publishedSchedules} published and still running)` : ''} and {impact.forecastVersions} forecast{impact.forecastVersions === 1 ? '' : 's'}.
+          <Banner kind="warn">{tr("a.GroupForm.thisGroupAlreadyHasSchedule", { scheduleVersions: impact.scheduleVersions })}{impact.scheduleVersions === 1 ? '' : 's'}{impact.publishedSchedules ? tr("a.GroupForm.publishedAndStillRunning", { publishedSchedules: impact.publishedSchedules }) : ''}{' '}{tr("a.GroupForm.andForecast", { forecastVersions: impact.forecastVersions })}{impact.forecastVersions === 1 ? '' : 's'}.
             Changing the pay week or time zone does not move their shifts, but weekly hours, overtime and adherence on them may be counted differently. Check them in Schedule Quality afterwards.
           </Banner>
         )}
         {needsReason && (
           <div className="max-w-xl">
-            <Field label={`Why are you changing the ${moved.join(', ')}?`} hint="Staffing numbers and weekly hours depend on it, so the reason is kept in the history with your name.">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: new client contract asks for 90% in 20 seconds" />
+            <Field label={`Why are you changing the ${moved.join(', ')}?`} hint={tr("a.GroupForm.staffingNumbersAndWeeklyHours")}>
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("a.GroupForm.forExampleNewClientContract")} />
             </Field>
           </div>
         )}
-        {problems.length > 0 && <ul className="text-[12px] text-[#BC3F3F] list-disc pl-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {problems.length > 0 && <ul className="text-[12px] text-[#BC3F3F] list-disc ps-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
         <div className="flex gap-2">
-          <Btn variant="primary" disabled={busy || problems.length > 0 || (needsReason && reason.trim().length < 3)} onClick={save}>{busy ? 'Saving…' : id ? 'Save changes' : 'Create group'}</Btn>
-          <Btn onClick={onCancel}>Cancel</Btn>
+          <Btn variant="primary" disabled={busy || problems.length > 0 || (needsReason && reason.trim().length < 3)} onClick={save}>{busy ? tr("a.GroupForm.saving") : id ? tr("a.GroupForm.saveChanges") : tr("a.GroupForm.createGroup")}</Btn>
+          <Btn onClick={onCancel}>{tr("a.GroupForm.cancel")}</Btn>
         </div>
       </div>
     </Card>

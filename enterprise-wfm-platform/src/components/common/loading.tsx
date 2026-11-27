@@ -11,6 +11,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Banner, Btn } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 /** True once `on` has been true for `delay` ms, and then for at least `minShow` ms more, however quickly `on` ends. */
 export function useDelayed(on: boolean, delay = 200, minShow = 400): boolean {
   const [shown, setShown] = useState(() => delay <= 0 && on);
@@ -67,7 +68,7 @@ export const CardsSkeleton: React.FC<{ n?: number }> = ({ n = 4 }) => (
 /** The content area while a whole screen's code and first data arrive: header, cards, table. The menu and top bar stay where they are. */
 export const PageSkeleton: React.FC<{ label?: string }> = ({ label = 'the page' }) => (
   <div role="status" aria-busy="true" className="p-6 space-y-5">
-    <span className="sr-only">Loading {label}</span>
+    <span className="sr-only">{tr("a.loading.loading", { label })}</span>
     <div className="space-y-2"><SkeletonLine w={220} h={22} /><SkeletonLine w={380} h={11} /></div>
     <CardsSkeleton />
     <TableSkeleton rows={7} cols={6} />
@@ -88,9 +89,9 @@ export const Waiting: React.FC<{ what: string; shape?: Shape; skeleton?: React.R
   const slow = useAfter(true, slowAfterMs);
   return (
     <div role="status" aria-busy="true" className="min-h-[96px]">
-      <span className="sr-only">Loading {what}</span>
+      <span className="sr-only">{tr("a.loading.loading2", { what })}</span>
       {show && (skeleton ?? shapeOf(shape))}
-      {slow && <div className="mt-3 text-[12px] text-[#737373] flex items-center gap-3">Still loading {what}. This is taking longer than usual. {reload && <Btn onClick={reload}>Try again</Btn>}</div>}
+      {slow && <div className="mt-3 text-[12px] text-[#737373] flex items-center gap-3">{tr("a.loading.stillLoadingThisIsTaking", { what })}{' '}{reload && <Btn onClick={reload}>{tr("a.loading.tryAgain")}</Btn>}</div>}
     </div>
   );
 };
@@ -98,15 +99,15 @@ export const Waiting: React.FC<{ what: string; shape?: Shape; skeleton?: React.R
 /** A load that failed with nothing to show: says what, why, and offers a retry. */
 export const LoadFailed: React.FC<{ what: string; error: string; reload?: () => void }> = ({ what, error, reload }) => (
   <div role="alert" className="border border-[#C84A4A]/30 bg-[#FCEBEC] rounded-lg p-4 space-y-2">
-    <div className="text-[13px] text-[#C84A4A] font-semibold">{what[0].toUpperCase() + what.slice(1)} could not be loaded.</div>
+    <div className="text-[13px] text-[#C84A4A] font-semibold">{what[0].toUpperCase() + what.slice(1)}{' '}{tr("a.loading.couldNotBeLoaded")}</div>
     <div className="text-[12px] text-[#525252]">{error}</div>
-    {reload && <Btn onClick={reload}>Try again</Btn>}
+    {reload && <Btn onClick={reload}>{tr("a.loading.tryAgain")}</Btn>}
   </div>
 );
 
 /** For a screen that keeps its own data on screen: when a refresh fails the last information stays, with this warning and a retry. */
 export const StaleNote: React.FC<{ state: LoadSource<unknown>; what: string }> = ({ state, what }) => state.data !== null && state.error
-  ? <div role="alert" className="mb-3"><Banner kind="warn"><span>Could not refresh {what}: {state.error} The last information is shown.</span> {state.reload && <Btn onClick={state.reload}>Try again</Btn>}</Banner></div>
+  ? <div role="alert" className="mb-3"><Banner kind="warn"><span>{tr("a.loading.couldNotRefreshTheLast", { what, error: state.error })}</span> {state.reload && <Btn onClick={state.reload}>{tr("a.loading.tryAgain")}</Btn>}</Banner></div>
   : null;
 
 // ---------------------------------------------------------------- the whole state of one piece of data
@@ -127,26 +128,26 @@ export function LoadState<T>({ state, what, skeleton, isEmpty, empty, slowAfterM
   const first = state.loading && state.data === null;
   const showSkeleton = useDelayed(first, delayMs);
   const slow = useAfter(first, slowAfterMs);
-  const retry = state.reload ? <Btn onClick={state.reload}>Try again</Btn> : null;
+  const retry = state.reload ? <Btn onClick={state.reload}>{tr("a.loading.tryAgain")}</Btn> : null;
 
   if (state.data !== null) {
     return (
       <div aria-busy={state.refreshing || undefined}>
-        {state.error && <div role="alert" className="mb-3"><Banner kind="warn"><span>Could not refresh {what}: {state.error} The last information is shown.</span> {retry}</Banner></div>}
-        {state.refreshing && !state.error && <div role="status" aria-live="polite" className="text-[11px] text-[#737373] text-right mb-1">Updating…</div>}
+        {state.error && <div role="alert" className="mb-3"><Banner kind="warn"><span>{tr("a.loading.couldNotRefreshTheLast", { what, error: state.error })}</span> {retry}</Banner></div>}
+        {state.refreshing && !state.error && <div role="status" aria-live="polite" className="text-[11px] text-[#737373] text-end mb-1">{tr("a.loading.updating")}</div>}
         {isEmpty?.(state.data) ? empty ?? null : children(state.data)}
       </div>
     );
   }
   if (state.error) {
-    return <div role="alert" className="border border-[#C84A4A]/30 bg-[#FCEBEC] rounded-lg p-4 space-y-2"><div className="text-[13px] text-[#C84A4A] font-semibold">{what[0].toUpperCase() + what.slice(1)} could not be loaded.</div><div className="text-[12px] text-[#525252]">{state.error}</div>{retry}</div>;
+    return <div role="alert" className="border border-[#C84A4A]/30 bg-[#FCEBEC] rounded-lg p-4 space-y-2"><div className="text-[13px] text-[#C84A4A] font-semibold">{what[0].toUpperCase() + what.slice(1)}{' '}{tr("a.loading.couldNotBeLoaded")}</div><div className="text-[12px] text-[#525252]">{state.error}</div>{retry}</div>;
   }
   if (first) {
     return (
       <div role="status" aria-busy="true" className="min-h-[96px]">
-        <span className="sr-only">Loading {what}</span>
+        <span className="sr-only">{tr("a.loading.loading2", { what })}</span>
         {showSkeleton && (skeleton ?? <TableSkeleton />)}
-        {slow && <div className="mt-3 text-[12px] text-[#737373] flex items-center gap-3">Still loading {what}. This is taking longer than usual. {retry}</div>}
+        {slow && <div className="mt-3 text-[12px] text-[#737373] flex items-center gap-3">{tr("a.loading.stillLoadingThisIsTaking", { what })}{' '}{retry}</div>}
       </div>
     );
   }

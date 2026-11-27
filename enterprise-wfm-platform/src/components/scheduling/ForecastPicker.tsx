@@ -8,12 +8,13 @@ import { ChevronDown } from 'lucide-react';
 import { Pill } from '../forecasting/ui';
 import { accuracyText, autoLine, autoShort, coverText, forecastTitle, hasOwnName, monthDay, pickerView, shortSpan, statusText, type ForecastChoice, type FvAccuracy } from '../../services/liveForecasts';
 
+import { t as tr } from '../../i18n';
 const STATE_TONE: Record<string, 'good' | 'warn' | 'info' | 'neutral'> = { PUBLISHED: 'good', DRAFT: 'warn', SUBMITTED: 'warn', APPROVED: 'info', ARCHIVED: 'neutral' };
 type Section = 'USABLE' | 'UNAPPROVED' | 'ARCHIVED' | 'NONE';
 
 /** The round marker at the left of an option: filled when it is the one chosen. */
 const Radio: React.FC<{ on: boolean }> = ({ on }) => (
-  <span aria-hidden className={`mt-0.5 shrink-0 w-4 h-4 rounded-full border flex items-center justify-center ${on ? 'border-[#171717]' : 'border-[#C9C9C2]'}`}>{on && <span className="w-2 h-2 rounded-full bg-[#171717]" />}</span>
+  <span aria-hidden className={`mt-0.5 shrink-0 w-4 h-4 rounded-full border flex items-center justify-center ${on ? 'border-brand' : 'border-[#C9C9C2]'}`}>{on && <span className="w-2 h-2 rounded-full bg-brand" />}</span>
 );
 
 export const ForecastPicker: React.FC<{
@@ -58,7 +59,7 @@ export const ForecastPicker: React.FC<{
     const published = f.publishedAt ? `published ${monthDay(f.publishedAt.slice(0, 10), yearOf)}${f.publishedBy ? ` by ${f.publishedBy}` : ''}` : null;
     const name = forecastTitle(f);
     return (
-      <button key={f.id} type="button" role="option" aria-selected={value === f.id} onClick={() => pick(f.id)} className={`w-full text-left px-3 py-2 flex items-start gap-2.5 hover:bg-[#FAFAF8] focus:bg-[#FAFAF8] focus:outline-none ${value === f.id ? 'bg-[#F3F3EF]' : ''}`}>
+      <button key={f.id} type="button" role="option" aria-selected={value === f.id} onClick={() => pick(f.id)} className={`w-full text-start px-3 py-2 flex items-start gap-2.5 hover:bg-[#FAFAF8] focus:bg-[#FAFAF8] focus:outline-none ${value === f.id ? 'bg-[#F3F3EF]' : ''}`}>
         <Radio on={value === f.id} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 min-w-0">
@@ -66,13 +67,13 @@ export const ForecastPicker: React.FC<{
             {hasOwnName(f) && <span className="text-[11px] text-[#6B6B6B] shrink-0">v{f.seq}</span>}
             {section !== 'USABLE' && <Pill tone={STATE_TONE[f.status] ?? 'neutral'}>{statusText(f)}</Pill>}
             {(section !== 'USABLE' || c.covers !== 'ALL') && <Pill tone={c.covers === 'ALL' ? 'good' : c.covers === 'PART' ? 'warn' : 'neutral'}>{coverText(c)}</Pill>}
-            {isAuto && <Pill tone="info">Automatic uses this</Pill>}
+            {isAuto && <Pill tone="info">{tr("a.ForecastPicker.automaticUsesThis")}</Pill>}
           </span>
           <span className="block text-[12px] text-[#525252] mt-0.5">
             {shortSpan(f.fromDay, f.toDay, yearOf)}{published ? ` · ${published}` : ''}{prefers ? ` · ${prefers}` : ''}
             {(section === 'USABLE' || section === 'ARCHIVED') && <span className="text-[#6B6B6B]"> · {accuracyText(accuracy[f.id])}</span>}
           </span>
-          {section === 'UNAPPROVED' && <span className="block text-[12px] text-[#8F6200] mt-0.5">Not approved: fine for a trial schedule, not for one that goes to people.</span>}
+          {section === 'UNAPPROVED' && <span className="block text-[12px] text-[#8F6200] mt-0.5">{tr("a.ForecastPicker.notApprovedFineForA")}</span>}
         </span>
       </button>
     );
@@ -81,11 +82,11 @@ export const ForecastPicker: React.FC<{
 
   const hidden = view.hiddenUnapproved + view.hiddenNone;
   const hiddenWhat = [view.hiddenUnapproved ? `${view.hiddenUnapproved} not published yet` : '', view.hiddenNone ? `${view.hiddenNone} that ${view.hiddenNone === 1 ? 'does' : 'do'} not reach these dates` : ''].filter(Boolean).join(', ');
-  const step = 'underline text-[#171717] hover:no-underline focus:outline-none focus:ring-1 focus:ring-[#171717] rounded-sm';
+  const step = 'underline text-[#171717] hover:no-underline focus:outline-none focus:ring-1 focus:ring-brand rounded-sm';
   return (
     <div ref={root} className="relative" onKeyDown={open ? move : undefined}>
-      <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label="Forecast to follow" onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-3 text-left border border-[#E5E5E0] rounded-md bg-white px-3 py-2 hover:bg-[#FAFAF8]">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={tr("a.ForecastPicker.forecastToFollow")} onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between gap-3 text-start border border-[#E5E5E0] rounded-md bg-white px-3 py-2 hover:bg-[#FAFAF8]">
         <span className="min-w-0 block truncate text-[13px]">
           {chosen ? (
             <>
@@ -94,8 +95,8 @@ export const ForecastPicker: React.FC<{
             </>
           ) : (
             <>
-              <span className="font-semibold">Automatic</span> <span className="text-[#6B6B6B]">(recommended)</span>
-              <span className="text-[#525252]"> · {state === 'loading' ? 'Loading the forecasts…' : state === 'error' ? 'The forecasts could not be loaded. Reload the page to try again.' : autoShort(choices, yearOf)}</span>
+              <span className="font-semibold">{tr("a.ForecastPicker.automatic")}</span> <span className="text-[#6B6B6B]">{tr("a.ForecastPicker.recommended")}</span>
+              <span className="text-[#525252]"> · {state === 'loading' ? tr("a.ForecastPicker.loadingTheForecasts") : state === 'error' ? tr("a.ForecastPicker.theForecastsCouldNotBe") : autoShort(choices, yearOf)}</span>
             </>
           )}
         </span>
@@ -103,18 +104,18 @@ export const ForecastPicker: React.FC<{
       </button>
 
       {open && (
-        <div ref={panel} role="listbox" aria-label="Forecasts" className="absolute z-30 mt-1 w-full max-h-104 overflow-y-auto rounded-md border border-[#E5E5E0] bg-white shadow-lg divide-y divide-[#F0F0EC]">
-          <button type="button" role="option" aria-selected={value === 'AUTO'} onClick={() => pick('AUTO')} className={`w-full text-left px-3 py-2 flex items-start gap-2.5 hover:bg-[#FAFAF8] focus:bg-[#FAFAF8] focus:outline-none ${value === 'AUTO' ? 'bg-[#F3F3EF]' : ''}`}>
+        <div ref={panel} role="listbox" aria-label={tr("a.ForecastPicker.forecasts")} className="absolute z-30 mt-1 w-full max-h-104 overflow-y-auto rounded-md border border-[#E5E5E0] bg-white shadow-lg divide-y divide-[#F0F0EC]">
+          <button type="button" role="option" aria-selected={value === 'AUTO'} onClick={() => pick('AUTO')} className={`w-full text-start px-3 py-2 flex items-start gap-2.5 hover:bg-[#FAFAF8] focus:bg-[#FAFAF8] focus:outline-none ${value === 'AUTO' ? 'bg-[#F3F3EF]' : ''}`}>
             <Radio on={value === 'AUTO'} />
             <span>
-              <span className="block text-[13px] font-semibold text-[#171717]">Automatic <span className="font-normal text-[#6B6B6B]">(recommended)</span></span>
-              <span className="block text-[12px] text-[#525252] mt-0.5">{state === 'loading' ? 'Loading the forecasts…' : state === 'error' ? 'The forecasts could not be loaded.' : autoLine(choices, yearOf)}</span>
+              <span className="block text-[13px] font-semibold text-[#171717]">{tr("a.ForecastPicker.automatic")}{' '}<span className="font-normal text-[#6B6B6B]">{tr("a.ForecastPicker.recommended")}</span></span>
+              <span className="block text-[12px] text-[#525252] mt-0.5">{state === 'loading' ? tr("a.ForecastPicker.loadingTheForecasts") : state === 'error' ? tr("a.ForecastPicker.theForecastsCouldNotBe2") : autoLine(choices, yearOf)}</span>
             </span>
           </button>
 
           <div>
             {head('Can be used for this schedule')}
-            {view.usable.length === 0 ? <p className="px-3 pb-2 text-[12px] text-[#6B6B6B]">{state === 'loading' ? 'Loading…' : state === 'error' ? 'Could not load the forecasts.' : 'No published forecast reaches these dates.'}</p> : view.usable.map((c) => row(c, 'USABLE'))}
+            {view.usable.length === 0 ? <p className="px-3 pb-2 text-[12px] text-[#6B6B6B]">{state === 'loading' ? tr("a.ForecastPicker.loading") : state === 'error' ? tr("a.ForecastPicker.couldNotLoadTheForecasts") : tr("a.ForecastPicker.noPublishedForecastReachesThese")}</p> : view.usable.map((c) => row(c, 'USABLE'))}
           </div>
 
           {view.unapproved.length > 0 && <div>{head('Not published yet')}{view.unapproved.map((c) => row(c, 'UNAPPROVED'))}</div>}
@@ -122,10 +123,10 @@ export const ForecastPicker: React.FC<{
           {view.none.length > 0 && <div>{head('Do not reach these dates')}{view.none.map((c) => row(c, 'NONE'))}</div>}
 
           <div className="px-3 py-2 space-y-1 bg-[#FAFAF8] text-[12px] text-[#525252]">
-            {hidden > 0 && <p>{hidden} more {hidden === 1 ? 'forecast is' : 'forecasts are'} hidden: {hiddenWhat}. <button type="button" data-step className={step} onClick={() => onShowUnapproved(true)}>Show</button></p>}
-            {showUnapproved && <p><button type="button" data-step className={step} onClick={() => onShowUnapproved(false)}>Hide forecasts that are not published or do not reach these dates</button></p>}
-            <p><button type="button" data-step className={step} onClick={() => onShowOld(!showOld)}>{showOld ? 'Hide older, archived forecasts' : 'Show older, archived forecasts'}</button></p>
-            <p className="text-[11px] text-[#6B6B6B]">Where two live forecasts overlap, the one published last is used.</p>
+            {hidden > 0 && <p>{hidden} more {hidden === 1 ? tr("a.ForecastPicker.forecastIs") : tr("a.ForecastPicker.forecastsAre")}{' '}{tr("a.ForecastPicker.hidden", { hiddenWhat })}{' '}<button type="button" data-step className={step} onClick={() => onShowUnapproved(true)}>{tr("a.ForecastPicker.show")}</button></p>}
+            {showUnapproved && <p><button type="button" data-step className={step} onClick={() => onShowUnapproved(false)}>{tr("a.ForecastPicker.hideForecastsThatAreNot")}</button></p>}
+            <p><button type="button" data-step className={step} onClick={() => onShowOld(!showOld)}>{showOld ? tr("a.ForecastPicker.hideOlderArchivedForecasts") : tr("a.ForecastPicker.showOlderArchivedForecasts")}</button></p>
+            <p className="text-[11px] text-[#6B6B6B]">{tr("a.ForecastPicker.whereTwoLiveForecastsOverlap")}</p>
           </div>
         </div>)}
     </div>

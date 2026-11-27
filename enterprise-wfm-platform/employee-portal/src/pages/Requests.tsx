@@ -6,6 +6,7 @@ import { TimeOff } from './TimeOff';
 import { Swaps } from './Swaps';
 import { Opportunities } from './Opportunities';
 import { DaysOff } from './DaysOff';
+import { tx } from '../i18n';
 
 type Sub = 'timeoff' | 'daysoff' | 'swaps' | 'opportunities';
 const SUBS: { id: Sub; label: string }[] = [{ id: 'timeoff', label: 'Time off' }, { id: 'daysoff', label: 'Days off' }, { id: 'swaps', label: 'Swaps' }, { id: 'opportunities', label: 'Opportunities' }];
@@ -21,7 +22,7 @@ export const Requests: React.FC<{ prefill?: RequestPrefill | null; onPrefillCons
     <div className="space-y-4">
       <div className="flex gap-1 bg-[#F0F0EC] rounded-md p-1">
         {SUBS.map((s) => (
-          <button key={s.id} onClick={() => setSub(s.id)} className={`flex-1 text-[12px] font-semibold py-1.5 rounded ${sub === s.id ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>{s.label}{s.id === 'opportunities' && openBids > 0 && <span className="ml-1.5 inline-block min-w-[16px] px-1 rounded-full bg-[#C84A4A] text-white text-[10px] leading-4" aria-label={`${openBids} open bidding round${openBids === 1 ? '' : 's'}`}>{openBids}</span>}</button>
+          <button key={s.id} onClick={() => setSub(s.id)} className={`flex-1 text-[12px] font-semibold py-1.5 rounded ${sub === s.id ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>{tx(s.label)}{s.id === 'opportunities' && openBids > 0 && <span className="ms-1.5 inline-block min-w-[16px] px-1 rounded-full bg-[#C84A4A] text-white text-[10px] leading-4" aria-label={`${openBids} open bidding round${openBids === 1 ? '' : 's'}`}>{openBids}</span>}</button>
         ))}
       </div>
       {sub === 'timeoff' && <TimeOff initialDate={prefill?.tab === 'timeoff' ? prefill.date : undefined} onConsumed={onPrefillConsumed} />}

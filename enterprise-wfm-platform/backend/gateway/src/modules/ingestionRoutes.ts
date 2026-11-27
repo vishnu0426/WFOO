@@ -21,12 +21,13 @@ import { maxGapMin } from './integrations/schedule.ts';
 import { presetById } from './integrations/presets.ts';
 import { pullSupport } from './integrations/pullRules.ts';
 import { feedState, isOpenAt, nextStep, sourceKind, openMinutesBetween, type FeedState, type Window } from './feedHealth.ts';
-import { TEMPLATE_CSV, detectFormat, normalise, parseCsv, type DateFormat, type QueueRef } from './csv.ts';
+import { TEMPLATE_CSV, detectFormat, normalise, parseCsv, type ChannelNote, type DateFormat, type QueueRef } from './csv.ts';
+import { validZone } from './zoneShift.ts';
 
 export const ingestion = Router();
 
 const INTERVAL_TYPES = ['HISTORICAL_VOLUME', 'HISTORICAL_AHT', 'ACTUALS'] as const;
-const MAX_BYTES = 10 * 1024 * 1024;
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 
 export const Upload = z.object({
   dataType: z.enum([...INTERVAL_TYPES, 'EMPLOYEES', 'TEAMS', 'SKILLS', 'AVAILABILITY', 'TIME_OFF', 'SCHEDULES']).default('HISTORICAL_VOLUME'),
@@ -35,13 +36,17 @@ export const Upload = z.object({
   queueId: z.string().optional(),                       // when the file has no queue column
   intervalMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]).default(15),
   dateFormat: z.enum(['iso', 'mdy', 'dmy']).default('iso'),
+  /** The time zone the file's times are in (an IANA name). Left out = the organisation's own zone, so nothing is moved. */
+  timeZone: z.string().min(1).max(64).optional(),
+  /** What to do with an interval that already has data: true replaces it, false leaves it. Left out = replace (how files from connectors have always behaved); the upload screen always sends it. */
+  overwrite: z.boolean().optional(),
 });
 
 const jobDto = (j: any) => ({
   id: j.id, tenantId: j.tenantId, dataType: j.dataType, sourceType: j.sourceType, fileName: j.fileName, fileSizeKb: j.fileSizeKb, status: j.status,
   totalRecords: j.totalRecords, validRecords: j.validRecords, warningRecords: j.warningRecords, errorRecords: j.errorRecords,
   createdRecords: j.createdRecords, updatedRecords: j.updatedRecords, skippedRecords: j.skippedRecords,
-  createdAt: j.createdAt, createdBy: j.createdBy, completedAt: j.completedAt, canRollback: j.canRollback, isRolledBack: j.isRolledBack, summary: j.summary,
+  createdAt: j.createdAt, createdBy: j.createdBy, completedAt: j.completedAt, canRollback: j.canRollback, isRolledBack: j.isRolledBack, summary: j.summary, options: j.options ?? {},
 });
 
 const tenantTz = (tx: Tx) => tx.one<{ timezone: string }>('SELECT timezone FROM tenants WHERE id = :t').then((r) => r?.timezone ?? 'UTC');
@@ -54,19 +59,21 @@ const tenantTz = (tx: Tx) => tx.one<{ timezone: string }>('SELECT timezone FROM 
 export async function stageImport(p: Principal, req: import('express').Request | null, b: z.infer<typeof Upload>) {
   if (!(INTERVAL_TYPES as readonly string[]).includes(b.dataType)) throw new HttpError(501, 'NOT_IMPLEMENTED', `${b.dataType} imports arrive with the workforce module. Interval history (HISTORICAL_VOLUME, HISTORICAL_AHT, ACTUALS) is available now.`);
   const bytes = Buffer.byteLength(b.csv);
-  if (bytes > MAX_BYTES) throw new HttpError(413, 'TOO_LARGE', 'File exceeds 10MB; split it into several files');
+  if (bytes > MAX_IMPORT_BYTES) throw new HttpError(413, 'TOO_LARGE', 'File exceeds 50MB; split it into several files');
+  if (b.timeZone !== undefined && !validZone(b.timeZone)) throw bad(`'${b.timeZone}' is not a time zone we know. Pick one from the list (for example Africa/Nairobi).`);
   const matrix = parseCsv(b.csv);
   if (matrix.length < 2) throw bad('The file has a header but no data rows');
   if (matrix.length > 1_000_001) throw bad('More than 1,000,000 rows; split the file');
 
   const job = await withTenant(p.tenantId, async (tx) => {
     await tx.exec("SET LOCAL statement_timeout = '240s'");   // a stuck query fails with an error instead of leaving the screen loading forever
-    const queues = await tx.q<QueueRef>('SELECT id, name, code, aht_default, aliases FROM queues WHERE tenant_id = :t');
-    const norm = normalise(matrix, { queue: b.queueId, intervalMin: b.intervalMinutes, dateFormat: b.dateFormat as DateFormat, queues });
+    const queues = await tx.q<QueueRef>('SELECT id, name, code, aht_default, aliases, channel FROM queues WHERE tenant_id = :t');
+    const orgZone = await tenantTz(tx);
+    const norm = normalise(matrix, { queue: b.queueId, intervalMin: b.intervalMinutes, dateFormat: b.dateFormat as DateFormat, queues, fileZone: b.timeZone ?? null, targetZone: orgZone });
     const j = await tx.one<any>(
       `INSERT INTO import_jobs (tenant_id, data_type, file_name, file_size_kb, status, total_records, options, created_by)
        VALUES (:t, $1, $2, $3, 'VALIDATING', $4, $5, $6) RETURNING id`,
-      [b.dataType, b.fileName, Math.ceil(bytes / 1024), norm.rowsRead, JSON.stringify({ queueId: b.queueId, intervalMinutes: b.intervalMinutes, dateFormat: b.dateFormat }), p.name]);
+      [b.dataType, b.fileName, Math.ceil(bytes / 1024), norm.rowsRead, JSON.stringify({ queueId: b.queueId, intervalMinutes: b.intervalMinutes, dateFormat: b.dateFormat, timeZone: b.timeZone ?? null, orgZone, overwrite: b.overwrite }), p.name]);
     const id = j!.id as string;
 
     // stage rows: valid rows, then the (capped) error rows so the planner can see exactly what was rejected
@@ -92,7 +99,7 @@ export async function stageImport(p: Principal, req: import('express').Request |
       `UPDATE import_rows r SET action = CASE WHEN h.volume = r.volume AND h.aht_sec = r.aht_sec AND h.abandoned = r.abandoned THEN 'UNCHANGED' ELSE 'UPDATE' END
        FROM interval_history h WHERE r.job_id = $1 AND r.row_status <> 'ERROR' AND h.queue_id = r.queue_id AND h.day = r.day AND h.slot = r.slot`, [id]);
 
-    const quality = await qualityAudit(tx, id, queues);
+    const quality = await qualityAudit(tx, id, queues, norm.channelNotes, b.timeZone && b.timeZone !== orgZone ? { from: b.timeZone, to: orgZone } : null);
     const [d] = await tx.q<any>(
       `SELECT count(*) FILTER (WHERE action = 'NEW')::int AS new_rows, count(*) FILTER (WHERE action = 'UPDATE')::int AS updated_rows,
               count(*) FILTER (WHERE action = 'UNCHANGED')::int AS unchanged_rows, count(*) FILTER (WHERE row_status = 'VALID')::int AS valid,
@@ -123,14 +130,24 @@ ingestion.post('/imports/detect', requires('data:import'), async (req, res) => {
   const p = me(req), b = parse(Detect, req.body);
   const matrix = parseCsv(b.sample);
   if (matrix.length < 2) throw bad('The file has a header but no data rows');
-  const queues = await withTenant(p.tenantId, (tx) => tx.q<QueueRef>('SELECT id, name, code, aht_default, aliases FROM queues WHERE tenant_id = :t'));
+  const queues = await withTenant(p.tenantId, (tx) => tx.q<QueueRef>('SELECT id, name, code, aht_default, aliases, channel FROM queues WHERE tenant_id = :t'));
   res.json(detectFormat(matrix, b.fileName, queues));
 });
 
 /** Flags suspicious rows (kept importable) and records one issue per finding. */
-async function qualityAudit(tx: Tx, jobId: string, queues: QueueRef[]) {
+async function qualityAudit(tx: Tx, jobId: string, queues: QueueRef[], channelNotes: ChannelNote[] = [], shifted: { from: string; to: string } | null = null) {
   const name = (id: string) => queues.find((q) => q.id === id)?.name ?? id;
   const issues: { severity: 'ERROR' | 'WARNING' | 'INFO'; entityId: string; entityName: string; issue: string; impact: string; fix: string }[] = [];
+
+  if (shifted) issues.push({ severity: 'INFO', entityId: jobId, entityName: 'Time zone', issue: `Times were read as ${shifted.from} and moved to ${shifted.to}, the organisation's time zone`,
+    impact: 'Intervals near midnight can land on the previous or next day, and a day can look shorter or longer at a daylight-saving change.', fix: 'If the file was really exported in the organisation\'s zone, go back and choose that zone.' });
+  for (const n of channelNotes) {
+    const q = queues.find((x) => x.id === n.queueId);
+    const message = n.queueChannel === null ? `Channel '${n.fileValue}' is not one we know` : `Channel '${n.fileValue}' does not match the queue's channel (${(q?.channel ?? '').toLowerCase()})`;
+    await tx.exec(`UPDATE import_rows SET row_status = 'WARNING', message = $3 WHERE job_id = $1 AND row_status = 'VALID' AND line = ANY($2::int[])`, [jobId, n.lines, message]);
+    issues.push({ severity: 'WARNING', entityId: n.queueId, entityName: q?.name ?? 'Queue', issue: `${n.rows.toLocaleString()} rows say '${n.fileValue}' for a queue whose channel is ${(q?.channel ?? 'unknown').toLowerCase()}${n.queueChannel === null ? ' (not a channel we recognise)' : ''}`,
+      impact: 'Chat, email and voice are staffed differently. Volumes from the wrong channel in one queue give the wrong staffing.', fix: 'Check that the file is for this queue, or change the queue\'s channel in Configuration › WFM Groups. The rows are still imported.' });
+  }
 
   const cov = await tx.q<any>(
     `SELECT queue_id, count(DISTINCT day)::int AS days, count(*)::int AS n, min(day)::text AS first_day, max(day)::text AS last_day
@@ -211,14 +228,24 @@ ingestion.delete('/imports/:id', requires('data:import'), async (req, res) => {
 
 // ---------------------------------------------------------------- 4: atomic commit
 
+const Commit = z.object({ overwrite: z.boolean().optional() });
+
 ingestion.post('/imports/:id/commit', requires('data:import'), async (req, res) => {
-  const p = me(req), id = String(req.params.id);
+  const p = me(req), id = String(req.params.id), cb = parse(Commit, req.body ?? {});
   const out = await withTenant(p.tenantId, async (tx) => {
     await tx.exec("SET LOCAL statement_timeout = '240s'");
     const j = await tx.one<any>('SELECT * FROM import_jobs WHERE tenant_id = :t AND id = $1 FOR UPDATE', [id]);
     if (!j) throw notFound('Import job');
     if (j.status !== 'READY') throw conflict(`Only a job that passed validation can be committed (this one is ${j.status}).`);
     await tx.exec(`UPDATE import_jobs SET status = 'IMPORTING' WHERE tenant_id = :t AND id = $1`, [id]);
+    // what to do with intervals that already have data: the choice made now, else the one made at upload, else replace (how it always was)
+    const overwrite = cb.overwrite ?? (typeof j.options?.overwrite === 'boolean' ? j.options.overwrite : true);
+    let kept = 0;
+    if (!overwrite) {
+      // leave them as they are: they count as already in history, so a roll-back has nothing to put back for them
+      kept = await tx.exec(`UPDATE import_rows SET action = 'UNCHANGED' WHERE job_id = $1 AND row_status <> 'ERROR' AND action = 'UPDATE'`, [id]);
+    }
+    await tx.exec(`UPDATE import_jobs SET options = coalesce(options, '{}'::jsonb) || jsonb_build_object('overwrite', $2::boolean, 'keptExisting', $3::int) WHERE tenant_id = :t AND id = $1`, [id, overwrite, kept]);
 
     // remember what is about to be replaced, so rollback is exact
     await tx.exec(`UPDATE import_rows SET was_new = true WHERE job_id = $1 AND row_status <> 'ERROR' AND action = 'NEW'`, [id]);
@@ -239,7 +266,7 @@ ingestion.post('/imports/:id/commit', requires('data:import'), async (req, res) 
     await tx.exec(
       `UPDATE import_jobs SET status = $2, created_records = $3, updated_records = $4, skipped_records = $5, completed_at = now(), can_rollback = true WHERE tenant_id = :t AND id = $1`,
       [id, status, c.created, c.updated, c.skipped]);
-    await audit(tx, p, req, { action: 'IMPORT', entityType: 'IMPORT_JOB', entityId: id, entityName: j.fileName, reason: 'Committed to live history', after: { created: c.created, updated: c.updated, skipped: c.skipped, status } });
+    await audit(tx, p, req, { action: 'IMPORT', entityType: 'IMPORT_JOB', entityId: id, entityName: j.fileName, reason: 'Committed to live history', after: { created: c.created, updated: c.updated, skipped: c.skipped, keptExisting: kept, overwrite, status } });
     return tx.one<any>('SELECT * FROM import_jobs WHERE tenant_id = :t AND id = $1', [id]);
   });
   await dropCache(p.tenantId, 'holdout:*'); await dropCache(p.tenantId, 'aht:*');

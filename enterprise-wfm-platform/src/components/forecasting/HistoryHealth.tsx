@@ -11,6 +11,7 @@ import { useForecast } from '../../services/forecastStore';
 import { useApi } from './hooks';
 import { Banner } from './ui';
 
+import { t as tr } from '../../i18n';
 type Fix = { action: 'IMPORT' | 'USE_OWN_HISTORY' | 'SET_ANSWERED' | 'SET_OFFERED' | 'ADD_EVENT'; label: string };
 type Finding = { code: string; severity: 'INFO' | 'WARNING' | 'CRITICAL'; kind: Kind; title: string; effect: string; fix: Fix | null; message: string; days?: string[]; count?: number };
 type QueueQ = {
@@ -79,10 +80,10 @@ export const HistoryHealth: React.FC<{ groupId: string; onSummary?: (s: FindingS
   const field = 'border border-[#E5E5E0] rounded-md px-2 py-1 bg-white';
 
   return (
-    <section aria-label="Is the history fit to forecast from?" className="space-y-3">
+    <section aria-label={tr("a.HistoryHealth.isTheHistoryFitTo")} className="space-y-3">
       <div>
-        <h3 className="text-[15px] font-semibold">Is the history fit to forecast from?</h3>
-        <p className="text-[12px] text-[#6B6B6B]">Checked before you build. The forecast repairs odd days itself; this shows what will be repaired and what you can fix at the source.</p>
+        <h3 className="text-[15px] font-semibold">{tr("a.HistoryHealth.isTheHistoryFitTo")}</h3>
+        <p className="text-[12px] text-[#6B6B6B]">{tr("a.HistoryHealth.checkedBeforeYouBuildThe")}</p>
       </div>
       {r.loading && !r.data ? <Waiting what="the history check" shape="table" reload={r.reload} /> : null}
       {r.data && queues.length > 0 && (
@@ -95,7 +96,7 @@ export const HistoryHealth: React.FC<{ groupId: string; onSummary?: (s: FindingS
         </div>)}
       {r.error && <Banner kind="err">{r.error}</Banner>}
       {err && <Banner kind="err" onClose={() => setErr('')}>{err}</Banner>}
-      {!r.loading && r.data && !queues.length && <div className="text-[13px] text-[#6B6B6B]">This group has no queues yet.</div>}
+      {!r.loading && r.data && !queues.length && <div className="text-[13px] text-[#6B6B6B]">{tr("a.HistoryHealth.thisGroupHasNoQueues")}</div>}
       <div className="divide-y divide-[#E5E5E0] rounded-md border border-[#E5E5E0] bg-white px-4">
         {queues.map((q) => {
           const conf = cfg.data?.find((x) => x.id === q.queueId), isOpen = open.has(q.queueId), isAdv = adv.has(q.queueId);
@@ -105,14 +106,14 @@ export const HistoryHealth: React.FC<{ groupId: string; onSummary?: (s: FindingS
             const k = kindOf(f), busy = busyFix === `${q.queueId}|${f.code}`;
             const needsWrite = f.fix && f.fix.action !== 'IMPORT' && f.fix.action !== 'ADD_EVENT';
             return (
-              <div key={`${f.code}${i}`} data-testid="issue-card" data-kind={k} className="rounded-md border border-[#E5E5E0] border-l-4 bg-white px-3 py-2 text-[13px]" style={{ borderLeftColor: EDGE[k] }}>
+              <div key={`${f.code}${i}`} data-testid="issue-card" data-kind={k} className="rounded-md border border-[#E5E5E0] border-s-4 bg-white px-3 py-2 text-[13px]" style={{ borderLeftColor: EDGE[k] }}>
                 <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{f.title}</span><span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: EDGE[k] }}>{KIND_WORD[k]}</span></div>
                 <div className="text-[12px] text-[#525252]">{f.message}</div>
-                {f.effect && <div className="mt-1"><span className="font-medium">What it means: </span>{f.effect}</div>}
+                {f.effect && <div className="mt-1"><span className="font-medium">{tr("a.HistoryHealth.whatItMeans")}{' '}</span>{f.effect}</div>}
                 {f.fix && (
                   <div className="mt-2">
-                    <button type="button" disabled={busy || (!!needsWrite && !canWrite)} onClick={() => void fix(q, f)} title={needsWrite && !canWrite ? 'You need permission to change queue settings.' : undefined}
-                      className="h-8 rounded-md border border-[#D0D0C8] bg-white px-3 text-[13px] font-medium hover:bg-[#F5F5F0] disabled:opacity-50">{busy ? 'Working…' : f.fix.label}</button>
+                    <button type="button" disabled={busy || (!!needsWrite && !canWrite)} onClick={() => void fix(q, f)} title={needsWrite && !canWrite ? tr("a.HistoryHealth.youNeedPermissionToChange") : undefined}
+                      className="h-8 rounded-md border border-[#D0D0C8] bg-white px-3 text-[13px] font-medium hover:bg-[#F5F5F0] disabled:opacity-50">{busy ? tr("a.HistoryHealth.working") : f.fix.label}</button>
                   </div>)}
               </div>
             );
@@ -120,44 +121,41 @@ export const HistoryHealth: React.FC<{ groupId: string; onSummary?: (s: FindingS
           return (
             <div key={q.queueId} className="py-3" data-queue={q.name}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <button className="flex items-center gap-2 text-left" onClick={() => toggle(setOpen, q.queueId)} aria-expanded={isOpen}>
+                <button className="flex items-center gap-2 text-start" onClick={() => toggle(setOpen, q.queueId)} aria-expanded={isOpen}>
                   <span className="font-semibold text-[13px]">{q.name}</span>
                   <span className="inline-flex items-center gap-1 text-[12px] font-medium" style={{ color: LEVEL[v.level].dot }}><span aria-hidden className="inline-block size-2 rounded-full" style={{ background: LEVEL[v.level].dot }} />{v.label}</span>
                 </button>
                 <span className="text-[12px] text-[#525252]" data-testid="status-line">{statusLine(q)}</span>
-                <span className="ml-auto text-[12px] text-[#6B6B6B]">
-                  {attention.length ? `${attention.length} ${attention.length === 1 ? 'caution' : 'cautions'}` : 'Nothing to fix'}{tips.length ? ` · ${tips.length} ${tips.length === 1 ? 'tip' : 'tips'}` : ''}
+                <span className="ms-auto text-[12px] text-[#6B6B6B]">
+                  {attention.length ? `${attention.length} ${attention.length === 1 ? 'caution' : 'cautions'}` : tr("a.HistoryHealth.nothingToFix")}{tips.length ? ` · ${tips.length} ${tips.length === 1 ? 'tip' : 'tips'}` : ''}
                 </span>
               </div>
               {isOpen && (
                 <div className="mt-2 space-y-2">
-                  {q.repairedDays > 0 && <div className="text-[12px] text-[#2A7553]">{q.repairedDays} odd {q.repairedDays === 1 ? 'day' : 'days'} will be repaired automatically.</div>}
-                  {q.findings.length === 0 && <div className="text-[13px] text-[#2A7553]">The history is long enough, current, complete and consistent.</div>}
+                  {q.repairedDays > 0 && <div className="text-[12px] text-[#2A7553]">{q.repairedDays} odd {q.repairedDays === 1 ? 'day' : 'days'}{' '}{tr("a.HistoryHealth.willBeRepairedAutomatically")}</div>}
+                  {q.findings.length === 0 && <div className="text-[13px] text-[#2A7553]">{tr("a.HistoryHealth.theHistoryIsLongEnough")}</div>}
                   {attention.map(card)}
-                  {tips.length > 0 && <div className="pt-1 text-[12px] font-semibold uppercase tracking-wide text-[#6B6B6B]">Optional tips</div>}
+                  {tips.length > 0 && <div className="pt-1 text-[12px] font-semibold uppercase tracking-wide text-[#6B6B6B]">{tr("a.HistoryHealth.optionalTips")}</div>}
                   {tips.map(card)}
                   <div>
-                    <button type="button" className="text-[12px] text-[#525252] underline" aria-expanded={isAdv} onClick={() => toggle(setAdv, q.queueId)}>{isAdv ? 'Hide advanced settings' : 'Advanced settings for this queue'}</button>
+                    <button type="button" className="text-[12px] text-[#525252] underline" aria-expanded={isAdv} onClick={() => toggle(setAdv, q.queueId)}>{isAdv ? tr("a.HistoryHealth.hideAdvancedSettings") : tr("a.HistoryHealth.advancedSettingsForThisQueue")}</button>
                     {isAdv && (
                       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md bg-[#FAFAF7] p-3 text-[13px]" data-testid="advanced">
-                        <label className="flex items-center gap-2">What counts as demand in the history
-                          <select disabled={!canWrite || !conf} value={conf?.volumeBasis ?? q.volumeBasis} onChange={(e) => set(q.queueId, { volumeBasis: e.target.value as 'OFFERED' | 'ANSWERED' })} className={field}>
-                            <option value="OFFERED">Every call that arrived</option>
-                            <option value="ANSWERED">Answered calls only</option>
+                        <label className="flex items-center gap-2">{tr("a.HistoryHealth.whatCountsAsDemandIn")}<select disabled={!canWrite || !conf} value={conf?.volumeBasis ?? q.volumeBasis} onChange={(e) => set(q.queueId, { volumeBasis: e.target.value as 'OFFERED' | 'ANSWERED' })} className={field}>
+                            <option value="OFFERED">{tr("a.HistoryHealth.everyCallThatArrived")}</option>
+                            <option value="ANSWERED">{tr("a.HistoryHealth.answeredCallsOnly")}</option>
                           </select>
                         </label>
                         {(conf?.volumeBasis ?? q.volumeBasis) === 'ANSWERED' && (
-                          <label className="flex items-center gap-2">Abandoned callers who ring again
-                            <input type="number" min={0} max={100} disabled={!canWrite} defaultValue={conf?.abandonRepeatPct ?? 0} onBlur={(e) => { const x = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))); if (x !== (conf?.abandonRepeatPct ?? 0)) void set(q.queueId, { abandonRepeatPct: x }); }} className={`w-16 ${field}`} /> %
+                          <label className="flex items-center gap-2">{tr("a.HistoryHealth.abandonedCallersWhoRingAgain")}<input type="number" min={0} max={100} disabled={!canWrite} defaultValue={conf?.abandonRepeatPct ?? 0} onBlur={(e) => { const x = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))); if (x !== (conf?.abandonRepeatPct ?? 0)) void set(q.queueId, { abandonRepeatPct: x }); }} className={`w-16 ${field}`} /> %
                           </label>
                         )}
-                        <label className="flex items-center gap-2" title="For a new queue with only a few weeks of history: spread each day over the hours the way a similar queue does, until this queue has 28 days of its own. Its volume still comes from its own history.">Copy the hourly shape from
-                          <select disabled={!canWrite || !conf} value={conf?.shapeFromQueueId ?? ''} onChange={(e) => void set(q.queueId, { shapeFromQueueId: e.target.value || null })} className={field}>
-                            <option value="">None: use its own history</option>
+                        <label className="flex items-center gap-2" title={tr("a.HistoryHealth.forANewQueueWith")}>{tr("a.HistoryHealth.copyTheHourlyShapeFrom")}<select disabled={!canWrite || !conf} value={conf?.shapeFromQueueId ?? ''} onChange={(e) => void set(q.queueId, { shapeFromQueueId: e.target.value || null })} className={field}>
+                            <option value="">{tr("a.HistoryHealth.noneUseItsOwnHistory")}</option>
                             {(cfg.data ?? []).filter((o) => o.id !== q.queueId && o.channel === conf?.channel && !o.shapeFromQueueId).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                           </select>
                         </label>
-                        {!canWrite && <span className="text-[12px] text-[#6B6B6B]">You need permission to change queue settings.</span>}
+                        {!canWrite && <span className="text-[12px] text-[#6B6B6B]">{tr("a.HistoryHealth.youNeedPermissionToChange")}</span>}
                       </div>)}
                   </div>
                 </div>
@@ -168,16 +166,13 @@ export const HistoryHealth: React.FC<{ groupId: string; onSummary?: (s: FindingS
       </div>
       {queues.length > 0 && (
         <div>
-          <button type="button" className="text-[12px] text-[#525252] underline" aria-expanded={advGroup} onClick={() => setAdvGroup((x) => !x)}>{advGroup ? 'Hide advanced settings' : 'Advanced settings for this group'}</button>
+          <button type="button" className="text-[12px] text-[#525252] underline" aria-expanded={advGroup} onClick={() => setAdvGroup((x) => !x)}>{advGroup ? tr("a.HistoryHealth.hideAdvancedSettings") : tr("a.HistoryHealth.advancedSettingsForThisGroup")}</button>
           {advGroup && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-[#FAFAF7] p-3 text-[13px]" data-testid="advanced-group">
-              <label className="flex flex-wrap items-center gap-2">Call the newest data out of date when it is more than
-                <input type="number" min={1} max={60} disabled={!canWrite} key={r.data?.staleAfterDays} defaultValue={r.data?.staleAfterDays ?? 3} aria-label="Days before the newest data is out of date"
-                  onBlur={(e) => { const x = Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 3))); if (x !== (r.data?.staleAfterDays ?? 3)) void setStale(x); }} className={`w-16 ${field}`} />
-                days old
-              </label>
-              <span className="text-[12px] text-[#6B6B6B]">If you import once a week, set this to 8 so a normal gap is not flagged. It becomes a serious caution at twice this (at least 7 days).</span>
-              {!canWrite && <span className="text-[12px] text-[#6B6B6B]">You need permission to change group settings.</span>}
+              <label className="flex flex-wrap items-center gap-2">{tr("a.HistoryHealth.callTheNewestDataOut")}<input type="number" min={1} max={60} disabled={!canWrite} key={r.data?.staleAfterDays} defaultValue={r.data?.staleAfterDays ?? 3} aria-label={tr("a.HistoryHealth.daysBeforeTheNewestData")}
+                  onBlur={(e) => { const x = Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 3))); if (x !== (r.data?.staleAfterDays ?? 3)) void setStale(x); }} className={`w-16 ${field}`} />{tr("a.HistoryHealth.daysOld")}</label>
+              <span className="text-[12px] text-[#6B6B6B]">{tr("a.HistoryHealth.ifYouImportOnceA")}</span>
+              {!canWrite && <span className="text-[12px] text-[#6B6B6B]">{tr("a.HistoryHealth.youNeedPermissionToChange2")}</span>}
             </div>)}
         </div>)}
     </section>

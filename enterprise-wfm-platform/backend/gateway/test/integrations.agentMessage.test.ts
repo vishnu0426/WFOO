@@ -43,8 +43,8 @@ describe('decideAgentMessage', () => {
   it('an administrator can skip an event type even if it carries a state', () => {
     assert.deepEqual(decideAgentMessage(mapped(READY), rule('SKIP')), { kind: 'skip' });
   });
-  it('a new event type with no state waits for a rule', () => {
-    assert.deepEqual(decideAgentMessage(mapped(LOGOUT), rule('PENDING')), { kind: 'pending', eventType: 'EVT_AGENT_LOGOUT' });
+  it('a new event type with no state is kept under its own name until it is mapped, not dropped', () => {
+    assert.deepEqual(decideAgentMessage(mapped(LOGOUT), rule('PENDING')), { kind: 'ingest', employeeNumber: '1002@agnoshin.com', state: 'EVT_AGENT_LOGOUT' });
   });
   it('takes the state and reason from the rule once someone has set it', () => {
     assert.deepEqual(decideAgentMessage(mapped(LOGOUT), rule('STATE', 'LOGGED_OUT', 'LoggedOut')), { kind: 'ingest', employeeNumber: '1002@agnoshin.com', state: 'LOGGED_OUT', reason: 'LoggedOut' });

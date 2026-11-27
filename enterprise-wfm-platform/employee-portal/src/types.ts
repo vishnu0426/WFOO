@@ -4,6 +4,8 @@ export type Activity = { type: string; startTime: string; endTime: string; start
 export type Shift = {
   id: string; day: string; startTime: string; endTime: string; overnight: boolean; startSlot: number; lengthSlots: number; paidHours: number;
   template: string | null; schedule: string; versionId: string; activities: Activity[]; color: string;
+  /** The group's time zone (the clock the shift is planned on) and, when this person lives on another clock, the same shift on theirs. */
+  zone?: string | null; onYourClock?: { zone: string; day: string; startTime: string; endTime: string; endDay: string; startsEarlier: boolean; startsLater: boolean; endsNextDay: boolean } | null;
 };
 export type DaySummary = { day: string; shift: Shift | null; published: boolean; timeOff: { id: string; type: string; status: string } | null; swap: { id: string; status: string; kind: string } | null };
 

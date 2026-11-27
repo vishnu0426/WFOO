@@ -136,7 +136,6 @@ async function handleOne(connector: any, preset: Preset, subject: string, data: 
       const rule = m.eventType !== undefined && String(m.eventType).trim() ? await recordEventType(connector.id, connector.tenantId, connector.name, String(m.eventType).trim()) : null;
       const d = decideAgentMessage(m, rule);
       if (d.kind === 'skip') { void seen('IGNORED', 'Ignored on purpose (event type rule)', who); return mark(connector.id, connector.tenantId, true, undefined, raw); }
-      if (d.kind === 'pending') { void seen('WAITING', `Event type '${d.eventType}' is waiting for a rule`, who); return mark(connector.id, connector.tenantId, false, `Event type '${d.eventType}' is waiting for a rule. Set it under RTA State Mapping.`, raw); }
       if (d.kind === 'unmapped') { void seen('REJECTED', `No ${d.missing === 'employeeNumber' ? 'agent id' : 'state'} found in the message`, who); return mark(connector.id, connector.tenantId, false, `${sample(subject)} (no ${d.missing} found)`, raw); }
       const agent = await resolveAgent(connector.id, connector.tenantId, d.employeeNumber);
       const shown = { ...who, state: d.state, reason: d.reason ?? null };

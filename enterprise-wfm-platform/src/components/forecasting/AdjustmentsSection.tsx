@@ -19,6 +19,7 @@ import { Confirm } from "../configuration/groups/shared";
 import { PrimaryButton, Section } from "../wfm/app-shell";
 import { Labeled, Notice, RefScope, RefTable, fieldCls } from "./RefScope";
 
+import { t as tx } from '../../i18n';
 const MODES: { id: AdjustMode; label: string; help: string }[] = [
   { id: "pct", label: "Change by %", help: "Raise or lower every interval by a percentage. A minus sign lowers it." },
   { id: "add", label: "Add contacts", help: "Add (or, with a minus sign, take away) a number of contacts, shared across the intervals by their usual weight." },
@@ -30,7 +31,7 @@ const MODES: { id: AdjustMode; label: string; help: string }[] = [
 export function AdjustmentsSection() {
   const { group, kind, can, reload, setNotice } = useForecast();
   return (
-    <RefScope crumb="Adjustments" title="Adjustments" description="Change a draft forecast with a recorded reason. Adjustments change the forecast only, never the imported history." context="day">
+    <RefScope crumb="Adjustments" title={tx("a.AdjustmentsSection.adjustments")} description={tx("a.AdjustmentsSection.changeADraftForecastWith")} context="day">
       {(version) => <Body version={version} kind={kind} can={can} reload={reload} setNotice={setNotice} group={group!} />}
     </RefScope>
   );
@@ -51,12 +52,12 @@ function LockedBanner({ version, can, reload, setNotice }: any) {
   const what = canClone ? " Clone it to make changes in a new draft." : canReturn ? " Return it to draft to change it." : s === "DRAFT" ? "" : " Someone with permission can clone it or return it to draft.";
   const clone = async () => {
     setBusy(true); setError("");
-    try { const c = await api<{ id: string; name: string }>(`/forecast/versions/${version.id}/clone`, { method: "POST" }); await reload(c.id); setNotice({ kind: "ok", text: `Created ${c.name}. It is a draft: you can adjust it now.` }); }
+    try { const c = await api<{ id: string; name: string }>(`/forecast/versions/${version.id}/clone`, { method: "POST" }); await reload(c.id); setNotice({ kind: "ok", text: tx("a.AdjustmentsSection.createdItIsADraft", { name: c.name }) }); }
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const back = async (reason: string) => {
     setBusy(true); setError("");
-    try { await api(`/forecast/versions/${version.id}/reject`, { method: "POST", body: { reason } }); setAsk(false); await reload(version.id); setNotice({ kind: "ok", text: "Returned to draft. You can adjust it now." }); }
+    try { await api(`/forecast/versions/${version.id}/reject`, { method: "POST", body: { reason } }); setAsk(false); await reload(version.id); setNotice({ kind: "ok", text: tx("a.AdjustmentsSection.returnedToDraftYouCan") }); }
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   return (
@@ -64,14 +65,14 @@ function LockedBanner({ version, can, reload, setNotice }: any) {
       <Notice kind="info">
         <div className="flex flex-wrap items-center gap-3">
           <span>{why}{what}</span>
-          {canClone && <button type="button" disabled={busy} onClick={() => void clone()} className="h-8 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground disabled:opacity-60">Clone to edit</button>}
-          {canReturn && <button type="button" disabled={busy} onClick={() => { setError(""); setAsk(true); }} className="h-8 rounded-md border bg-background px-3 text-[13px] font-medium text-foreground disabled:opacity-60">Return to draft…</button>}
+          {canClone && <button type="button" disabled={busy} onClick={() => void clone()} className="h-8 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground disabled:opacity-60">{tx("a.AdjustmentsSection.cloneToEdit")}</button>}
+          {canReturn && <button type="button" disabled={busy} onClick={() => { setError(""); setAsk(true); }} className="h-8 rounded-md border bg-background px-3 text-[13px] font-medium text-foreground disabled:opacity-60">{tx("a.AdjustmentsSection.returnToDraft")}</button>}
         </div>
         {error && !ask && <p className="mt-1 text-critical" role="alert">{error}</p>}
       </Notice>
       {ask && (
-        <Confirm title={`Return v${version.seq} to draft?`} confirmLabel="Return to draft" reason busy={busy} error={error} onCancel={() => setAsk(false)} onConfirm={(r) => void back(r)}>
-          <p>It can be changed again, then submitted for approval. Say why it is being returned.</p>
+        <Confirm title={tx("a.AdjustmentsSection.returnVToDraft", { seq: version.seq })} confirmLabel={tx("a.AdjustmentsSection.returnToDraft2")} reason busy={busy} error={error} onCancel={() => setAsk(false)} onConfirm={(r) => void back(r)}>
+          <p>{tx("a.AdjustmentsSection.itCanBeChangedAgain")}</p>
         </Confirm>)}
     </>
   );
@@ -101,7 +102,7 @@ function Body({ version, kind, can, reload, setNotice, group }: any) {
   const qs = queueId ? `&queueId=${queueId}` : "";
   const data = useApi<DataResp>(`/forecast/versions/${version.id}/data?grain=${short ? "15" : "day"}&from=${short ? day : version.fromDay}&to=${short ? day : version.toDay}${qs}`, [version.rev, version.status]);
   const editable = version.status === "DRAFT" && can("forecast:adjust");
-  const channel = group.queues.some((q: any) => q.channel === "CHAT") && !group.queues.some((q: any) => q.channel === "VOICE") ? "chat" : "voice";
+  const channel = group.queues.some((q: any) => q.channel === "CHAT" || q.channel === "MESSAGING" || q.channel === "SMS") && !group.queues.some((q: any) => q.channel === "VOICE") ? "chat" : "voice";
   const queueName = group.queues.find((q: any) => q.id === queueId)?.name ?? "";
 
   // what the form will do: the day chosen on the bar for a short-term forecast (not the whole horizon), the whole horizon for a long-term one, unless a range was picked
@@ -153,11 +154,11 @@ function Body({ version, kind, can, reload, setNotice, group }: any) {
       {!editable && <LockedBanner version={version} can={can} reload={reload} setNotice={setNotice} />}
       {error && <Notice kind="err" onClose={() => setError("")}>{error}</Notice>}
 
-      <Section title={short ? `Forecast on ${dayName(day)}` : "Forecast by day"}
-        action={editable ? <span className="text-[12px] text-muted-foreground">Drag across the chart to pick what to change</span> : undefined}>
+      <Section title={short ? `Forecast on ${dayName(day)}` : tx("a.AdjustmentsSection.forecastByDay")}
+        action={editable ? <span className="text-[12px] text-muted-foreground">{tx("a.AdjustmentsSection.dragAcrossTheChartTo")}</span> : undefined}>
         {data.error && <Notice kind="err">{data.error}</Notice>}
-        <div role="group" className="h-64 select-none px-4 pb-4" aria-label="Forecast chart: drag across it to choose the intervals to adjust" style={{ cursor: editable ? "crosshair" : "default" }}>
-          {rows.length === 0 ? <p className="px-2 py-6 text-[13px] text-subtle-foreground">{data.loading ? "Loading…" : "Nothing to show for this selection."}</p> : (
+        <div role="group" className="h-64 select-none px-4 pb-4" aria-label={tx("a.AdjustmentsSection.forecastChartDragAcrossIt")} style={{ cursor: editable ? "crosshair" : "default" }}>
+          {rows.length === 0 ? <p className="px-2 py-6 text-[13px] text-subtle-foreground">{data.loading ? tx("a.AdjustmentsSection.loading") : tx("a.AdjustmentsSection.nothingToShowForThis")}</p> : (
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
                 onMouseDown={(e: any) => { if (!editable) return; const i = idxOf(e); if (i !== null) setDrag({ a: i, b: i }); }}
@@ -177,79 +178,79 @@ function Body({ version, kind, can, reload, setNotice, group }: any) {
         </div>
         {editable && picked && shade && (
           <p className="-mt-1 flex flex-wrap items-center gap-3 px-6 pb-3 text-[13px]" role="status">
-            <span>Selected {short ? `${tFrom} to ${tTo} on ${dayName(day)}` : `${fromV} to ${toV}`} ({shownCount} {short ? "interval" : "day"}{shownCount === 1 ? "" : "s"}).</span>
-            <button type="button" className="underline" onClick={clear}>Clear</button>
+            <span>{tx("a.AdjustmentsSection.selected")}{' '}{short ? `${tFrom} to ${tTo} on ${dayName(day)}` : `${fromV} to ${toV}`} ({shownCount} {short ? "interval" : "day"}{shownCount === 1 ? "" : "s"}).</span>
+            <button type="button" className="underline" onClick={clear}>{tx("a.AdjustmentsSection.clear")}</button>
           </p>)}
       </Section>
 
       {editable && (
         <div ref={formRef}>
-          <Section title="Adjust this forecast">
+          <Section title={tx("a.AdjustmentsSection.adjustThisForecast")}>
             <div className="space-y-4 px-6 pb-6">
               <div>
-                <div className="text-[12px] font-medium text-subtle-foreground" id="adj-what">What to do</div>
+                <div className="text-[12px] font-medium text-subtle-foreground" id="adj-what">{tx("a.AdjustmentsSection.whatToDo")}</div>
                 <div role="group" aria-labelledby="adj-what" className="mt-1.5 flex flex-wrap gap-1.5">
                   {MODES.map((m) => (
                     <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}
-                      className={`h-9 rounded-lg border px-3 text-[13px] font-medium transition-colors ${mode === m.id ? "border-primary bg-primary text-primary-foreground" : "border-border-strong bg-background text-foreground hover:bg-surface"}`}>{m.label}</button>))}
+                      className={`h-9 rounded-lg border px-3 text-[13px] font-medium transition-colors ${mode === m.id ? "border-primary bg-primary text-primary-foreground" : "border-border-strong bg-background text-foreground hover:bg-surface"}`}>{tx(m.label)}</button>))}
                 </div>
                 <p className="mt-1.5 text-[12px] text-muted-foreground">{MODES.find((m) => m.id === mode)!.help}</p>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {mode !== "reset" && mode !== "zero" && (
-                  <Labeled label={mode === "pct" ? "Change (%)" : mode === "add" ? "Contacts to add (minus takes away)" : "New total contacts"}>
+                  <Labeled label={mode === "pct" ? tx("a.AdjustmentsSection.change") : mode === "add" ? tx("a.AdjustmentsSection.contactsToAddMinusTakes") : tx("a.AdjustmentsSection.newTotalContacts")}>
                     <input ref={valueRef} type="number" className={fieldCls} value={value} onChange={(e) => setValue(Number(e.target.value))} />
                   </Labeled>)}
-                <Labeled label="From day"><input type="date" className={fieldCls} min={version.fromDay} max={version.toDay} value={fromV} onChange={(e) => { setFrom(e.target.value); setPicked(false); }} /></Labeled>
-                <Labeled label="To day"><input type="date" className={fieldCls} min={version.fromDay} max={version.toDay} value={toV} onChange={(e) => { setTo(e.target.value); setPicked(false); }} /></Labeled>
-                {short && <Labeled label="From time"><input type="time" step={900} className={fieldCls} value={tFrom} onChange={(e) => { setTFrom(e.target.value); setPicked(false); }} /></Labeled>}
-                {short && <Labeled label="To time (last interval)"><input type="time" step={900} className={fieldCls} value={tTo} onChange={(e) => { setTTo(e.target.value); setPicked(false); }} /></Labeled>}
-                <Labeled label="Reason (required)" hint="Shown in the audit trail, e.g. “Spring sale email on the 14th”" className="md:col-span-2">
+                <Labeled label={tx("a.AdjustmentsSection.fromDay")}><input type="date" className={fieldCls} min={version.fromDay} max={version.toDay} value={fromV} onChange={(e) => { setFrom(e.target.value); setPicked(false); }} /></Labeled>
+                <Labeled label={tx("a.AdjustmentsSection.toDay")}><input type="date" className={fieldCls} min={version.fromDay} max={version.toDay} value={toV} onChange={(e) => { setTo(e.target.value); setPicked(false); }} /></Labeled>
+                {short && <Labeled label={tx("a.AdjustmentsSection.fromTime")}><input type="time" step={900} className={fieldCls} value={tFrom} onChange={(e) => { setTFrom(e.target.value); setPicked(false); }} /></Labeled>}
+                {short && <Labeled label={tx("a.AdjustmentsSection.toTimeLastInterval")}><input type="time" step={900} className={fieldCls} value={tTo} onChange={(e) => { setTTo(e.target.value); setPicked(false); }} /></Labeled>}
+                <Labeled label={tx("a.AdjustmentsSection.reasonRequired")} hint={tx("a.AdjustmentsSection.shownInTheAuditTrail")} className="md:col-span-2">
                   <input className={fieldCls} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
                 </Labeled>
               </div>
               <p className="rounded-md bg-surface px-3 py-2 text-[13px]" data-testid="adjustment-sentence">{adjustmentSentence({ mode, value, from: fromV, to: toV, short, tFrom, tTo, queue: queueName })}</p>
               <div className="flex items-center gap-3">
-                <PrimaryButton disabled={busy || reason.trim().length < 3} onClick={apply}>Apply adjustment</PrimaryButton>
+                <PrimaryButton disabled={busy || reason.trim().length < 3} onClick={apply}>{tx("a.AdjustmentsSection.applyAdjustment")}</PrimaryButton>
                 {busy && <Busy />}
-                {version.rev > 0 && <span className="rounded-md bg-warning-bg px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-warning">Adjusted draft · revision {version.rev}</span>}
+                {version.rev > 0 && <span className="rounded-md bg-warning-bg px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-warning">{tx("a.AdjustmentsSection.adjustedDraftRevision", { rev: version.rev })}</span>}
               </div>
             </div>
           </Section>
         </div>)}
 
-      <Section title={short ? "Forecast by 15 minutes" : "Forecast by day"}>
-        <p className="px-6 pb-3 text-[12px] text-subtle-foreground">Adjusted values are highlighted.{short && " Click an agents figure to see how the number was worked out."}</p>
+      <Section title={short ? tx("a.AdjustmentsSection.forecastBy15Minutes") : tx("a.AdjustmentsSection.forecastByDay")}>
+        <p className="px-6 pb-3 text-[12px] text-subtle-foreground">{tx("a.AdjustmentsSection.adjustedValuesAreHighlighted")}{short && tx("a.AdjustmentsSection.clickAnAgentsFigureTo")}</p>
         <div className="max-h-[480px] overflow-auto">
           <RefTable right={[1, 2, 3, 4, 5, 6, 7]}
             head={[short ? "Time" : "Day", "Forecast", "Low", "High", "Handle time (s)", ...(short ? ["Agents on schedule", "Service level"] : ["Peak agents", "Agent hours"])]}>
             {rows.map((b) => (
               <tr key={`${b.day}-${b.slot}`} className={`border-b hover:bg-surface ${editable && shade && inSel(b) ? "bg-info-bg/50" : ""}`}>
                 <td className="px-6 py-2 font-medium">{short ? slotLabel(b.slot) : dayName(b.day)}</td>
-                <td className={`px-6 py-2 text-right ${b.edited ? "bg-warning-bg font-semibold text-warning" : ""}`}>{dec(b.volume, 1)}</td>
-                <td className="px-6 py-2 text-right text-muted-foreground">{dec(b.p10, 0)}</td>
-                <td className="px-6 py-2 text-right text-muted-foreground">{dec(b.p90, 0)}</td>
-                <td className="px-6 py-2 text-right">{dec(b.aht, 0)}</td>
+                <td className={`px-6 py-2 text-end ${b.edited ? "bg-warning-bg font-semibold text-warning" : ""}`}>{dec(b.volume, 1)}</td>
+                <td className="px-6 py-2 text-end text-muted-foreground">{dec(b.p10, 0)}</td>
+                <td className="px-6 py-2 text-end text-muted-foreground">{dec(b.p90, 0)}</td>
+                <td className="px-6 py-2 text-end">{dec(b.aht, 0)}</td>
                 {short ? (
                   <>
-                    <td className="cursor-pointer px-6 py-2 text-right font-semibold underline decoration-dotted" title="Click to see how this is worked out" onClick={() => setTrace(b)}>{b.required}</td>
-                    <td className="px-6 py-2 text-right">{Math.round(b.sl * 100)}%</td>
+                    <td className="cursor-pointer px-6 py-2 text-end font-semibold underline decoration-dotted" title={tx("a.AdjustmentsSection.clickToSeeHowThis")} onClick={() => setTrace(b)}>{b.required}</td>
+                    <td className="px-6 py-2 text-end">{Math.round(b.sl * 100)}%</td>
                   </>
                 ) : (
                   <>
-                    <td className="px-6 py-2 text-right">{(b as any).peakRequired ?? "–"}</td>
-                    <td className="px-6 py-2 text-right">{dec((b as any).agentHours ?? 0, 0)}</td>
+                    <td className="px-6 py-2 text-end">{(b as any).peakRequired ?? "–"}</td>
+                    <td className="px-6 py-2 text-end">{dec((b as any).agentHours ?? 0, 0)}</td>
                   </>
                 )}
               </tr>
             ))}
           </RefTable>
-          {!rows.length && !data.loading && <p className="px-6 py-4 text-[13px] text-subtle-foreground">Nothing to show for this selection.</p>}
+          {!rows.length && !data.loading && <p className="px-6 py-4 text-[13px] text-subtle-foreground">{tx("a.AdjustmentsSection.nothingToShowForThis")}</p>}
         </div>
       </Section>
 
-      <Section title="Adjustment history">
-        {history.length === 0 ? <p className="px-6 pb-5 text-[13px] text-subtle-foreground">No adjustments yet. Every change to this forecast, who made it and why, will be listed here.</p> : (
+      <Section title={tx("a.AdjustmentsSection.adjustmentHistory")}>
+        {history.length === 0 ? <p className="px-6 pb-5 text-[13px] text-subtle-foreground">{tx("a.AdjustmentsSection.noAdjustmentsYetEveryChange")}</p> : (
           <RefTable head={["When", "Who", "Reason", "Change"]}>
             {history.map((a, i) => (
               <tr key={i} className="border-b"><td className="whitespace-nowrap px-6 py-3">{when(a.at)}</td><td className="px-6 py-3">{a.by}</td><td className="px-6 py-3">{a.reason}</td><td className="px-6 py-3 text-[12px] text-muted-foreground">{typeof a.detail === "string" ? a.detail : ""}</td></tr>

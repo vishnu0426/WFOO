@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { CircleHelp, Info, X } from 'lucide-react';
 import { GLOSSARY, type HelpEntry, type HelpTopic } from '../../help/glossary';
 
+import { t as tr } from '../../i18n';
 type TipProps = { topic?: HelpTopic; title?: string; text?: React.ReactNode; example?: string; className?: string };
 
 /** Info icon beside a label. Opens on hover, focus or click; closes on Escape, a click elsewhere or leaving it. */
@@ -48,7 +49,7 @@ export const HelpTip: React.FC<TipProps> = ({ topic, title, text, example, class
     <>
       <button
         ref={btn} type="button" aria-label={`About ${heading ?? 'this field'}`} aria-expanded={open} aria-describedby={open ? id : undefined}
-        className={`inline-flex items-center justify-center align-middle ml-1 text-[#8A8A85] hover:text-[#171717] focus:text-[#171717] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#171717] rounded-full ${className}`}
+        className={`inline-flex items-center justify-center align-middle ms-1 text-[#8A8A85] hover:text-[#171717] focus:text-[#171717] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-full ${className}`}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPinned((p) => !p); }}
         onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
       >
@@ -58,12 +59,12 @@ export const HelpTip: React.FC<TipProps> = ({ topic, title, text, example, class
         <div
           ref={pop} id={id} role="tooltip"
           style={{ position: 'fixed', left: pos.left, top: pos.top, width: 300, transform: pos.above ? 'translateY(-100%)' : undefined, zIndex: 80 }}
-          className="bg-white border border-[#E5E5E0] rounded-lg shadow-lg p-3 text-left font-normal normal-case tracking-normal"
+          className="bg-white border border-[#E5E5E0] rounded-lg shadow-lg p-3 text-start font-normal normal-case tracking-normal"
           onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
         >
           {heading && <div className="text-[12px] font-semibold text-[#171717]">{heading}</div>}
           <div className="text-[12px] leading-relaxed text-[#525252] mt-0.5">{body}</div>
-          {eg && <div className="mt-2 text-[12px] leading-relaxed text-[#525252] bg-[#FAFAF8] border border-[#EDEDE8] rounded px-2 py-1.5"><span className="font-semibold text-[#171717]">Example: </span>{eg}</div>}
+          {eg && <div className="mt-2 text-[12px] leading-relaxed text-[#525252] bg-[#FAFAF8] border border-[#EDEDE8] rounded px-2 py-1.5"><span className="font-semibold text-[#171717]">{tr("a.HelpTip.example")}{' '}</span>{eg}</div>}
         </div>,
         document.body,
       )}
@@ -85,15 +86,14 @@ export const PageHelp: React.FC<{ title: string; children: React.ReactNode }> = 
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] rounded-md text-[13px] text-[#525252] bg-white hover:bg-[#FAFAF8] hover:text-[#171717]">
-        <CircleHelp className="w-4 h-4" />How this works
-      </button>
+        <CircleHelp className="w-4 h-4" />{tr("a.HelpTip.howThisWorks")}</button>
       {open && createPortal(
         <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label={title}>
           <div className="absolute inset-0 bg-black/20" onClick={() => setOpen(false)} />
-          <aside className="absolute right-0 top-0 h-full w-full max-w-md bg-white border-l border-[#E5E5E0] shadow-xl flex flex-col">
+          <aside className="absolute end-0 top-0 h-full w-full max-w-md bg-white border-s border-[#E5E5E0] shadow-xl flex flex-col">
             <header className="flex items-start justify-between gap-3 px-5 py-4 border-b border-[#E5E5E0]">
               <h2 className="text-[16px] font-semibold text-[#171717]">{title}</h2>
-              <button ref={closeRef} type="button" aria-label="Close" className="p-1 text-[#6B6B6B] hover:text-[#171717]" onClick={() => setOpen(false)}><X className="w-4 h-4" /></button>
+              <button ref={closeRef} type="button" aria-label={tr("a.HelpTip.close")} className="p-1 text-[#6B6B6B] hover:text-[#171717]" onClick={() => setOpen(false)}><X className="w-4 h-4" /></button>
             </header>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-[13px] leading-relaxed text-[#404040]">{children}</div>
           </aside>

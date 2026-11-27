@@ -12,6 +12,7 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Card, Empty, Field, Input, Pill, Select, Table } from '../forecasting/ui';
 import { MultiSelect } from '../common/MultiSelect';
 
+import { t as tx } from '../../i18n';
 const STATUS_LABEL: Record<string, string> = { DRAFT: 'Draft', PUBLISHED: 'Published', ARCHIVED: 'Archived' };
 const STATUS_TONE: Record<string, 'good' | 'neutral'> = { PUBLISHED: 'good', DRAFT: 'neutral', ARCHIVED: 'neutral' };
 const updated = (v: ScheduleVersion) => v.publishedAt ?? v.createdAt;
@@ -58,29 +59,29 @@ export const SchedulesSection: React.FC<{ open: (v: ScheduleVersion) => void; on
   };
 
   return (
-    <Card title="All schedules" sub="Every schedule version across every WFM group. Click one to open it on the timeline."
-      actions={canDelete && chosen.length > 0 ? <Btn disabled={busy} onClick={() => remove(chosen)}><Trash2 className="w-3.5 h-3.5" />Delete {chosen.length} selected</Btn> : undefined}>
+    <Card title={tx("a.SchedulesSection.allSchedules")} sub={tx("a.SchedulesSection.everyScheduleVersionAcrossEvery")}
+      actions={canDelete && chosen.length > 0 ? <Btn disabled={busy} onClick={() => remove(chosen)}><Trash2 className="w-3.5 h-3.5" />{tx("a.SchedulesSection.deleteSelected", { length: chosen.length })}</Btn> : undefined}>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-56"><Field label="Search"><Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search schedules" /></Field></div>
-        <div className="w-40"><Field label="Status"><MultiSelect ariaLabel="Status" allLabel="All statuses" noun={['status', 'statuses']} value={statuses} onChange={setStatuses} options={[{ value: 'DRAFT', label: 'Draft' }, { value: 'PUBLISHED', label: 'Published' }, { value: 'ARCHIVED', label: 'Archived' }]} className="w-full" /></Field></div>
-        <div className="w-56"><Field label="Group"><MultiSelect ariaLabel="Groups" allLabel="All groups" noun={['group', 'groups']} value={groupFilter} onChange={setGroupFilter} options={groups.map((g) => ({ value: g.id, label: g.name }))} className="w-full" /></Field></div>
-        <span className="text-[12px] text-[#6B6B6B] ml-auto">{rows.length} schedule{rows.length === 1 ? '' : 's'}</span>
+        <div className="w-56"><Field label={tx("a.SchedulesSection.search")}><Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("a.SchedulesSection.searchSchedules")} /></Field></div>
+        <div className="w-40"><Field label={tx("a.SchedulesSection.status")}><MultiSelect ariaLabel="Status" allLabel="All statuses" noun={['status', 'statuses']} value={statuses} onChange={setStatuses} options={[{ value: 'DRAFT', label: tx("a.SchedulesSection.draft") }, { value: 'PUBLISHED', label: tx("a.SchedulesSection.published") }, { value: 'ARCHIVED', label: tx("a.SchedulesSection.archived") }]} className="w-full" /></Field></div>
+        <div className="w-56"><Field label={tx("a.SchedulesSection.group")}><MultiSelect ariaLabel="Groups" allLabel="All groups" noun={['group', 'groups']} value={groupFilter} onChange={setGroupFilter} options={groups.map((g) => ({ value: g.id, label: g.name }))} className="w-full" /></Field></div>
+        <span className="text-[12px] text-[#6B6B6B] ms-auto">{rows.length} schedule{rows.length === 1 ? '' : 's'}</span>
       </div>
       {note && <Banner kind={note.kind} onClose={() => setNote(null)}>{note.text}</Banner>}
       {all.error && <p className="text-[12px] text-[#BC3F3F]">{all.error}</p>}
       {all.data === null && !all.error ? <Waiting what="schedules" shape="table" reload={all.reload} /> : rows.length === 0 && !all.loading ? (
-        <Empty title="No schedules yet">Generate the first one under Scheduling › Generate Schedule.</Empty>
+        <Empty title={tx("a.SchedulesSection.noSchedulesYet")}>{tx("a.SchedulesSection.generateTheFirstOneUnder")}</Empty>
       ) : (
         <Table head={[
-          canDelete ? <input key="all" type="checkbox" aria-label="Select all drafts and archived schedules" checked={allTicked} disabled={deletable.length === 0} onChange={() => setPicked(allTicked ? [] : deletable.map((v) => v.id))} /> : '',
+          canDelete ? <input key="all" type="checkbox" aria-label={tx("a.SchedulesSection.selectAllDraftsAndArchived")} checked={allTicked} disabled={deletable.length === 0} onChange={() => setPicked(allTicked ? [] : deletable.map((v) => v.id))} /> : '',
           'Schedule', 'Group', 'Dates', 'Status', 'Ver.', 'Coverage', 'People', 'Updated', '',
         ]}>
           {rows.map((v) => (
             <tr key={v.id} className="cursor-pointer hover:bg-[#FAFAF8]" onClick={() => open(v)}>
               <td className="p-3 w-8" onClick={(e) => e.stopPropagation()}>
-                {canDelete && v.status !== 'PUBLISHED' && <input type="checkbox" aria-label={`Select ${v.name}`} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} />}
+                {canDelete && v.status !== 'PUBLISHED' && <input type="checkbox" aria-label={tx("a.SchedulesSection.select", { name: v.name })} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} />}
               </td>
-              <td className="p-3 font-semibold"><button className="hover:underline" onClick={(e) => { e.stopPropagation(); open(v); }}>{v.name}</button>{v.stale && v.stale.length > 0 && <span className="ml-2"><Pill tone="warn" title={v.stale.join(' ')}>Out of date</Pill></span>}</td>
+              <td className="p-3 font-semibold"><button className="hover:underline" onClick={(e) => { e.stopPropagation(); open(v); }}>{v.name}</button>{v.stale && v.stale.length > 0 && <span className="ms-2"><Pill tone="warn" title={v.stale.join(' ')}>{tx("a.SchedulesSection.outOfDate")}</Pill></span>}</td>
               <td className="p-3 text-[#6B6B6B]">{gname(v)}</td>
               <td className="p-3 text-[12px] text-[#6B6B6B]">{dayYear(v.periodStart)} → {dayYear(v.periodEnd)}</td>
               <td className="p-3"><Pill tone={STATUS_TONE[v.status]}>{STATUS_LABEL[v.status]}</Pill></td>
@@ -88,9 +89,9 @@ export const SchedulesSection: React.FC<{ open: (v: ScheduleVersion) => void; on
               <td className="p-3 text-[12px]">{v.stats?.coverage ? `${Math.round(v.stats.coverage.percent)}%` : '–'}</td>
               <td className="p-3 text-[12px]">{v.stats?.people ?? '–'}</td>
               <td className="p-3 text-[12px] text-[#6B6B6B]">{when(updated(v))}</td>
-              <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
+              <td className="p-3 text-end" onClick={(e) => e.stopPropagation()}>
                 {canDelete && (
-                  <button aria-label={`Delete ${v.name}`} title={v.status === 'PUBLISHED' ? NOT_PUBLISHED : 'Delete this schedule'} disabled={busy || v.status === 'PUBLISHED'}
+                  <button aria-label={tx("a.SchedulesSection.delete", { name: v.name })} title={v.status === 'PUBLISHED' ? NOT_PUBLISHED : tx("a.SchedulesSection.deleteThisSchedule")} disabled={busy || v.status === 'PUBLISHED'}
                     className="text-[#6B6B6B] hover:text-[#BC3F3F] disabled:opacity-30 disabled:hover:text-[#6B6B6B]" onClick={() => remove([v])}><Trash2 className="w-4 h-4" /></button>
                 )}
               </td>
@@ -98,7 +99,7 @@ export const SchedulesSection: React.FC<{ open: (v: ScheduleVersion) => void; on
           ))}
         </Table>
       )}
-      {rows.length >= shown && <button type="button" className="text-[12px] underline" onClick={() => setShown(shown + 100)}>Show older schedules</button>}
+      {rows.length >= shown && <button type="button" className="text-[12px] underline" onClick={() => setShown(shown + 100)}>{tx("a.SchedulesSection.showOlderSchedules")}</button>}
     </Card>
   );
 };

@@ -20,6 +20,7 @@ import { loadPolicy } from './policyRoutes.ts';
 import { requirementFor } from './scheduleRoutes.ts';
 import { suggestBreakMoves, type ShiftActs } from './breakOptimizer.ts';
 import { cached, dropAdherence } from './adherenceCache.ts';
+import { suggestMapping } from './rtaSuggest.ts';
 import { addShiftCoverage } from './shiftCoverage.ts';
 import { dayCoverage, groupAdherencePercent, weightedMean } from './overviewMath.ts';
 
@@ -43,6 +44,7 @@ intraday.post('/state-map', requires('config:write'), async (req, res) => {
     await audit(tx, p, req, { action: 'CREATE', entityType: 'RTA_STATE_MAP', entityId: m!.id, entityName: `${b.state}${b.reason ? ` / ${b.reason}` : ''}`, after: b });
     return mapDto((await tx.q<any>(`${MAP_SQL} AND m.id = $1`, [m!.id]))[0]);
   });
+  dropAdherence(p.tenantId);
   res.status(201).json(out);
 });
 intraday.put('/state-map/:id', requires('config:write'), async (req, res) => {
@@ -53,6 +55,7 @@ intraday.put('/state-map/:id', requires('config:write'), async (req, res) => {
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'RTA_STATE_MAP', entityId: String(req.params.id), entityName: `${b.state}${b.reason ? ` / ${b.reason}` : ''}`, after: b });
     return mapDto((await tx.q<any>(`${MAP_SQL} AND m.id = $1`, [req.params.id]))[0]);
   });
+  dropAdherence(p.tenantId);
   res.json(out);
 });
 intraday.delete('/state-map/:id', requires('config:write'), async (req, res) => {
@@ -62,7 +65,65 @@ intraday.delete('/state-map/:id', requires('config:write'), async (req, res) => 
     if (!m) throw notFound('State mapping');
     await audit(tx, p, req, { action: 'DELETE', entityType: 'RTA_STATE_MAP', entityId: m.id, entityName: `${m.state}${m.reason ? ` / ${m.reason}` : ''}` });
   });
+  dropAdherence(p.tenantId);
   res.status(204).end();
+});
+
+/**
+ * States the phone system has sent in the last week that no mapping covers (a mapping with the exact reason, or one for the state with any
+ * reason, covers it), each with a proposed activity. These events are stored as they arrive, so a mapping added now also judges them.
+ * Nothing here changes anything: the screen shows the proposals and a person confirms them.
+ */
+intraday.get('/state-map/unmapped', requires('config:read'), async (req, res) => {
+  const p = me(req);
+  res.json(await withTenant(p.tenantId, async (tx) => {
+    const rows = await tx.q<any>(
+      `SELECT e.state, e.reason, count(*)::int AS n, max(e.at) AS last_at, count(DISTINCT e.employee_id)::int AS people
+         FROM agent_state_events e
+        WHERE e.tenant_id = :t AND e.at >= now() - interval '7 days'
+          AND NOT EXISTS (SELECT 1 FROM rta_state_map m WHERE m.tenant_id = :t AND lower(m.state) = lower(e.state) AND (lower(m.reason) = lower(e.reason) OR m.reason = ''))
+        GROUP BY e.state, e.reason ORDER BY max(e.at) DESC LIMIT 200`);
+    const acts = await tx.q<any>('SELECT id, name, category, counts_as_work, status FROM activities WHERE tenant_id = :t');
+    const map = await tx.q<any>('SELECT state, reason, activity_id FROM rta_state_map WHERE tenant_id = :t');
+    const sugActs = acts.map((a: any) => ({ id: a.id, name: a.name, category: a.category, countsAsWork: !!a.countsAsWork, status: a.status }));
+    const sugMap = map.map((m: any) => ({ state: m.state, reason: m.reason, activityId: m.activityId }));
+    return rows.map((r: any) => ({ state: r.state, reason: r.reason, count: r.n, people: r.people, lastAt: r.lastAt, suggestion: suggestMapping(r.state, r.reason, sugActs, sugMap) }));
+  }));
+});
+
+const BulkBody = z.object({ rows: z.array(z.object({ state: z.string().trim().min(1).max(80), reason: z.string().trim().max(80).default(''), activityId: uuid.nullable() })).min(1).max(200) });
+
+/** Adds the confirmed rows in one step. Rows already mapped are skipped, not overwritten. Returns the new ids so the screen can offer an undo. */
+intraday.post('/state-map/bulk', requires('config:write'), async (req, res) => {
+  const p = me(req), b = parse(BulkBody, req.body);
+  const out = await withTenant(p.tenantId, async (tx) => {
+    const ids = [...new Set(b.rows.map((r) => r.activityId).filter((x): x is string => !!x))];
+    if (ids.length) {
+      const found = await tx.q<any>('SELECT id FROM activities WHERE tenant_id = :t AND id = ANY($1::uuid[])', [ids]);
+      if (found.length !== ids.length) throw bad('One of the activities no longer exists. Reload the list and try again.');
+    }
+    const created: { id: string; state: string; reason: string }[] = [];
+    for (const r of b.rows) {
+      const m = await tx.one<any>('INSERT INTO rta_state_map (tenant_id, state, reason, activity_id) VALUES (:t, $1, $2, $3) ON CONFLICT DO NOTHING RETURNING id', [r.state, r.reason, r.activityId]);
+      if (m) created.push({ id: m.id, state: r.state, reason: r.reason });
+    }
+    await audit(tx, p, req, { action: 'CREATE', entityType: 'RTA_STATE_MAP', entityId: created[0]?.id ?? 'bulk', entityName: `${created.length} state mapping${created.length === 1 ? '' : 's'} added from the unmapped list`, after: { rows: b.rows } });
+    return { added: created.length, skipped: b.rows.length - created.length, ids: created.map((c) => c.id) };
+  });
+  dropAdherence(p.tenantId);
+  res.status(201).json(out);
+});
+
+/** Removes the rows a bulk add just made (the undo). Only rows in this workspace's tenant, and only the ids given. */
+intraday.post('/state-map/bulk-undo', requires('config:write'), async (req, res) => {
+  const p = me(req), b = parse(z.object({ ids: z.array(uuid).min(1).max(200) }), req.body);
+  const n = await withTenant(p.tenantId, async (tx) => {
+    const gone = await tx.exec('DELETE FROM rta_state_map WHERE tenant_id = :t AND id = ANY($1::uuid[])', [b.ids]);
+    await audit(tx, p, req, { action: 'DELETE', entityType: 'RTA_STATE_MAP', entityId: b.ids[0], entityName: `${gone} state mapping${gone === 1 ? '' : 's'} removed (undo of the unmapped list)` });
+    return gone;
+  });
+  dropAdherence(p.tenantId);
+  res.json({ removed: n });
 });
 
 // ---------------------------------------------------------------- state events from the phone / ACD system
@@ -166,7 +227,7 @@ export interface AgentRow {
   scheduled: string; scheduledUntil: string | null; actual: string; state: string | null; reason: string; stateSince: string | null;
   status: Status; outMinutes: number; outSeconds: number; dayPercent: number | null; shift: string | null;
   scheduledMin: number; adherentMin: number;     // the minutes behind dayPercent: history adds these up, an average of percentages would be wrong
-  timeline?: { schedule: { from: number; to: number; type: string }[]; actual: { from: number; to: number; status: Status; label: string }[] };
+  timeline?: { schedule: { from: number; to: number; type: string }[]; actual: { from: number; to: number; status: Status; label: string; /** what the phone system said: the state, and its reason when it gave one ("Not Ready / Lunch") */ sub?: string }[] };
   exceptions?: { id: string; from: number; to: number; category: string; note: string; excused: boolean; createdBy: string | null }[];
 }
 export interface TeamStat { team: string | null; total: number; inAdherence: number; outOfAdherence: number; unscheduled: number; ignored: number; unknown: number; dayPercent: number | null }
@@ -265,7 +326,7 @@ export function makeJudge(c: Ctx) {
     let ei = -1, outRun = 0, inSched = 0, inAdh = 0;
     let cur: { status: Status; outSeconds: number } = { status: 'NOT_STARTED', outSeconds: 0 };
     inFlag.fill(0);
-    const runs: { from: number; to: number; status: Status; label: string }[] = [];
+    const runs: { from: number; to: number; status: Status; label: string; sub: string }[] = [];
     // the mapped activity only changes with the next event, and the schedule and any excusal only with the next minute: work them out then, not every second
     let actFor = -2, act: ReturnType<typeof resolve> = resolve(null, ''), minFor = -1, sched: ReturnType<typeof schedAt> = null, excused = false;
     // Nothing changes between one event or minute boundary and the next, so each stretch is judged once (and the run of seconds out of adherence grows by its
@@ -294,8 +355,9 @@ export function makeJudge(c: Ctx) {
         if (sched !== null && st !== 'IGNORED' && st !== 'UNKNOWN') { inSched++; if (!flagged) inAdh++; }
         if (opt.timeline) {
           const prev = runs[runs.length - 1];
-          if (prev && prev.status === shown && prev.label === act.name && prev.to === min) prev.to = min + 1;
-          else runs.push({ from: min, to: min + 1, status: shown, label: act.name });
+          const evCur = ei >= 0 ? evs[ei] : null, sub = evCur ? (evCur.reason ? `${evCur.state} / ${evCur.reason}` : evCur.state) : '';
+          if (prev && prev.status === shown && prev.label === act.name && prev.sub === sub && prev.to === min) prev.to = min + 1;
+          else runs.push({ from: min, to: min + 1, status: shown, label: act.name, sub });
         }
       }
       if (last === endSec) cur = { status: shown, outSeconds: flagged ? outRun : 0 };

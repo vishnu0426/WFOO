@@ -16,22 +16,24 @@ import { Grid } from '../forecasting/Grid';
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select, Table } from '../forecasting/ui';
 import { MultiSelect } from '../common/MultiSelect';
 import { BulkEdit } from './BulkEdit';
+import { ZoneSelect } from '../common/ZoneSelect';
 import { AvailabilityTab, OverviewTab, SkillsTab } from './EmployeeTabs';
 
+import { t as tx } from '../../i18n';
 type Form = {
-  employeeNumber: string; firstName: string; lastName: string; email: string; extension: string; teamId: string; primaryGroupId: string; eligibleGroupIds: string[]; status: EmployeeStatus; employmentType: EmploymentType;
+  employeeNumber: string; firstName: string; lastName: string; email: string; extension: string; timezone: string; teamId: string; primaryGroupId: string; eligibleGroupIds: string[]; status: EmployeeStatus; employmentType: EmploymentType;
   weeklyContractHours: number; maxWeeklyHours: number; workDaysPerWeek: number; minRestHours: number; maxConsecutiveDays: number; minDaysOffTogether: number; minWeekendsOffMonth: number; allowWeekend: boolean; allowOvernight: boolean; nightShiftConsent: boolean; skills: Record<string, number>;
   preferredTemplateId: string; shiftConsistency: ShiftConsistency; fixedStart: string;
   isSupervisor: boolean; isManager: boolean;
   reportsTo: string; reason: string; lastDay: string; leaveReason: string;
 };
-const blank = (groupId: string): Form => ({ employeeNumber: '', firstName: '', lastName: '', email: '', extension: '', teamId: '', primaryGroupId: groupId, eligibleGroupIds: [], status: 'ACTIVE', employmentType: 'FULL_TIME', weeklyContractHours: 40, maxWeeklyHours: 40, workDaysPerWeek: 5, minRestHours: 11, maxConsecutiveDays: 6, minDaysOffTogether: 0, minWeekendsOffMonth: 0, allowWeekend: true, allowOvernight: false, nightShiftConsent: false, skills: {}, preferredTemplateId: '', shiftConsistency: 'DEFAULT', fixedStart: '', isSupervisor: false, isManager: false, reportsTo: '', reason: '', lastDay: '', leaveReason: '' });
-const fromEmployee = (e: Employee): Form => ({ employeeNumber: e.employeeNumber, firstName: e.firstName, lastName: e.lastName, email: e.email ?? '', extension: e.extension ?? '', teamId: e.teamId ?? '', primaryGroupId: e.primaryGroupId ?? '', eligibleGroupIds: e.eligibleGroupIds, status: e.status, employmentType: e.employmentType,
+const blank = (groupId: string): Form => ({ employeeNumber: '', firstName: '', lastName: '', email: '', extension: '', timezone: '', teamId: '', primaryGroupId: groupId, eligibleGroupIds: [], status: 'ACTIVE', employmentType: 'FULL_TIME', weeklyContractHours: 40, maxWeeklyHours: 40, workDaysPerWeek: 5, minRestHours: 11, maxConsecutiveDays: 6, minDaysOffTogether: 0, minWeekendsOffMonth: 0, allowWeekend: true, allowOvernight: false, nightShiftConsent: false, skills: {}, preferredTemplateId: '', shiftConsistency: 'DEFAULT', fixedStart: '', isSupervisor: false, isManager: false, reportsTo: '', reason: '', lastDay: '', leaveReason: '' });
+const fromEmployee = (e: Employee): Form => ({ employeeNumber: e.employeeNumber, firstName: e.firstName, lastName: e.lastName, email: e.email ?? '', extension: e.extension ?? '', timezone: e.timezone ?? '', teamId: e.teamId ?? '', primaryGroupId: e.primaryGroupId ?? '', eligibleGroupIds: e.eligibleGroupIds, status: e.status, employmentType: e.employmentType,
   weeklyContractHours: e.weeklyContractHours, maxWeeklyHours: e.maxWeeklyHours, workDaysPerWeek: e.workDaysPerWeek, minRestHours: e.minRestHours, maxConsecutiveDays: e.maxConsecutiveDays, minDaysOffTogether: e.minDaysOffTogether ?? 0, minWeekendsOffMonth: e.minWeekendsOffMonth ?? 0, allowWeekend: e.allowWeekend, allowOvernight: e.allowOvernight, nightShiftConsent: e.nightShiftConsent,
   skills: Object.fromEntries(e.skills.map((s) => [s.skillId, s.proficiency])), preferredTemplateId: e.preferredTemplateId ?? '', shiftConsistency: e.shiftConsistency ?? 'DEFAULT', fixedStart: e.fixedStartSlot == null ? '' : slotHHMM(e.fixedStartSlot), isSupervisor: !!e.isSupervisor, isManager: !!e.isManager, reportsTo: e.reportsTo ?? '', reason: '', lastDay: e.terminationDate ?? '', leaveReason: e.terminationReason ?? '' });
 
 /** What was changed that needs a reason: everything but contact details, the notes for a leaver and the reason itself. */
-const NO_REASON = new Set(['email', 'extension', 'reason', 'lastDay', 'leaveReason', 'skills']);
+const NO_REASON = new Set(['email', 'extension', 'timezone', 'reason', 'lastDay', 'leaveReason', 'skills']);
 const changedFields = (a: Form | undefined, b: Form) => (a ? (Object.keys(b) as (keyof Form)[]).filter((k) => !NO_REASON.has(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k])) : []);
 
 const leavingState = (e: { form: Form; orig?: Form }) => ({ marking: e.form.status === 'TERMINATED' && e.orig?.status !== 'TERMINATED', planned: !!e.orig?.lastDay && e.orig.status !== 'TERMINATED' });
@@ -42,20 +44,20 @@ const LeavingBlock: React.FC<{ id: string; form: Form; wasLeaving: boolean; set:
   const i = impact.data;
   return (
     <div className="md:col-span-2 xl:col-span-4 rounded-lg border border-[#B7791F]/40 bg-[#FFF5DD]/50 p-3 space-y-2">
-      <div className="text-[13px] font-semibold">{wasLeaving ? 'Leaving' : 'Marking as leaving'}</div>
+      <div className="text-[13px] font-semibold">{wasLeaving ? tx("a.EmployeesPanel.leaving") : tx("a.EmployeesPanel.markingAsLeaving")}</div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
-        <Field label="Last working day" hint="Shifts after this day are removed"><Input type="date" value={form.lastDay} onChange={(e) => set('lastDay', e.target.value)} /></Field>
-        <div className="md:col-span-2"><Field label="Why are they leaving?" hint="Kept in the history"><Input value={form.leaveReason} maxLength={300} onChange={(e) => set('leaveReason', e.target.value)} placeholder="For example: resigned, contract ended" /></Field></div>
+        <Field label={tx("a.EmployeesPanel.lastWorkingDay")} hint={tx("a.EmployeesPanel.shiftsAfterThisDayAre")}><Input type="date" value={form.lastDay} onChange={(e) => set('lastDay', e.target.value)} /></Field>
+        <div className="md:col-span-2"><Field label={tx("a.EmployeesPanel.whyAreTheyLeaving")} hint={tx("a.EmployeesPanel.keptInTheHistory")}><Input value={form.leaveReason} maxLength={300} onChange={(e) => set('leaveReason', e.target.value)} placeholder={tx("a.EmployeesPanel.forExampleResignedContractEnded")} /></Field></div>
       </div>
       {form.lastDay && i && (
-        <ul className="text-[12px] list-disc pl-5 space-y-0.5">
-          <li>{i.futureShifts} shift{i.futureShifts === 1 ? '' : 's'} after that day {i.futureShifts === 1 ? 'is' : 'are'} removed{i.schedules ? `, from ${i.schedules} schedule${i.schedules === 1 ? '' : 's'}` : ''}.</li>
+        <ul className="text-[12px] list-disc ps-5 space-y-0.5">
+          <li>{i.futureShifts} shift{i.futureShifts === 1 ? '' : 's'}{' '}{tx("a.EmployeesPanel.afterThatDay")}{' '}{i.futureShifts === 1 ? 'is' : 'are'} removed{i.schedules ? `, from ${i.schedules} schedule${i.schedules === 1 ? '' : 's'}` : ''}.</li>
           {i.lastDayHasPassed ? <>
-            <li>They are marked Terminated now, and {i.logins} login{i.logins === 1 ? ' is' : 's are'} switched off.</li>
-            <li>{i.pendingTimeOff + i.openSwaps} waiting request{i.pendingTimeOff + i.openSwaps === 1 ? '' : 's'} (time off and shift changes) {i.pendingTimeOff + i.openSwaps === 1 ? 'is' : 'are'} cancelled.</li>
-            <li>{i.reports} {i.reports === 1 ? 'person who reports' : 'people who report'} to them {i.reports === 1 ? 'is' : 'are'} moved to their manager.</li>
-          </> : <li>They stay active, with their login, until that day. Then they are marked Terminated automatically.</li>}
-          {i.leads.length > 0 && <li className="text-[#BC3F3F] font-semibold">They still lead {i.leads.join(', ')}. Choose someone else first, or this cannot be saved.</li>}
+            <li>{tx("a.EmployeesPanel.theyAreMarkedTerminatedNow", { logins: i.logins })}{i.logins === 1 ? ' is' : tx("a.EmployeesPanel.sAre")}{' '}{tx("a.EmployeesPanel.switchedOff")}</li>
+            <li>{i.pendingTimeOff + i.openSwaps}{' '}{tx("a.EmployeesPanel.waitingRequest")}{i.pendingTimeOff + i.openSwaps === 1 ? '' : 's'}{' '}{tx("a.EmployeesPanel.timeOffAndShiftChanges")}{' '}{i.pendingTimeOff + i.openSwaps === 1 ? 'is' : 'are'} cancelled.</li>
+            <li>{i.reports} {i.reports === 1 ? tx("a.EmployeesPanel.personWhoReports") : tx("a.EmployeesPanel.peopleWhoReport")}{' '}{tx("a.EmployeesPanel.toThem")}{' '}{i.reports === 1 ? 'is' : 'are'}{' '}{tx("a.EmployeesPanel.movedToTheirManager")}</li>
+          </> : <li>{tx("a.EmployeesPanel.theyStayActiveWithTheir")}</li>}
+          {i.leads.length > 0 && <li className="text-[#BC3F3F] font-semibold">{tx("a.EmployeesPanel.theyStillLead")}{' '}{i.leads.join(', ')}. Choose someone else first, or this cannot be saved.</li>}
         </ul>
       )}
     </div>
@@ -231,26 +233,26 @@ export const EmployeesPanel: React.FC = () => {
 
   const cols = useMemo<ColDef<Employee>[]>(() => [
     {
-      headerName: 'Employee', field: 'name', width: 230, minWidth: 200, pinned: 'left',
+      headerName: tx("a.EmployeesPanel.employee"), field: 'name', width: 230, minWidth: 200, pinned: 'left',
       cellRenderer: (p: ICellRendererParams<Employee>) => p.data && (
         <div className="flex items-center gap-2.5 h-full">
           <div className="w-7 h-7 rounded-full bg-[#EFEFEA] text-[#525252] text-[11px] font-semibold flex items-center justify-center shrink-0">{initialsOf(p.data.name)}</div>
           <div className="min-w-0 leading-tight">
-            <div className="font-semibold truncate">{p.data.name}</div>
-            <div className="text-[11px] text-[#6B6B6B] truncate">{p.data.employeeNumber}{p.data.extension ? ` · Ext ${p.data.extension}` : ''}</div>
+            <div className="font-semibold truncate">{tx(p.data.name)}</div>
+            <div className="text-[11px] text-[#6B6B6B] truncate">{p.data.employeeNumber}{p.data.extension ? tx("a.EmployeesPanel.ext", { extension: p.data.extension }) : ''}</div>
           </div>
         </div>
       ),
     },
-    { colId: 'team', headerName: 'Team', field: 'teamName', width: 130, minWidth: 110, cellRenderer: (p: ICellRendererParams<Employee>) => (p.value ? p.value : <Pill tone="warn">Unassigned</Pill>) },
-    { colId: 'group', headerName: 'WFM group', field: 'primaryGroupName', width: 150, minWidth: 120, cellRenderer: (p: ICellRendererParams<Employee>) => (p.value ? p.value : <Pill tone="warn">Unassigned</Pill>) },
-    { colId: 'type', headerName: 'Type', field: 'employmentType', valueFormatter: (p) => TYPE_LABEL[p.value as EmploymentType], width: 110 },
-    { colId: 'contract', headerName: 'Contract', field: 'weeklyContractHours', type: 'rightAligned', width: 100, valueFormatter: (p) => `${p.value}h` },
-    { colId: 'skills', headerName: 'Skills', sortable: false, valueGetter: (p) => p.data?.skills.map((s) => `${s.name} ${s.proficiency}`).join(', ') ?? '', minWidth: 140, flex: 1, cellRenderer: (p: ICellRendererParams<Employee>) => <span className="block truncate" title={p.data?.skills.map((s) => `${s.name} (level ${s.proficiency})`).join(', ') ?? ''}>{p.value}</span> },
-    { colId: 'shift', headerName: 'Shift times', sortable: false, width: 150, valueGetter: (p) => { const e = p.data; if (!e) return ''; return [e.fixedStartSlot != null ? `starts ${slotHHMM(e.fixedStartSlot)}` : '', e.shiftConsistency === 'REQUIRE' ? 'steady' : e.shiftConsistency === 'PREFER' ? 'steady if possible' : e.shiftConsistency === 'OFF' ? 'varies' : ''].filter(Boolean).join(', ') || 'company setting'; }, cellStyle: { color: '#525252' } },
-    { colId: 'status', headerName: 'Status', field: 'status', valueFormatter: (p) => EMP_STATUS_LABEL[p.value as EmployeeStatus], width: 120, cellStyle: (p) => (p.value === 'ACTIVE' ? { color: '#2A7553', fontWeight: 600 } : { color: '#737373' }) },
-    { colId: 'email', headerName: 'Email', field: 'email', width: 250, minWidth: 180, cellRenderer: (p: ICellRendererParams<Employee>) => <span className="block truncate" title={p.value ?? ''}>{p.value ?? '–'}</span> },
-    { colId: 'extension', headerName: 'Agent extension', field: 'extension', width: 140, valueFormatter: (p) => p.value ?? '–' },
+    { colId: 'team', headerName: tx("a.EmployeesPanel.team"), field: 'teamName', width: 130, minWidth: 110, cellRenderer: (p: ICellRendererParams<Employee>) => (p.value ? p.value : <Pill tone="warn">{tx("a.EmployeesPanel.unassigned")}</Pill>) },
+    { colId: 'group', headerName: tx("a.EmployeesPanel.wfmGroup"), field: 'primaryGroupName', width: 150, minWidth: 120, cellRenderer: (p: ICellRendererParams<Employee>) => (p.value ? p.value : <Pill tone="warn">{tx("a.EmployeesPanel.unassigned")}</Pill>) },
+    { colId: 'type', headerName: tx("a.EmployeesPanel.type"), field: 'employmentType', valueFormatter: (p) => TYPE_LABEL[p.value as EmploymentType], width: 110 },
+    { colId: 'contract', headerName: tx("a.EmployeesPanel.contract"), field: 'weeklyContractHours', type: 'rightAligned', width: 100, valueFormatter: (p) => `${p.value}h` },
+    { colId: 'skills', headerName: tx("a.EmployeesPanel.skills"), sortable: false, valueGetter: (p) => p.data?.skills.map((s) => `${s.name} ${s.proficiency}`).join(', ') ?? '', minWidth: 140, flex: 1, cellRenderer: (p: ICellRendererParams<Employee>) => <span className="block truncate" title={p.data?.skills.map((s) => `${s.name} (level ${s.proficiency})`).join(', ') ?? ''}>{p.value}</span> },
+    { colId: 'shift', headerName: tx("a.EmployeesPanel.shiftTimes"), sortable: false, width: 150, valueGetter: (p) => { const e = p.data; if (!e) return ''; return [e.fixedStartSlot != null ? `starts ${slotHHMM(e.fixedStartSlot)}` : '', e.shiftConsistency === 'REQUIRE' ? 'steady' : e.shiftConsistency === 'PREFER' ? 'steady if possible' : e.shiftConsistency === 'OFF' ? 'varies' : ''].filter(Boolean).join(', ') || 'company setting'; }, cellStyle: { color: '#525252' } },
+    { colId: 'status', headerName: tx("a.EmployeesPanel.status"), field: 'status', valueFormatter: (p) => EMP_STATUS_LABEL[p.value as EmployeeStatus], width: 120, cellStyle: (p) => (p.value === 'ACTIVE' ? { color: '#2A7553', fontWeight: 600 } : { color: '#737373' }) },
+    { colId: 'email', headerName: tx("a.EmployeesPanel.email"), field: 'email', width: 250, minWidth: 180, cellRenderer: (p: ICellRendererParams<Employee>) => <span className="block truncate" title={p.value ?? ''}>{p.value ?? '–'}</span> },
+    { colId: 'extension', headerName: tx("a.EmployeesPanel.agentExtension"), field: 'extension', width: 140, valueFormatter: (p) => p.value ?? '–' },
   ].filter((c) => (c as ColDef<Employee>).colId === undefined || shown.includes((c as ColDef<Employee>).colId as string)) as ColDef<Employee>[], [shown]);
 
   const save = async () => {
@@ -259,7 +261,7 @@ export const EmployeesPanel: React.FC = () => {
     const f = edit.form;
     try {
       const body = {
-        employeeNumber: f.employeeNumber.trim(), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email: f.email.trim() || null, extension: f.extension.trim() || null, teamId: f.teamId || null, primaryGroupId: f.primaryGroupId || null,
+        employeeNumber: f.employeeNumber.trim(), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email: f.email.trim() || null, extension: f.extension.trim() || null, timezone: f.timezone || null, teamId: f.teamId || null, primaryGroupId: f.primaryGroupId || null,
         eligibleGroupIds: [...new Set([...f.eligibleGroupIds, ...(f.primaryGroupId ? [f.primaryGroupId] : [])])], status: f.status, employmentType: f.employmentType, weeklyContractHours: f.weeklyContractHours,
         maxWeeklyHours: f.maxWeeklyHours, workDaysPerWeek: f.workDaysPerWeek, minRestHours: f.minRestHours, maxConsecutiveDays: f.maxConsecutiveDays, minDaysOffTogether: f.minDaysOffTogether, minWeekendsOffMonth: f.minWeekendsOffMonth, allowWeekend: f.allowWeekend, allowOvernight: f.allowOvernight, nightShiftConsent: f.nightShiftConsent,
         preferredTemplateId: f.preferredTemplateId || null, shiftConsistency: f.shiftConsistency, fixedStartSlot: slotOfTime(f.fixedStart), isSupervisor: f.isSupervisor, isManager: f.isManager, reportsTo: f.reportsTo || null,
@@ -304,8 +306,8 @@ export const EmployeesPanel: React.FC = () => {
   return (
     <div className="space-y-6">
       <Card
-        title="Employees"
-        sub="Everyone the scheduler can place. Limits here (weekly hours, rest, days in a row) are never broken by a generated schedule."
+        title={tx("a.EmployeesPanel.employees")}
+        sub={tx("a.EmployeesPanel.everyoneTheSchedulerCanPlace")}
         actions={canWrite && <>
           {empCapacity && (
             <span
@@ -316,19 +318,19 @@ export const EmployeesPanel: React.FC = () => {
                   ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
                   : 'bg-[#FAFAF8] border-[#E5E5E0] text-[#525252]'
               }`}
-              title={`License allows ${empCapacity.max} active employees. ${empCapacity.remaining} seats remaining.`}
+              title={tx("a.EmployeesPanel.licenseAllowsActiveEmployeesSeats", { max: empCapacity.max, remaining: empCapacity.remaining })}
             >
               <span className="font-semibold">{empCapacity.current} / {empCapacity.max}</span> employees
               {atEmployeeCapacity ? (
-                <span className="font-bold uppercase text-[10px] tracking-wide text-[#DC2626]">(Limit Reached)</span>
+                <span className="font-bold uppercase text-[10px] tracking-wide text-[#DC2626]">{tx("a.EmployeesPanel.limitReached")}</span>
               ) : (
-                <span className="text-[11px] text-[#737373]">({empCapacity.remaining} left)</span>
+                <span className="text-[11px] text-[#737373]">{tx("a.EmployeesPanel.left", { remaining: empCapacity.remaining })}</span>
               )}
             </span>
           )}
           <input ref={file} type="file" accept=".xlsx,.csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) check(f); }} />
-          <Btn onClick={() => downloadXlsx('employees-template.xlsx', 'Employees', EMPLOYEE_TEMPLATE, EMPLOYEE_NOTES).catch((e) => setError(e.message))}><Download className="w-3.5 h-3.5" />Excel template</Btn>
-          <Btn onClick={() => file.current?.click()}><Upload className="w-3.5 h-3.5" />Import CSV</Btn>
+          <Btn onClick={() => downloadXlsx('employees-template.xlsx', 'Employees', EMPLOYEE_TEMPLATE, EMPLOYEE_NOTES).catch((e) => setError(e.message))}><Download className="w-3.5 h-3.5" />{tx("a.EmployeesPanel.excelTemplate")}</Btn>
+          <Btn onClick={() => file.current?.click()}><Upload className="w-3.5 h-3.5" />{tx("a.EmployeesPanel.importCsv")}</Btn>
           <Btn
             variant={atEmployeeCapacity ? 'secondary' : 'primary'}
             onClick={() => {
@@ -340,8 +342,7 @@ export const EmployeesPanel: React.FC = () => {
               setEdit({ id: null, form: blank(groupIds[0] || groups[0]?.id || '') });
             }}
           >
-            <Plus className="w-3.5 h-3.5" />Add employee
-          </Btn>
+            <Plus className="w-3.5 h-3.5" />{tx("a.EmployeesPanel.addEmployee")}</Btn>
         </>}
       >
         {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
@@ -350,20 +351,20 @@ export const EmployeesPanel: React.FC = () => {
         {preview && (
           <div className="border border-[#E5E5E0] rounded-lg p-4 bg-[#FAFAF8] space-y-3">
             <div className="flex flex-wrap items-center gap-4 text-[13px]">
-              <b>Check before importing</b>
+              <b>{tx("a.EmployeesPanel.checkBeforeImporting")}</b>
               {preview.mapped && <>
                 <span className="text-[#2A7553] font-semibold">{preview.diff.new} new</span>
                 <span className="text-[#8F6200] font-semibold">{preview.diff.updated} changed</span>
                 <span className="text-[#6B6B6B]">{preview.diff.unchanged} unchanged</span>
                 <span className={preview.errorCount ? 'text-[#BC3F3F] font-semibold' : 'text-[#6B6B6B]'}>{preview.errorCount} problems</span>
               </>}
-              <button className="ml-auto text-[12px] underline text-[#525252]" onClick={() => setShowMapper((s) => !s)}>{showMapper ? 'Hide column mapping' : 'Edit column mapping'}</button>
+              <button className="ms-auto text-[12px] underline text-[#525252]" onClick={() => setShowMapper((s) => !s)}>{showMapper ? tx("a.EmployeesPanel.hideColumnMapping") : tx("a.EmployeesPanel.editColumnMapping")}</button>
             </div>
-            {!preview.mapped && <Banner kind="warn">This file's columns don't match the usual names. Drag each column onto what it is below -- employee number, first name and last name are required.</Banner>}
+            {!preview.mapped && <Banner kind="warn">{tx("a.EmployeesPanel.thisFileSColumnsDon")}</Banner>}
 
             {showMapper && (
               <div className="border border-[#E5E5E0] rounded-lg bg-white p-3 space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">From this file, drag a column onto what it is</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tx("a.EmployeesPanel.fromThisFileDragA")}</div>
                 <div className="flex flex-wrap gap-2">
                   {preview.headers.map((h, i) => {
                     const used = MAP_TARGETS.some((t) => colMap[t.k] === i);
@@ -384,10 +385,10 @@ export const EmployeesPanel: React.FC = () => {
                       <div key={t.k} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); mapTo(t.k, Number(e.dataTransfer.getData('text/plain'))); }}
                         className={`rounded-md border-2 border-dashed px-2.5 py-1.5 text-[12px] min-h-13 ${filled ? 'border-[#2F7D5A] bg-[#EAF5EF]' : t.required ? 'border-[#D6A3A3] bg-[#FDF3F3]' : 'border-[#E5E5E0] bg-[#FAFAF8]'}`}>
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-semibold">{t.label}{t.required ? ' *' : ''}</span>
+                          <span className="font-semibold">{tx(t.label)}{t.required ? ' *' : ''}</span>
                           {filled && <button className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => mapTo(t.k, -1)}>×</button>}
                         </div>
-                        <div className="text-[#525252] truncate">{filled ? (preview.headers[idx] || `column ${idx + 1}`) : 'drop a column here'}</div>
+                        <div className="text-[#525252] truncate">{filled ? (preview.headers[idx] || `column ${idx + 1}`) : tx("a.EmployeesPanel.dropAColumnHere")}</div>
                       </div>
                     );
                   })}
@@ -397,145 +398,147 @@ export const EmployeesPanel: React.FC = () => {
 
             {preview.capacity?.exceeded && (
               <Banner kind="err">
-                <b>Capacity limit reached:</b> {preview.capacity.warning || `This file contains ${preview.capacity.required} new employees, but your license only has ${preview.capacity.remaining} available seats.`}
+                <b>{tx("a.EmployeesPanel.capacityLimitReached")}</b> {preview.capacity.warning || tx("a.EmployeesPanel.thisFileContainsNewEmployees", { required: preview.capacity.required, remaining: preview.capacity.remaining })}
               </Banner>
             )}
             {preview.mapped && preview.errors.length > 0 && (
               <>
-                <Banner kind="warn">{stopOnError ? `${preview.errorCount} rows have a problem, so nothing will be imported until they are fixed.` : `These ${preview.errorCount} rows won't be imported. Everything else will be. Fix these in the file and import again afterwards to add them too.`}</Banner>
+                <Banner kind="warn">{stopOnError ? tx("a.EmployeesPanel.rowsHaveAProblemSo", { errorCount: preview.errorCount }) : tx("a.EmployeesPanel.theseRowsWonTBe", { errorCount: preview.errorCount })}</Banner>
                 {preview.dateOrder?.needsChoice && (
                   <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                    <span>The dates in this file can be read two ways. Which comes first?</span>
-                    <Btn disabled={busy} onClick={() => { setDateOrder('DMY'); recheck(colMap, 'DMY'); }}>Day first (29/10/2026)</Btn>
-                    <Btn disabled={busy} onClick={() => { setDateOrder('MDY'); recheck(colMap, 'MDY'); }}>Month first (10/29/2026)</Btn>
+                    <span>{tx("a.EmployeesPanel.theDatesInThisFile")}</span>
+                    <Btn disabled={busy} onClick={() => { setDateOrder('DMY'); recheck(colMap, 'DMY'); }}>{tx("a.EmployeesPanel.dayFirst29102026")}</Btn>
+                    <Btn disabled={busy} onClick={() => { setDateOrder('MDY'); recheck(colMap, 'MDY'); }}>{tx("a.EmployeesPanel.monthFirst10292026")}</Btn>
                   </div>
                 )}
                 {preview.problemGroups && preview.problemGroups.length > 0 && (
                   <>
-                    <div className="text-[12px] font-semibold">What is wrong, most common first</div>
-                    <Table head={['Rows', 'Problem', 'Example']}>{preview.problemGroups.map((g) => <tr key={g.key}><td className="p-2.5 font-mono">{g.count}</td><td className="p-2.5 font-semibold">{g.key}</td><td className="p-2.5 text-[#6B6B6B]">line {g.firstLine}: {g.example}</td></tr>)}</Table>
+                    <div className="text-[12px] font-semibold">{tx("a.EmployeesPanel.whatIsWrongMostCommon")}</div>
+                    <Table head={['Rows', 'Problem', 'Example']}>{preview.problemGroups.map((g) => <tr key={g.key}><td className="p-2.5 font-mono">{g.count}</td><td className="p-2.5 font-semibold">{g.key}</td><td className="p-2.5 text-[#6B6B6B]">{tx("a.EmployeesPanel.line", { firstLine: g.firstLine, example: g.example })}</td></tr>)}</Table>
                   </>
                 )}
-                <details><summary className="text-[12px] underline cursor-pointer text-[#6B6B6B]">Every problem, line by line</summary>
+                <details><summary className="text-[12px] underline cursor-pointer text-[#6B6B6B]">{tx("a.EmployeesPanel.everyProblemLineByLine")}</summary>
                   <Table head={['Line', 'Problem']}>{preview.errors.slice(0, 15).map((e, i) => <tr key={i}><td className="p-2.5 font-mono text-[#6B6B6B]">{e.line}</td><td className="p-2.5">{e.message}</td></tr>)}</Table>
                 </details>
               </>
             )}
-            <p className="text-[11px] text-[#6B6B6B]">Columns: employee_number, first_name, last_name (required); team, wfm_group, employment_type, weekly_hours, max_weekly_hours, days_per_week, status, hire_date, skills (e.g. Billing:4; Chat:3). Teams, groups and skills must already exist.</p>
-            <label className="flex items-center gap-2 text-[12px] text-[#525252]"><input type="checkbox" checked={stopOnError} onChange={(e) => setStopOnError(e.target.checked)} />Stop if any row has a problem (import nothing until the file is clean)</label>
+            <p className="text-[11px] text-[#6B6B6B]">{tx("a.EmployeesPanel.columnsEmployeeNumberFirstName")}</p>
+            <label className="flex items-center gap-2 text-[12px] text-[#525252]"><input type="checkbox" checked={stopOnError} onChange={(e) => setStopOnError(e.target.checked)} />{tx("a.EmployeesPanel.stopIfAnyRowHas")}</label>
             <div className="flex gap-2">
-              <Btn variant="primary" disabled={busy || !preview.mapped || !!preview.capacity?.exceeded || preview.diff.new + preview.diff.updated === 0 || (stopOnError && preview.errorCount > 0)} onClick={commit}>
-                Import {preview.diff.new + preview.diff.updated} people{preview.errorCount > 0 && !stopOnError ? ` (${preview.errorCount} skipped)` : ''}
+              <Btn variant="primary" disabled={busy || !preview.mapped || !!preview.capacity?.exceeded || preview.diff.new + preview.diff.updated === 0 || (stopOnError && preview.errorCount > 0)} onClick={commit}>{tx("a.EmployeesPanel.import")}{' '}{preview.diff.new + preview.diff.updated} people{preview.errorCount > 0 && !stopOnError ? tx("a.EmployeesPanel.skipped", { errorCount: preview.errorCount }) : ''}
               </Btn>
-              <Btn onClick={() => { setPreview(null); setCsv(''); setShowMapper(false); }}>Cancel</Btn>
+              <Btn onClick={() => { setPreview(null); setCsv(''); setShowMapper(false); }}>{tx("a.EmployeesPanel.cancel")}</Btn>
             </div>
           </div>
         )}
 
         {edit && (
           <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
-            <h3 className="text-[14px] font-semibold">{edit.id ? 'Edit employee' : 'New employee'}</h3>
+            <h3 className="text-[14px] font-semibold">{edit.id ? tx("a.EmployeesPanel.editEmployee") : tx("a.EmployeesPanel.newEmployee")}</h3>
             {edit.id && can('users:write') && (() => {
               const l = logins.data?.find((x) => x.employeeId === edit.id);
               return (
                 <div className="flex flex-wrap items-center gap-3 text-[12px] p-2.5 rounded bg-[#FAFAF8] border border-[#E5E5E0]">
-                  <span className="font-semibold">App login</span>
-                  {l ? <span className="text-[#525252]">Signs in as <b>{l.username}</b> ({l.status.toLowerCase()}) &mdash; works for the mobile app and the employee web portal</span> : <span className="text-[#6B6B6B]">None yet. They cannot use the mobile app or the employee web portal until you create one.</span>}
-                  {!l && <Btn onClick={() => createLogin(edit.id!)}>Create app login</Btn>}
-                  {l && <Btn onClick={() => resetPassword(l.userId)}>Reset password</Btn>}
+                  <span className="font-semibold">{tx("a.EmployeesPanel.appLogin")}</span>
+                  {l ? <span className="text-[#525252]">{tx("a.EmployeesPanel.signsInAs")}{' '}<b>{l.username}</b> ({l.status.toLowerCase()}{tx("a.EmployeesPanel.worksForTheMobileApp")}</span> : <span className="text-[#6B6B6B]">{tx("a.EmployeesPanel.noneYetTheyCannotUse")}</span>}
+                  {!l && <Btn onClick={() => createLogin(edit.id!)}>{tx("a.EmployeesPanel.createAppLogin")}</Btn>}
+                  {l && <Btn onClick={() => resetPassword(l.userId)}>{tx("a.EmployeesPanel.resetPassword")}</Btn>}
                   {cred && <div className="basis-full"><LoginHandover cred={cred} reset={cred.username === l?.username} /></div>}
                 </div>
               );
             })()}
             {edit.id && <AssignmentsSection employeeId={edit.id} groupId={edit.form.primaryGroupId || null} />}
             <div className="space-y-5">
-              <section className="space-y-2" aria-label="Who they are">
-                <h4 className="text-[13px] font-semibold text-[#171717]">Who they are</h4>
+              <section className="space-y-2" aria-label={tx("a.EmployeesPanel.whoTheyAre")}>
+                <h4 className="text-[13px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.whoTheyAre")}</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <Field label="Employee number"><Input value={edit.form.employeeNumber} onChange={(e) => set('employeeNumber', e.target.value)} /></Field>
-              <Field label="First name"><Input value={edit.form.firstName} onChange={(e) => set('firstName', e.target.value)} /></Field>
-              <Field label="Last name"><Input value={edit.form.lastName} onChange={(e) => set('lastName', e.target.value)} /></Field>
-              <Field label="Email"><Input type="email" value={edit.form.email} onChange={(e) => set('email', e.target.value)} /></Field>
+              <Field label={tx("a.EmployeesPanel.employeeNumber")}><Input value={edit.form.employeeNumber} onChange={(e) => set('employeeNumber', e.target.value)} /></Field>
+              <Field label={tx("a.EmployeesPanel.firstName")}><Input value={edit.form.firstName} onChange={(e) => set('firstName', e.target.value)} /></Field>
+              <Field label={tx("a.EmployeesPanel.lastName")}><Input value={edit.form.lastName} onChange={(e) => set('lastName', e.target.value)} /></Field>
+              <Field label={tx("a.EmployeesPanel.email")}><Input type="email" value={edit.form.email} onChange={(e) => set('email', e.target.value)} /></Field>
                 </div>
               </section>
-              <section className="space-y-2" aria-label="Where they work">
-                <h4 className="text-[13px] font-semibold text-[#171717]">Where they work</h4>
+              <section className="space-y-2" aria-label={tx("a.EmployeesPanel.whereTheyWork")}>
+                <h4 className="text-[13px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.whereTheyWork")}</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <Field label="Site" hint="Narrows the list of groups">
+              <Field label={tx("a.EmployeesPanel.site")} hint={tx("a.EmployeesPanel.narrowsTheListOfGroups")}>
                 <Select value={siteSel ?? groupSiteId ?? ''} onChange={(e) => { const v = e.target.value; setSiteSel(v); const g = groups.find((x) => x.id === edit.form.primaryGroupId); if (v && g && (g as any).siteId !== v) set('primaryGroupId', ''); }}>
-                  <option value="">Any site</option>{(sites.data ?? []).filter((x) => x.status === 'ACTIVE' || x.id === groupSiteId).map((x) => <option key={x.id} value={x.id}>{x.name}{x.regionName ? ` (${x.regionName})` : ''}</option>)}
+                  <option value="">{tx("a.EmployeesPanel.anySite")}</option>{(sites.data ?? []).filter((x) => x.status === 'ACTIVE' || x.id === groupSiteId).map((x) => <option key={x.id} value={x.id}>{tx(x.name)}{x.regionName ? ` (${x.regionName})` : ''}</option>)}
                 </Select>
               </Field>
-              <Field label="Main WFM group" hint="They are always eligible for it">
+              <Field label={tx("a.EmployeesPanel.mainWfmGroup")} hint={tx("a.EmployeesPanel.theyAreAlwaysEligibleFor")}>
                 <Select value={edit.form.primaryGroupId} onChange={(e) => set('primaryGroupId', e.target.value)}>
-                  <option value="">None</option>{groups.filter((g) => !effectiveSite || (g as any).siteId === effectiveSite).map((g) => <option key={g.id} value={g.id}>{g.name}{!effectiveSite && (g as any).siteId ? ` · ${sites.data?.find((x) => x.id === (g as any).siteId)?.name ?? ''}` : ''}</option>)}
+                  <option value="">{tx("a.EmployeesPanel.none")}</option>{groups.filter((g) => !effectiveSite || (g as any).siteId === effectiveSite).map((g) => <option key={g.id} value={g.id}>{tx(g.name)}{!effectiveSite && (g as any).siteId ? ` · ${sites.data?.find((x) => x.id === (g as any).siteId)?.name ?? ''}` : ''}</option>)}
                 </Select>
               </Field>
-              <Field label="Team"><Select value={edit.form.teamId} onChange={(e) => set('teamId', e.target.value)}><option value="">No team</option>{teams.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
-              <Field label="Reports to" hint="Their manager or supervisor, for the org chart"><PersonPicker ariaLabel="Reports to" value={edit.form.reportsTo} statuses="ONBOARDING,ACTIVE,LEAVE" placeholder="Choose who they report to" onChange={(id) => set('reportsTo', id)} /></Field>
+              <Field label={tx("a.EmployeesPanel.team")}><Select value={edit.form.teamId} onChange={(e) => set('teamId', e.target.value)}><option value="">{tx("a.EmployeesPanel.noTeam")}</option>{teams.data?.map((t) => <option key={t.id} value={t.id}>{tx(t.name)}</option>)}</Select></Field>
+              <Field label={tx("a.EmployeesPanel.reportsTo")} hint={tx("a.EmployeesPanel.theirManagerOrSupervisorFor")}><PersonPicker ariaLabel="Reports to" value={edit.form.reportsTo} statuses="ONBOARDING,ACTIVE,LEAVE" placeholder={tx("a.EmployeesPanel.chooseWhoTheyReportTo")} onChange={(id) => set('reportsTo', id)} /></Field>
                 </div>
                 {edit.form.primaryGroupId && (() => {
                   const g = groups.find((x) => x.id === edit.form.primaryGroupId) as any;
                   const st = sites.data?.find((x) => x.id === g?.siteId);
-                  return <p className="text-[12px] text-[#6B6B6B]">{st ? `They follow ${st.name}'s holidays${st.packName ? ` and the ${st.packName} labour-law pack` : ''}.` : 'This group is not at a site, so only the organisation-wide holidays and rules apply to them.'}</p>;
+                  return <p className="text-[12px] text-[#6B6B6B]">{st ? `They follow ${st.name}'s holidays${st.packName ? ` and the ${st.packName} labour-law pack` : ''}.` : tx("a.EmployeesPanel.thisGroupIsNotAt")}</p>;
                 })()}
               </section>
-              <section className="space-y-2" aria-label="Contract">
-                <h4 className="text-[13px] font-semibold text-[#171717]">Contract</h4>
+              <section className="space-y-2" aria-label={tx("a.EmployeesPanel.contract")}>
+                <h4 className="text-[13px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.contract")}</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <Field label="Employment type"><Select value={edit.form.employmentType} onChange={(e) => set('employmentType', e.target.value as EmploymentType)}>{Object.entries(TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-              <Field label="Contract hours / week" hint="The schedule aims for at least this"><Input type="number" min={0} max={80} value={edit.form.weeklyContractHours} onChange={num('weeklyContractHours')} /></Field>
-              <Field label="Status"><Select value={edit.form.status} onChange={(e) => set('status', e.target.value as EmployeeStatus)}>{Object.entries(EMP_STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+              <Field label={tx("a.EmployeesPanel.employmentType")}><Select value={edit.form.employmentType} onChange={(e) => set('employmentType', e.target.value as EmploymentType)}>{Object.entries(TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+              <Field label={tx("a.EmployeesPanel.contractHoursWeek")} hint={tx("a.EmployeesPanel.theScheduleAimsForAt")}><Input type="number" min={0} max={80} value={edit.form.weeklyContractHours} onChange={num('weeklyContractHours')} /></Field>
+              <Field label={tx("a.EmployeesPanel.status")}><Select value={edit.form.status} onChange={(e) => set('status', e.target.value as EmployeeStatus)}>{Object.entries(EMP_STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
                 </div>
               </section>
               <details className="border border-[#E5E5E0] rounded-lg" open={!!edit.id}>
-                <summary className="cursor-pointer px-3 py-2 text-[13px] font-semibold text-[#171717]">More details <span className="font-normal text-[#6B6B6B]">limits, preferences, skills and other groups</span></summary>
+                <summary className="cursor-pointer px-3 py-2 text-[13px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.moreDetails")}{' '}<span className="font-normal text-[#6B6B6B]">{tx("a.EmployeesPanel.limitsPreferencesSkillsAndOther")}</span></summary>
                 <div className="p-3 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <Field label="Agent extension" hint="Phone/softphone extension on the ACD"><Input value={edit.form.extension} onChange={(e) => set('extension', e.target.value)} /></Field>
+              <Field label={tx("a.EmployeesPanel.ownTimeZone")} hint={tx("a.EmployeesPanel.whereThisPersonLivesTheir")}>
+                <div className="flex items-center gap-2"><div className="flex-1 min-w-0"><ZoneSelect value={edit.form.timezone} onChange={(z) => set('timezone', z)} /></div>{edit.form.timezone && <button type="button" className="text-[12px] underline text-[#6B6B6B]" onClick={() => set('timezone', '')}>{tx("a.EmployeesPanel.useTheGroupS")}</button>}</div>
+              </Field>
+              <Field label={tx("a.EmployeesPanel.agentExtension")} hint={tx("a.EmployeesPanel.phoneSoftphoneExtensionOnThe")}><Input value={edit.form.extension} onChange={(e) => set('extension', e.target.value)} /></Field>
               <div className="md:col-span-2 xl:col-span-4 rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] p-3 space-y-1.5">
                 <div className="flex flex-wrap gap-x-6 gap-y-1.5">
-                  <label className="flex items-center gap-2 text-[13px] font-semibold"><input type="checkbox" checked={edit.form.isSupervisor} onChange={(e) => set('isSupervisor', e.target.checked)} />Is a supervisor</label>
-                  <label className="flex items-center gap-2 text-[13px] font-semibold"><input type="checkbox" checked={edit.form.isManager} onChange={(e) => set('isManager', e.target.checked)} />Is a manager</label>
+                  <label className="flex items-center gap-2 text-[13px] font-semibold"><input type="checkbox" checked={edit.form.isSupervisor} onChange={(e) => set('isSupervisor', e.target.checked)} />{tx("a.EmployeesPanel.isASupervisor")}</label>
+                  <label className="flex items-center gap-2 text-[13px] font-semibold"><input type="checkbox" checked={edit.form.isManager} onChange={(e) => set('isManager', e.target.checked)} />{tx("a.EmployeesPanel.isAManager")}</label>
                 </div>
-                <p className="text-[12px] text-[#6B6B6B]">This only says they can be chosen as a team's supervisor or a WFM group's manager. It gives them no access: that comes from the role on their login.</p>
+                <p className="text-[12px] text-[#6B6B6B]">{tx("a.EmployeesPanel.thisOnlySaysTheyCan")}</p>
                 {edit.id && (() => {
                   const leads = (teams.data ?? []).filter((t) => t.managerId === edit.id), deputies = (teams.data ?? []).filter((t) => t.deputyId === edit.id);
                   const runs = groups.filter((g) => g.managerId === edit.id);
                   return leads.length + deputies.length + runs.length > 0 ? (
                     <p className="text-[12px] text-[#171717]">
-                      {leads.length > 0 && <>Supervises <b>{leads.map((t) => t.name).join(', ')}</b>. </>}
-                      {deputies.length > 0 && <>Deputy for <b>{deputies.map((t) => t.name).join(', ')}</b>. </>}
-                      {runs.length > 0 && <>Manages <b>{runs.map((g) => g.name).join(', ')}</b>. </>}
-                      <span className="text-[#6B6B6B]">Choose someone else for these before unticking.</span>
+                      {leads.length > 0 && <>{tx("a.EmployeesPanel.supervises")}{' '}<b>{leads.map((t) => t.name).join(', ')}</b>. </>}
+                      {deputies.length > 0 && <>{tx("a.EmployeesPanel.deputyFor")}{' '}<b>{deputies.map((t) => t.name).join(', ')}</b>. </>}
+                      {runs.length > 0 && <>{tx("a.EmployeesPanel.manages")}{' '}<b>{runs.map((g) => g.name).join(', ')}</b>. </>}
+                      <span className="text-[#6B6B6B]">{tx("a.EmployeesPanel.chooseSomeoneElseForThese")}</span>
                     </p>
                   ) : null;
                 })()}
-                {edit.id && (edit.form.isSupervisor || edit.form.isManager) && !(logins.data ?? []).some((l) => l.employeeId === edit.id) && <p className="text-[12px] text-[#B7791F]">They have no app login yet, so they cannot sign in to act as a {edit.form.isManager ? 'manager' : 'supervisor'}. Create one below, and give it the role they need on the Users and Roles screen.</p>}
+                {edit.id && (edit.form.isSupervisor || edit.form.isManager) && !(logins.data ?? []).some((l) => l.employeeId === edit.id) && <p className="text-[12px] text-[#B7791F]">{tx("a.EmployeesPanel.theyHaveNoAppLogin")}{' '}{edit.form.isManager ? 'manager' : 'supervisor'}. Create one below, and give it the role they need on the Users and Roles screen.</p>}
               </div>
                   </div>
-            <div className="space-y-2 border-t border-[#E5E5E0] pt-3"><h5 className="text-[12px] font-semibold text-[#171717]">Limits <span className="font-normal text-[#6B6B6B]">a generated schedule never goes past these</span></h5><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <Field label="Maximum hours / week" hint="Never exceeded"><Input type="number" min={1} max={84} value={edit.form.maxWeeklyHours} onChange={num('maxWeeklyHours')} /></Field>
-              <Field label="Days per week (max)"><Input type="number" min={1} max={7} value={edit.form.workDaysPerWeek} onChange={num('workDaysPerWeek')} /></Field>
-              <Field label="Rest between shifts (h)"><Input type="number" min={0} max={24} step={0.5} value={edit.form.minRestHours} onChange={num('minRestHours')} /></Field>
-              <Field label="Days in a row (max)"><Input type="number" min={1} max={14} value={edit.form.maxConsecutiveDays} onChange={num('maxConsecutiveDays')} /></Field>
-              <Field label="Days off together (min)" hint="Side by side, every week. 0 = no rule"><Input type="number" min={0} max={3} value={edit.form.minDaysOffTogether} onChange={num('minDaysOffTogether')} /></Field>
-              <Field label="Weekends off in a month (min)" hint="Full weekends, every month. 0 = no rule"><Input type="number" min={0} max={4} value={edit.form.minWeekendsOffMonth} onChange={num('minWeekendsOffMonth')} /></Field>
+            <div className="space-y-2 border-t border-[#E5E5E0] pt-3"><h5 className="text-[12px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.limits")}{' '}<span className="font-normal text-[#6B6B6B]">{tx("a.EmployeesPanel.aGeneratedScheduleNeverGoes")}</span></h5><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+              <Field label={tx("a.EmployeesPanel.maximumHoursWeek")} hint={tx("a.EmployeesPanel.neverExceeded")}><Input type="number" min={1} max={84} value={edit.form.maxWeeklyHours} onChange={num('maxWeeklyHours')} /></Field>
+              <Field label={tx("a.EmployeesPanel.daysPerWeekMax")}><Input type="number" min={1} max={7} value={edit.form.workDaysPerWeek} onChange={num('workDaysPerWeek')} /></Field>
+              <Field label={tx("a.EmployeesPanel.restBetweenShiftsH")}><Input type="number" min={0} max={24} step={0.5} value={edit.form.minRestHours} onChange={num('minRestHours')} /></Field>
+              <Field label={tx("a.EmployeesPanel.daysInARowMax")}><Input type="number" min={1} max={14} value={edit.form.maxConsecutiveDays} onChange={num('maxConsecutiveDays')} /></Field>
+              <Field label={tx("a.EmployeesPanel.daysOffTogetherMin")} hint={tx("a.EmployeesPanel.sideBySideEveryWeek")}><Input type="number" min={0} max={3} value={edit.form.minDaysOffTogether} onChange={num('minDaysOffTogether')} /></Field>
+              <Field label={tx("a.EmployeesPanel.weekendsOffInAMonth")} hint={tx("a.EmployeesPanel.fullWeekendsEveryMonth0")}><Input type="number" min={0} max={4} value={edit.form.minWeekendsOffMonth} onChange={num('minWeekendsOffMonth')} /></Field>
             </div></div>
-            <div className="space-y-2 border-t border-[#E5E5E0] pt-3"><h5 className="text-[12px] font-semibold text-[#171717]">Shifts</h5><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <Field label="Weekends"><Select value={edit.form.allowWeekend ? 'y' : 'n'} onChange={(e) => set('allowWeekend', e.target.value === 'y')}><option value="y">Can work weekends</option><option value="n">Weekdays only</option></Select></Field>
-              <Field label="Overnight shifts"><Select value={edit.form.allowOvernight ? 'y' : 'n'} onChange={(e) => set('allowOvernight', e.target.value === 'y')}><option value="n">No</option><option value="y">Allowed</option></Select></Field>
-              <Field label="Night work consent" hint="Some labour laws allow night hours only with the person's consent"><Select value={edit.form.nightShiftConsent ? 'y' : 'n'} onChange={(e) => set('nightShiftConsent', e.target.value === 'y')}><option value="n">Not given</option><option value="y">Consented</option></Select></Field>
-              <Field label="Preferred shift template" hint="Pre-fills the template when adding this person's shift by hand. Does not constrain the generator."><Select value={edit.form.preferredTemplateId} onChange={(e) => set('preferredTemplateId', e.target.value)}><option value="">None</option>{tpls.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
-              <Field label="Same start and end time" hint="Logs in at one usual time for the whole schedule. Overrides the company setting for this person."><Select value={edit.form.shiftConsistency} onChange={(e) => set('shiftConsistency', e.target.value as ShiftConsistency)}>{(Object.keys(CONSISTENCY_LABEL) as ShiftConsistency[]).map((k) => <option key={k} value={k}>{CONSISTENCY_LABEL[k]}</option>)}</Select></Field>
-              <Field label="Assigned start time" hint="Optional. Always starts at this time (within the company tolerance); leave empty to let the scheduler choose."><Input type="time" step={900} value={edit.form.fixedStart} onChange={(e) => set('fixedStart', e.target.value)} /></Field>
+            <div className="space-y-2 border-t border-[#E5E5E0] pt-3"><h5 className="text-[12px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.shifts")}</h5><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+              <Field label={tx("a.EmployeesPanel.weekends")}><Select value={edit.form.allowWeekend ? 'y' : 'n'} onChange={(e) => set('allowWeekend', e.target.value === 'y')}><option value="y">{tx("a.EmployeesPanel.canWorkWeekends")}</option><option value="n">{tx("a.EmployeesPanel.weekdaysOnly")}</option></Select></Field>
+              <Field label={tx("a.EmployeesPanel.overnightShifts")}><Select value={edit.form.allowOvernight ? 'y' : 'n'} onChange={(e) => set('allowOvernight', e.target.value === 'y')}><option value="n">{tx("a.EmployeesPanel.no")}</option><option value="y">{tx("a.EmployeesPanel.allowed")}</option></Select></Field>
+              <Field label={tx("a.EmployeesPanel.nightWorkConsent")} hint={tx("a.EmployeesPanel.someLabourLawsAllowNight")}><Select value={edit.form.nightShiftConsent ? 'y' : 'n'} onChange={(e) => set('nightShiftConsent', e.target.value === 'y')}><option value="n">{tx("a.EmployeesPanel.notGiven")}</option><option value="y">{tx("a.EmployeesPanel.consented")}</option></Select></Field>
+              <Field label={tx("a.EmployeesPanel.preferredShiftTemplate")} hint={tx("a.EmployeesPanel.preFillsTheTemplateWhen")}><Select value={edit.form.preferredTemplateId} onChange={(e) => set('preferredTemplateId', e.target.value)}><option value="">{tx("a.EmployeesPanel.none")}</option>{tpls.data?.map((t) => <option key={t.id} value={t.id}>{tx(t.name)}</option>)}</Select></Field>
+              <Field label={tx("a.EmployeesPanel.sameStartAndEndTime")} hint={tx("a.EmployeesPanel.logsInAtOneUsual")}><Select value={edit.form.shiftConsistency} onChange={(e) => set('shiftConsistency', e.target.value as ShiftConsistency)}>{(Object.keys(CONSISTENCY_LABEL) as ShiftConsistency[]).map((k) => <option key={k} value={k}>{CONSISTENCY_LABEL[k]}</option>)}</Select></Field>
+              <Field label={tx("a.EmployeesPanel.assignedStartTime")} hint={tx("a.EmployeesPanel.optionalAlwaysStartsAtThis")}><Input type="time" step={900} value={edit.form.fixedStart} onChange={(e) => set('fixedStart', e.target.value)} /></Field>
             </div></div>
             <div className="space-y-2 border-t border-[#E5E5E0] pt-3">
-              <h5 className="text-[12px] font-semibold text-[#171717]">Can also be scheduled for</h5>
+              <h5 className="text-[12px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.canAlsoBeScheduledFor")}</h5>
               <GroupsPicker groups={groups as any} sites={(sites.data ?? []) as any} chosen={edit.form.eligibleGroupIds} exclude={edit.form.primaryGroupId} onChange={(ids) => set('eligibleGroupIds', ids)} />
             </div>
             <div className="space-y-2 border-t border-[#E5E5E0] pt-3">
-              <h5 className="text-[12px] font-semibold text-[#171717]">Skills</h5>
+              <h5 className="text-[12px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.skills")}</h5>
               <SkillsPicker skills={(skills.data ?? []) as any} value={edit.form.skills} onChange={(v) => set('skills', v)} />
             </div>
                 </div>
@@ -547,40 +550,40 @@ export const EmployeesPanel: React.FC = () => {
             {edit.id && (() => {
               const changed = changedFields(edit.orig, edit.form).length > 0 || (leavingState(edit).planned && !edit.form.lastDay);
               return changed ? (
-                <div className="max-w-xl"><Field label="Why are you changing this?" hint="Kept in the history with your name. Needed for anything except contact details."><Input value={edit.form.reason} maxLength={300} onChange={(e) => set('reason', e.target.value)} placeholder="For example: moved to part time at their request" /></Field></div>
+                <div className="max-w-xl"><Field label={tx("a.EmployeesPanel.whyAreYouChangingThis")} hint={tx("a.EmployeesPanel.keptInTheHistoryWith")}><Input value={edit.form.reason} maxLength={300} onChange={(e) => set('reason', e.target.value)} placeholder={tx("a.EmployeesPanel.forExampleMovedToPart")} /></Field></div>
               ) : null;
             })()}
             <div className="flex items-center gap-2 sticky bottom-0 bg-white/95 backdrop-blur border-t border-[#E5E5E0] -mx-4 px-4 py-3 z-10">
               <Btn variant="primary" disabled={busy || !edit.form.employeeNumber.trim() || !edit.form.firstName.trim() || !edit.form.lastName.trim()
                 || (!!edit.id && (changedFields(edit.orig, edit.form).length > 0) && edit.form.reason.trim().length < 3)
-                || (!!edit.id && leavingState(edit).marking && (!edit.form.lastDay || edit.form.leaveReason.trim().length < 3))} onClick={save}>Save employee</Btn>
-              <Btn onClick={() => setEdit(null)}>Cancel</Btn>
-              {edit.id && <button className="ml-auto text-[12px] text-[#BC3F3F] underline" onClick={remove}>Delete</button>}
+                || (!!edit.id && leavingState(edit).marking && (!edit.form.lastDay || edit.form.leaveReason.trim().length < 3))} onClick={save}>{tx("a.EmployeesPanel.saveEmployee")}</Btn>
+              <Btn onClick={() => setEdit(null)}>{tx("a.EmployeesPanel.cancel")}</Btn>
+              {edit.id && <button className="ms-auto text-[12px] text-[#BC3F3F] underline" onClick={remove}>{tx("a.EmployeesPanel.delete")}</button>}
             </div>
           </div>
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Input placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} className="!w-56" />
+          <Input placeholder={tx("a.EmployeesPanel.searchNameOrNumber")} value={q} onChange={(e) => setQ(e.target.value)} className="!w-56" />
           <MultiSelect ariaLabel="WFM groups" allLabel="All groups" noun={['group', 'groups']} value={groupIds} onChange={setGroupIds} options={groups.map((g) => ({ value: g.id, label: g.name }))} />
           <MultiSelect ariaLabel="Teams" allLabel="All teams" noun={['team', 'teams']} value={teamIds} onChange={setTeamIds} options={(teams.data ?? []).map((t) => ({ value: t.id, label: t.name }))} />
           <MultiSelect ariaLabel="Status" allLabel="Any status" noun={['status', 'statuses']} value={statuses} onChange={setStatuses} options={Object.entries(EMP_STATUS_LABEL).map(([k, l]) => ({ value: k, label: l }))} />
-          <span title="People who have every skill you tick"><MultiSelect ariaLabel="Skills (has all)" allLabel="Any skills" noun={['skill', 'skills']} value={skillIds} onChange={setSkillIds} options={(skills.data ?? []).filter((k) => k.status === 'ACTIVE').map((k) => ({ value: k.id, label: k.name }))} /></span>
-          {anyFilter && <button className="text-[12px] underline text-[#525252] self-center" onClick={() => { setQ(''); setGroupIds([]); setTeamIds([]); setStatuses([]); setSkillIds([]); }}>Clear filters</button>}
+          <span title={tx("a.EmployeesPanel.peopleWhoHaveEverySkill")}><MultiSelect ariaLabel="Skills (has all)" allLabel="Any skills" noun={['skill', 'skills']} value={skillIds} onChange={setSkillIds} options={(skills.data ?? []).filter((k) => k.status === 'ACTIVE').map((k) => ({ value: k.id, label: k.name }))} /></span>
+          {anyFilter && <button className="text-[12px] underline text-[#525252] self-center" onClick={() => { setQ(''); setGroupIds([]); setTeamIds([]); setStatuses([]); setSkillIds([]); }}>{tx("a.EmployeesPanel.clearFilters")}</button>}
           <Pill>{(total ?? 0).toLocaleString('en-US')} {total === 1 ? 'person' : 'people'}</Pill>
-          <div className="relative ml-auto">
-            <button type="button" aria-expanded={chooser} aria-haspopup="true" onClick={() => setChooser((o) => !o)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E5E5E0] bg-white text-[13px] font-semibold hover:bg-[#FAFAF8]"><Columns3 className="w-4 h-4" aria-hidden="true" />Columns</button>
+          <div className="relative ms-auto">
+            <button type="button" aria-expanded={chooser} aria-haspopup="true" onClick={() => setChooser((o) => !o)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E5E5E0] bg-white text-[13px] font-semibold hover:bg-[#FAFAF8]"><Columns3 className="w-4 h-4" aria-hidden="true" />{tx("a.EmployeesPanel.columns")}</button>
             {chooser && (
-              <div role="group" aria-label="Columns shown" className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-[#E5E5E0] bg-white shadow-lg p-2 text-[13px]">
-                <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">Show columns</div>
+              <div role="group" aria-label={tx("a.EmployeesPanel.columnsShown")} className="absolute end-0 z-30 mt-1 w-56 rounded-lg border border-[#E5E5E0] bg-white shadow-lg p-2 text-[13px]">
+                <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{tx("a.EmployeesPanel.showColumns")}</div>
                 {OPTIONAL_COLS.map((c) => (
                   <label key={c.id} className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#FAFAF8] cursor-pointer">
-                    <input type="checkbox" checked={shown.includes(c.id)} onChange={() => setShown((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />{c.label}
+                    <input type="checkbox" checked={shown.includes(c.id)} onChange={() => setShown((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />{tx(c.label)}
                   </label>
                 ))}
                 <div className="flex items-center justify-between px-2 pt-1.5 border-t border-[#F0F0EC] mt-1">
-                  <button className="text-[12px] underline text-[#525252]" onClick={() => setShown(DEFAULT_COLS)}>Reset</button>
-                  <button className="text-[12px] font-semibold" onClick={() => setChooser(false)}>Done</button>
+                  <button className="text-[12px] underline text-[#525252]" onClick={() => setShown(DEFAULT_COLS)}>{tx("a.EmployeesPanel.reset")}</button>
+                  <button className="text-[12px] font-semibold" onClick={() => setChooser(false)}>{tx("a.EmployeesPanel.done")}</button>
                 </div>
               </div>
             )}
@@ -591,7 +594,7 @@ export const EmployeesPanel: React.FC = () => {
             onCancel={() => setBulk(false)} onDone={(text) => { setNotice({ kind: 'ok', text }); clearPicked(); setTick((t) => t + 1); }} />
         )}
         {loadError && <Banner kind="err" onClose={() => setLoadError('')}>{loadError}</Banner>}
-        {noOne && <Empty title="No employees yet">{canWrite ? 'Add people one by one, or import a CSV.' : 'Ask an administrator to add people.'} Create WFM groups and teams first so each person can be assigned.</Empty>}
+        {noOne && <Empty title={tx("a.EmployeesPanel.noEmployeesYet")}>{canWrite ? tx("a.EmployeesPanel.addPeopleOneByOne") : tx("a.EmployeesPanel.askAnAdministratorToAdd")}{' '}{tx("a.EmployeesPanel.createWfmGroupsAndTeams")}</Empty>}
         <div className={noOne ? 'hidden' : ''}>{/* stays mounted when empty, so it fetches again after the first person is added */}
           <Grid<Employee> rowModelType="infinite" datasource={datasource} cacheBlockSize={100} maxBlocksInCache={20} columnDefs={cols} defaultColDef={{ sortable: true, resizable: true, suppressHeaderMenuButton: true }} height={460}
               rowSelection={canWrite ? { mode: 'multiRow', checkboxes: true, headerCheckbox: false, enableClickSelection: false } : undefined}
@@ -602,33 +605,33 @@ export const EmployeesPanel: React.FC = () => {
         </div>
         {people.length > 0 && <div aria-hidden="true" className="h-16" />}{/* room under the last row for the bar */}
         {people.length > 0 && !bulk && (
-          <div role="region" aria-label="Actions for the people selected" className="fixed bottom-4 left-[calc(50%+120px)] -translate-x-1/2 z-40 max-w-[calc(100vw-300px)] flex flex-wrap items-center gap-2 rounded-lg border border-[#171717] bg-white px-3 py-2.5 shadow-xl text-[13px]">
+          <div role="region" aria-label={tx("a.EmployeesPanel.actionsForThePeopleSelected")} className="fixed bottom-4 start-[calc(50%+120px)] -translate-x-1/2 z-40 max-w-[calc(100vw-300px)] flex flex-wrap items-center gap-2 rounded-lg border border-brand bg-white px-3 py-2.5 shadow-xl text-[13px]">
             <span className="font-semibold">{allPicked ? `All ${allPicked.length.toLocaleString('en-US')} matching selected` : `${picked.length} selected`}</span>
-            {!allPicked && (total ?? 0) > picked.length && <button className="underline text-[#525252]" onClick={selectAllMatching}>Select all {(total ?? 0).toLocaleString('en-US')} matching</button>}
+            {!allPicked && (total ?? 0) > picked.length && <button className="underline text-[#525252]" onClick={selectAllMatching}>{tx("a.EmployeesPanel.selectAll")}{' '}{(total ?? 0).toLocaleString('en-US')} matching</button>}
             <span className="mx-1 h-5 w-px bg-[#E5E5E0]" aria-hidden="true" />
             {canWrite && <>
-              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('team'); setBulk(true); }}>Assign team</Btn>
-              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('primaryGroup'); setBulk(true); }}>Assign group</Btn>
-              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('addSkills'); setBulk(true); }}>Add skill</Btn>
-              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('contract'); setBulk(true); }}>Set contract</Btn>
-              <Btn variant="primary" onClick={() => { setError(''); setSelected(null); setBulkPreset(undefined); setBulk(true); }}>Edit selected</Btn>
+              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('team'); setBulk(true); }}>{tx("a.EmployeesPanel.assignTeam")}</Btn>
+              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('primaryGroup'); setBulk(true); }}>{tx("a.EmployeesPanel.assignGroup")}</Btn>
+              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('addSkills'); setBulk(true); }}>{tx("a.EmployeesPanel.addSkill")}</Btn>
+              <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('contract'); setBulk(true); }}>{tx("a.EmployeesPanel.setContract")}</Btn>
+              <Btn variant="primary" onClick={() => { setError(''); setSelected(null); setBulkPreset(undefined); setBulk(true); }}>{tx("a.EmployeesPanel.editSelected")}</Btn>
             </>}
-            <Btn onClick={exportSelected}>Export CSV</Btn>
-            <button className="ml-auto underline text-[#525252]" onClick={clearPicked}>Clear selection</button>
+            <Btn onClick={exportSelected}>{tx("a.EmployeesPanel.exportCsv")}</Btn>
+            <button className="ms-auto underline text-[#525252]" onClick={clearPicked}>{tx("a.EmployeesPanel.clearSelection")}</button>
           </div>
         )}
       </Card>
 
       {selected && (
-        <aside className="fixed inset-y-0 right-0 z-40 w-[420px] bg-white border-l border-[#E5E5E0] shadow-xl overflow-y-auto">
+        <aside className="fixed inset-y-0 end-0 z-40 w-[420px] bg-white border-s border-[#E5E5E0] shadow-xl overflow-y-auto">
           <div className="flex items-center gap-3 p-4 border-b border-[#E5E5E0]">
             <div className="w-10 h-10 rounded-full bg-[#EFEFEA] text-[#525252] flex items-center justify-center text-[13px] font-semibold shrink-0">{initialsOf(selected.name)}</div>
             <div className="flex-1 min-w-0">
-              <div className="font-semibold truncate">{selected.name}</div>
-              <div className="text-[11px] text-[#6B6B6B] font-mono truncate">{selected.employeeNumber}{selected.extension ? ` · Ext ${selected.extension}` : ''}</div>
+              <div className="font-semibold truncate">{tx(selected.name)}</div>
+              <div className="text-[11px] text-[#6B6B6B] font-mono truncate">{selected.employeeNumber}{selected.extension ? tx("a.EmployeesPanel.ext", { extension: selected.extension }) : ''}</div>
             </div>
-            {canWrite && <Btn onClick={() => { setError(''); setEdit({ id: selected.id, form: fromEmployee(selected), orig: fromEmployee(selected) }); setSelected(null); }}>Edit</Btn>}
-            <button aria-label="Close" className="text-[#6B6B6B] hover:text-[#171717] text-[18px] leading-none px-2" onClick={() => setSelected(null)}>×</button>
+            {canWrite && <Btn onClick={() => { setError(''); setEdit({ id: selected.id, form: fromEmployee(selected), orig: fromEmployee(selected) }); setSelected(null); }}>{tx("a.EmployeesPanel.edit")}</Btn>}
+            <button aria-label={tx("a.EmployeesPanel.close")} className="text-[#6B6B6B] hover:text-[#171717] text-[18px] leading-none px-2" onClick={() => setSelected(null)}>×</button>
           </div>
           <div className="p-4 space-y-5 text-[13px]">
             <div className="flex items-center gap-2">
@@ -636,47 +639,47 @@ export const EmployeesPanel: React.FC = () => {
               <span className="text-[#6B6B6B]">{TYPE_LABEL[selected.employmentType]}</span>
             </div>
 
-            <div role="tablist" aria-label="Employee details" className="flex gap-1 border-b border-[#E5E5E0] -mx-4 px-4">
-              {([['overview', 'Overview'], ['contract', 'Contract'], ['skills', 'Skills'], ['availability', 'Availability'], ['login', 'Login']] as const).map(([k, l]) => (
-                <button key={k} role="tab" aria-selected={panelTab === k} onClick={() => setPanelTab(k)} className={`px-2.5 py-2 text-[12px] font-semibold border-b-2 -mb-px ${panelTab === k ? 'border-[#171717] text-[#171717]' : 'border-transparent text-[#6B6B6B] hover:text-[#171717]'}`}>{l}</button>
+            <div role="tablist" aria-label={tx("a.EmployeesPanel.employeeDetails")} className="flex gap-1 border-b border-[#E5E5E0] -mx-4 px-4">
+              {([['overview', tx("a.EmployeesPanel.overview")], ['contract', tx("a.EmployeesPanel.contract")], ['skills', tx("a.EmployeesPanel.skills")], ['availability', tx("a.EmployeesPanel.availability")], ['login', tx("a.EmployeesPanel.login")]] as const).map(([k, l]) => (
+                <button key={k} role="tab" aria-selected={panelTab === k} onClick={() => setPanelTab(k)} className={`px-2.5 py-2 text-[12px] font-semibold border-b-2 -mb-px ${panelTab === k ? 'border-brand text-[#171717]' : 'border-transparent text-[#6B6B6B] hover:text-[#171717]'}`}>{l}</button>
               ))}
             </div>
             {panelTab === 'overview' && <OverviewTab employeeId={selected.id} />}
             {panelTab === 'skills' && <SkillsTab employee={selected} skills={skills.data ?? []} canWrite={canWrite} onSaved={(e) => { setSelected(e); setTick((t) => t + 1); }} />}
             {panelTab === 'availability' && <AvailabilityTab employeeId={selected.id} canWrite={canWrite} onOpenScreen={() => { history.pushState(null, '', '/workforce/availability'); window.dispatchEvent(new PopStateEvent('popstate')); }} />}
             {panelTab === 'contract' && <div className="space-y-5">
-            <PreviewSection title="Assignment">
-              <AssignRow label="Team" value={selected.teamName} canWrite={canWrite} options={teams.data ?? []}
+            <PreviewSection title={tx("a.EmployeesPanel.assignment")}>
+              <AssignRow label={tx("a.EmployeesPanel.team")} value={selected.teamName} canWrite={canWrite} options={teams.data ?? []}
                 onAssign={(id) => assignField('teamId', id)} />
-              <AssignRow label="WFM group" value={selected.primaryGroupName} canWrite={canWrite} options={groups}
+              <AssignRow label={tx("a.EmployeesPanel.wfmGroup")} value={selected.primaryGroupName} canWrite={canWrite} options={groups}
                 onAssign={(id) => assignField('primaryGroupId', id)} />
             </PreviewSection>
 
-            <PreviewSection title="Contact">
-              <PreviewRow label="Email" value={selected.email ?? '–'} />
-              <PreviewRow label="Agent extension" value={selected.extension ?? '–'} />
+            <PreviewSection title={tx("a.EmployeesPanel.contact")}>
+              <PreviewRow label={tx("a.EmployeesPanel.email")} value={selected.email ?? '–'} />
+              <PreviewRow label={tx("a.EmployeesPanel.agentExtension")} value={selected.extension ?? '–'} />
             </PreviewSection>
 
-            <PreviewSection title="Contract">
-              <PreviewRow label="Hours" value={`${selected.weeklyContractHours}h / week (max ${selected.maxWeeklyHours}h)`} />
-              <PreviewRow label="Days per week" value={String(selected.workDaysPerWeek)} />
-              <PreviewRow label="Start and end times" value={`${CONSISTENCY_LABEL[selected.shiftConsistency ?? 'DEFAULT']}${selected.fixedStartSlot != null ? `, starts ${slotHHMM(selected.fixedStartSlot)}` : ''}`} />
+            <PreviewSection title={tx("a.EmployeesPanel.contract")}>
+              <PreviewRow label={tx("a.EmployeesPanel.hours")} value={`${selected.weeklyContractHours}h / week (max ${selected.maxWeeklyHours}h)`} />
+              <PreviewRow label={tx("a.EmployeesPanel.daysPerWeek")} value={String(selected.workDaysPerWeek)} />
+              <PreviewRow label={tx("a.EmployeesPanel.startAndEndTimes")} value={`${CONSISTENCY_LABEL[selected.shiftConsistency ?? 'DEFAULT']}${selected.fixedStartSlot != null ? `, starts ${slotHHMM(selected.fixedStartSlot)}` : ''}`} />
             </PreviewSection>
 
             </div>}
 
-            {panelTab === 'login' && <PreviewSection title="App login">
+            {panelTab === 'login' && <PreviewSection title={tx("a.EmployeesPanel.appLogin")}>
               {(() => {
                 const l = logins.data?.find((x) => x.employeeId === selected.id);
                 return l ? (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#525252]">Signs in as <b>{l.username}</b> ({l.status.toLowerCase()})</span>
-                    {canWrite && <button className="text-[11px] underline text-[#171717] shrink-0" onClick={() => resetPassword(l.userId)}>Reset password</button>}
+                    <span className="text-[#525252]">{tx("a.EmployeesPanel.signsInAs")}{' '}<b>{l.username}</b> ({l.status.toLowerCase()})</span>
+                    {canWrite && <button className="text-[11px] underline text-[#171717] shrink-0" onClick={() => resetPassword(l.userId)}>{tx("a.EmployeesPanel.resetPassword")}</button>}
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6B6B6B]">None yet</span>
-                    {canWrite && <button className="text-[11px] underline text-[#171717] shrink-0" onClick={() => createLogin(selected.id)}>Create app login</button>}
+                    <span className="text-[#6B6B6B]">{tx("a.EmployeesPanel.noneYet")}</span>
+                    {canWrite && <button className="text-[11px] underline text-[#171717] shrink-0" onClick={() => createLogin(selected.id)}>{tx("a.EmployeesPanel.createAppLogin")}</button>}
                   </div>
                 );
               })()}
@@ -690,17 +693,12 @@ export const EmployeesPanel: React.FC = () => {
           <div className="bg-white rounded-lg shadow-xl border border-[#E5E5E0] w-full max-w-md p-6 space-y-4">
             <div className="flex items-center gap-3 text-[#DC2626]">
               <span className="text-2xl font-semibold text-[#B7791F]" aria-hidden="true">!</span>
-              <h3 className="text-[16px] font-semibold text-[#171717]">Employee Capacity Reached</h3>
+              <h3 className="text-[16px] font-semibold text-[#171717]">{tx("a.EmployeesPanel.employeeCapacityReached")}</h3>
             </div>
-            <p className="text-[13px] text-[#525252]">
-              Your subscription plan allows up to <b>{empCapacity.max}</b> active employees.
-              You currently have <b>{empCapacity.current} / {empCapacity.max}</b> seats allocated.
-            </p>
-            <div className="p-3 bg-[#FEF2F2] border border-[#FCA5A5] rounded-md text-[12px] text-[#991B1B]">
-              New employee creation is currently locked until your license capacity is upgraded.
-            </div>
+            <p className="text-[13px] text-[#525252]">{tx("a.EmployeesPanel.yourSubscriptionPlanAllowsUp")}{' '}<b>{empCapacity.max}</b>{' '}{tx("a.EmployeesPanel.activeEmployeesYouCurrentlyHave")}{' '}<b>{empCapacity.current} / {empCapacity.max}</b>{' '}{tx("a.EmployeesPanel.seatsAllocated")}</p>
+            <div className="p-3 bg-[#FEF2F2] border border-[#FCA5A5] rounded-md text-[12px] text-[#991B1B]">{tx("a.EmployeesPanel.newEmployeeCreationIsCurrently")}</div>
             <div className="flex items-center justify-end gap-2 pt-2">
-              <Btn onClick={() => setCapacityModalOpen(false)}>Close</Btn>
+              <Btn onClick={() => setCapacityModalOpen(false)}>{tx("a.EmployeesPanel.close")}</Btn>
               <Btn
                 variant="primary"
                 onClick={() => {
@@ -708,9 +706,7 @@ export const EmployeesPanel: React.FC = () => {
                   history.pushState(null, '', '/administration/license');
                   window.dispatchEvent(new PopStateEvent('popstate'));
                 }}
-              >
-                Go to License & Subscription
-              </Btn>
+              >{tx("a.EmployeesPanel.goToLicenseSubscription")}</Btn>
             </div>
           </div>
         </div>
@@ -720,7 +716,7 @@ export const EmployeesPanel: React.FC = () => {
 };
 
 const PreviewRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="flex items-center justify-between gap-3"><span className="text-[#6B6B6B]">{label}</span><span className="font-medium text-[#171717] text-right">{value}</span></div>
+  <div className="flex items-center justify-between gap-3"><span className="text-[#6B6B6B]">{label}</span><span className="font-medium text-[#171717] text-end">{value}</span></div>
 );
 
 const PreviewSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -737,20 +733,20 @@ const AssignRow: React.FC<{ label: string; value: string | null; options: { id: 
     <div>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[#6B6B6B]">{label}</span>
-        {value ? <span className="font-medium text-[#171717] text-right">{value}</span> : (
+        {value ? <span className="font-medium text-[#171717] text-end">{value}</span> : (
           <div className="flex items-center gap-2">
-            <Pill tone="warn">Unassigned</Pill>
-            {canWrite && !open && <button className="text-[11px] underline text-[#171717]" onClick={() => setOpen(true)}>Assign</button>}
+            <Pill tone="warn">{tx("a.EmployeesPanel.unassigned")}</Pill>
+            {canWrite && !open && <button className="text-[11px] underline text-[#171717]" onClick={() => setOpen(true)}>{tx("a.EmployeesPanel.assign")}</button>}
           </div>
         )}
       </div>
       {open && (
         <div className="mt-1.5 flex gap-2">
           <Select autoFocus defaultValue="" onChange={(e) => { if (e.target.value) { onAssign(e.target.value); setOpen(false); } }}>
-            <option value="" disabled>Choose…</option>
-            {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            <option value="" disabled>{tx("a.EmployeesPanel.choose")}</option>
+            {options.map((o) => <option key={o.id} value={o.id}>{tx(o.name)}</option>)}
           </Select>
-          <Btn onClick={() => setOpen(false)}>Cancel</Btn>
+          <Btn onClick={() => setOpen(false)}>{tx("a.EmployeesPanel.cancel")}</Btn>
         </div>
       )}
     </div>
@@ -796,26 +792,26 @@ const AssignmentsSection: React.FC<{ employeeId: string; groupId: string | null 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div className="p-3 rounded bg-[#FAFAF8] border border-[#E5E5E0] space-y-2">
-        <div className="font-semibold text-[12px]">Rotation pattern</div>
+        <div className="font-semibold text-[12px]">{tx("a.EmployeesPanel.rotationPattern")}</div>
         <div className="grid grid-cols-2 gap-2">
-          <Select value={patternId} disabled={!canSchedule} onChange={(e) => { setPatternId(e.target.value); setCrewName(''); }} aria-label="Rotation pattern">
-            <option value="">None</option>{patterns.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          <Select value={patternId} disabled={!canSchedule} onChange={(e) => { setPatternId(e.target.value); setCrewName(''); }} aria-label={tx("a.EmployeesPanel.rotationPattern")}>
+            <option value="">{tx("a.EmployeesPanel.none")}</option>{patterns.data?.map((p) => <option key={p.id} value={p.id}>{tx(p.name)}</option>)}
           </Select>
-          <Select value={crewName} disabled={!canSchedule || !patternId} onChange={(e) => setCrewName(e.target.value)} aria-label="Crew">
-            <option value="">Choose a crew…</option>{pat?.crews.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+          <Select value={crewName} disabled={!canSchedule || !patternId} onChange={(e) => setCrewName(e.target.value)} aria-label={tx("a.EmployeesPanel.crew")}>
+            <option value="">{tx("a.EmployeesPanel.chooseACrew")}</option>{pat?.crews.map((c) => <option key={tx(c.name)} value={tx(c.name)}>{tx(c.name)}</option>)}
           </Select>
-          <Input type="date" value={effFrom} disabled={!canSchedule || !patternId} onChange={(e) => setEffFrom(e.target.value)} aria-label="Effective from" />
-          <Input type="date" value={effTo} disabled={!canSchedule || !patternId} onChange={(e) => setEffTo(e.target.value)} aria-label="Effective to" />
+          <Input type="date" value={effFrom} disabled={!canSchedule || !patternId} onChange={(e) => setEffFrom(e.target.value)} aria-label={tx("a.EmployeesPanel.effectiveFrom")} />
+          <Input type="date" value={effTo} disabled={!canSchedule || !patternId} onChange={(e) => setEffTo(e.target.value)} aria-label={tx("a.EmployeesPanel.effectiveTo")} />
         </div>
-        {canSchedule && <Btn onClick={saveMembership} disabled={busy || (!!patternId && !crewName)}>Save rotation</Btn>}
+        {canSchedule && <Btn onClick={saveMembership} disabled={busy || (!!patternId && !crewName)}>{tx("a.EmployeesPanel.saveRotation")}</Btn>}
       </div>
       <div className="p-3 rounded bg-[#FAFAF8] border border-[#E5E5E0] space-y-2">
-        <div className="font-semibold text-[12px]">Labour-law rule pack override</div>
-        <p className="text-[11px] text-[#6B6B6B]">Otherwise follows their team's, then WFM group's, then the organisation's pack.</p>
-        <Select value={packId} disabled={!canConfig} onChange={(e) => setPackId(e.target.value)} aria-label="Rule pack override">
-          <option value="">No override (inherit)</option>{packs.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <div className="font-semibold text-[12px]">{tx("a.EmployeesPanel.labourLawRulePackOverride")}</div>
+        <p className="text-[11px] text-[#6B6B6B]">{tx("a.EmployeesPanel.otherwiseFollowsTheirTeamS")}</p>
+        <Select value={packId} disabled={!canConfig} onChange={(e) => setPackId(e.target.value)} aria-label={tx("a.EmployeesPanel.rulePackOverride")}>
+          <option value="">{tx("a.EmployeesPanel.noOverrideInherit")}</option>{packs.data?.map((p) => <option key={p.id} value={p.id}>{tx(p.name)}</option>)}
         </Select>
-        {canConfig && <Btn onClick={savePack} disabled={busy}>Save override</Btn>}
+        {canConfig && <Btn onClick={savePack} disabled={busy}>{tx("a.EmployeesPanel.saveOverride")}</Btn>}
       </div>
       {error && <div className="md:col-span-2"><Banner kind="err" onClose={() => setError('')}>{error}</Banner></div>}
     </div>

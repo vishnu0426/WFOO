@@ -11,6 +11,7 @@ import { Banner, Btn, Card, Empty, Field, Input, Pill, Select } from '../forecas
 import { ConnectorDetail, FieldInput } from '../configuration/IntegrationStationPanel';
 import { describeSchedule, NO_SCHEDULE, ScheduleEditor, type ScheduleDraft } from './ScheduleEditor';
 
+import { t as tr, tx } from '../../i18n';
 export type SourceKind = 'PUSH' | 'DATABASE' | 'DATABASE_RELAY' | 'API' | 'FILES';
 export type FeedState = 'WAITING' | 'HEALTHY' | 'LATE' | 'REJECTING' | 'FAILING' | 'PAUSED' | 'NOT_SET_UP' | 'CLOSED';
 export type FeedConnector = {
@@ -43,7 +44,7 @@ export const SourceCard: React.FC<{
   icon: React.ReactNode; kindLabel: string; name: string; state: FeedState; lastData: string | null; schedule?: string; detail?: React.ReactNode; hint?: string | null;
   action: { label: string; onClick: () => void }; selected?: boolean;
 }> = ({ icon, kindLabel, name, state, lastData, schedule, detail, hint, action, selected }) => (
-  <div className={`rounded-lg border p-4 space-y-2 ${selected ? 'border-[#171717] bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white'}`}>
+  <div className={`rounded-lg border p-4 space-y-2 ${selected ? 'border-brand bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white'}`}>
     <div className="flex items-start justify-between gap-2">
       <div className="flex items-center gap-2 min-w-0">
         <span className="w-8 h-8 rounded bg-[#F5F5F2] flex items-center justify-center text-[#525252] shrink-0">{icon}</span>
@@ -52,17 +53,17 @@ export const SourceCard: React.FC<{
       <Pill tone={FEED_TONE[state]}>{FEED_LABEL[state]}</Pill>
     </div>
     <div className="text-[12px] text-[#525252] space-y-0.5">
-      <div>Last data: <span className="font-semibold">{lastData ? `${ago(lastData)}` : 'none yet'}</span>{lastData && <span className="text-[#6B6B6B]"> · {when(lastData)}</span>}</div>
+      <div>{tr("a.HistorySources.lastData")}{' '}<span className="font-semibold">{lastData ? `${ago(lastData)}` : tr("a.HistorySources.noneYet")}</span>{lastData && <span className="text-[#6B6B6B]"> · {when(lastData)}</span>}</div>
       {schedule && <div>{schedule}</div>}
       {detail}
     </div>
-    {hint && <div className="text-[12px] text-[#8F6200] bg-[#FFF5DD] border border-[#E9D9B4] rounded px-2 py-1">Next: {hint}</div>}
-    <div><Btn onClick={action.onClick}>{action.label}</Btn></div>
+    {hint && <div className="text-[12px] text-[#8F6200] bg-[#FFF5DD] border border-[#E9D9B4] rounded px-2 py-1">{tr("a.HistorySources.next", { hint })}</div>}
+    <div><Btn onClick={action.onClick}>{tx(action.label)}</Btn></div>
   </div>
 );
 
 export const connectorCard = (c: FeedConnector, onManage: () => void, selected: boolean, tz: string) => (
-  <SourceCard key={c.id} icon={KIND[c.kind].icon} kindLabel={KIND[c.kind].label} name={c.name} state={c.state} lastData={c.lastReceivedAt} selected={selected}
+  <SourceCard key={c.id} icon={KIND[c.kind].icon} kindLabel={KIND[c.kind].label} name={tx(c.name)} state={c.state} lastData={c.lastReceivedAt} selected={selected}
     schedule={c.scheduleMin ? `${describeSchedule({ scheduleMin: c.scheduleMin, scheduleAt: c.scheduleAt, scheduleDays: c.scheduleDays })}${c.nextRunAt && c.status === 'ACTIVE' ? ` · next ${when(c.nextRunAt)} (${tz})` : ''}` : undefined}
     detail={<>
       {c.state === 'FAILING' && c.lastError && <div className="text-[#B42318] font-semibold">{c.lastError}</div>}
@@ -103,29 +104,29 @@ const Chooser: React.FC<{ catalog: IntegrationCatalog; groups: { id: string; nam
   };
 
   return (
-    <Card title="Add a source of history" sub="What do you have? Pick the one that matches how your phone system or contact centre data is kept." actions={<Btn onClick={onCancel}>Cancel</Btn>}>
+    <Card title={tr("a.HistorySources.addASourceOfHistory")} sub={tr("a.HistorySources.whatDoYouHavePick")} actions={<Btn onClick={onCancel}>{tr("a.HistorySources.cancel")}</Btn>}>
       <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-          <button className="text-left rounded-lg border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] p-4 space-y-1" onClick={onPush}>
-            <div className="flex items-center gap-2 font-semibold text-[14px]"><Radio className="w-5 h-5" />My phone system sends data to you</div>
-            <div className="text-[12px] text-[#6B6B6B]">Nothing to set up here. Your phone system calls our address with each finished interval. The address and a way to test it are under “For your IT team”.</div>
+          <button className="text-start rounded-lg border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] p-4 space-y-1" onClick={onPush}>
+            <div className="flex items-center gap-2 font-semibold text-[14px]"><Radio className="w-5 h-5" />{tr("a.HistorySources.myPhoneSystemSendsData")}</div>
+            <div className="text-[12px] text-[#6B6B6B]">{tr("a.HistorySources.nothingToSetUpHere")}</div>
           </button>
           {CHOICES.map((c) => (
             <button key={c.id} onClick={() => setPicked(c)}
-              className={`text-left rounded-lg border p-4 space-y-1 ${picked?.id === c.id ? 'border-[#171717] bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white hover:bg-[#FAFAF8]'}`}>
-              <div className="flex items-center gap-2 font-semibold text-[14px]">{c.icon}{c.title}</div>
-              <div className="text-[12px] text-[#6B6B6B]">{c.text}</div>
+              className={`text-start rounded-lg border p-4 space-y-1 ${picked?.id === c.id ? 'border-brand bg-[#FAFAF8]' : 'border-[#E5E5E0] bg-white hover:bg-[#FAFAF8]'}`}>
+              <div className="flex items-center gap-2 font-semibold text-[14px]">{c.icon}{tx(c.title)}</div>
+              <div className="text-[12px] text-[#6B6B6B]">{tx(c.text)}</div>
             </button>
           ))}
         </div>
 
         {picked && preset && (
           <div className="border border-[#E5E5E0] rounded-lg p-4 space-y-4">
-            <div className="text-[13px] font-semibold">{picked.title}</div>
+            <div className="text-[13px] font-semibold">{tx(picked.title)}</div>
             {preset.note && <p className="text-[12px] text-[#525252] bg-[#FAFAF8] border border-[#E5E5E0] rounded p-2">{preset.note}</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Nightly call history" /></Field>
-              <Field label="Which group's queues" hint="Leave on all groups unless this source only covers one."><Select value={groupId} onChange={(e) => setGroupId(e.target.value)}><option value="">All groups</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></Field>
+              <Field label={tr("a.HistorySources.name")}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("a.HistorySources.eGNightlyCallHistory")} /></Field>
+              <Field label={tr("a.HistorySources.whichGroupSQueues")} hint={tr("a.HistorySources.leaveOnAllGroupsUnless")}><Select value={groupId} onChange={(e) => setGroupId(e.target.value)}><option value="">{tr("a.HistorySources.allGroups")}</option>{groups.map((g) => <option key={g.id} value={g.id}>{tx(g.name)}</option>)}</Select></Field>
             </div>
             {preset.fields.length > 0 && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -136,15 +137,15 @@ const Chooser: React.FC<{ catalog: IntegrationCatalog; groups: { id: string; nam
                 ))}
               </div>
             )}
-            {preset.fields.length === 0 && <p className="text-[12px] text-[#6B6B6B]">No details to enter. We issue a key when you create it, and your team’s script uses it.</p>}
+            {preset.fields.length === 0 && <p className="text-[12px] text-[#6B6B6B]">{tr("a.HistorySources.noDetailsToEnterWe")}</p>}
             {preset.canPull && (
               <div className="space-y-1">
-                <div className="text-[12px] font-semibold">When should we fetch it?</div>
+                <div className="text-[12px] font-semibold">{tr("a.HistorySources.whenShouldWeFetchIt")}</div>
                 <ScheduleEditor value={schedule} onChange={setSchedule} timezone={session.tenant.timezone} />
-                <p className="text-[12px] text-[#6B6B6B]">It starts once the source is set to Active.</p>
+                <p className="text-[12px] text-[#6B6B6B]">{tr("a.HistorySources.itStartsOnceTheSource")}</p>
               </div>
             )}
-            <Btn variant="primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create source'}</Btn>
+            <Btn variant="primary" disabled={busy} onClick={create}>{busy ? tr("a.HistorySources.creating") : tr("a.HistorySources.createSource")}</Btn>
           </div>
         )}
       </div>
@@ -174,17 +175,17 @@ export const SourcesManager: React.FC<{
       {created && (
         <Banner kind="ok" onClose={() => setCreated(null)}>
           <div className="space-y-1">
-            <div className="font-semibold">“{created.name}” created.{created.apiKey ? ' Save this key now: it will not be shown again.' : ''}</div>
+            <div className="font-semibold">{tr("a.HistorySources.created", { name: created.name })}{created.apiKey ? tr("a.HistorySources.saveThisKeyNowIt") : ''}</div>
             {created.apiKey && <div className="font-mono text-[12px] bg-white/60 rounded px-2 py-1 select-all">{created.apiKey}</div>}
-            {created.apiKey && <div className="text-[12px]">Your team posts to <span className="font-mono">/api/v1/integrations/{created.id}/live</span> (and <span className="font-mono">/backfill</span> for history) with <span className="font-mono">Authorization: Bearer &lt;key&gt;</span>.</div>}
+            {created.apiKey && <div className="text-[12px]">{tr("a.HistorySources.yourTeamPostsTo")}{' '}<span className="font-mono">/api/v1/integrations/{created.id}/live</span>{' '}{tr("a.HistorySources.and")}{' '}<span className="font-mono">/backfill</span>{' '}{tr("a.HistorySources.forHistoryWith")}{' '}<span className="font-mono">{tr("a.HistorySources.authorizationBearerKey")}</span>.</div>}
           </div>
         </Banner>
       )}
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
 
       <div className="flex items-center justify-between">
-        <div className="text-[14px] font-semibold">Where your history comes from</div>
-        {canWrite && !adding && <Btn variant="primary" onClick={() => { setAdding(true); setSelected(''); }}><Plus className="w-3.5 h-3.5" />Add a source</Btn>}
+        <div className="text-[14px] font-semibold">{tr("a.HistorySources.whereYourHistoryComesFrom")}</div>
+        {canWrite && !adding && <Btn variant="primary" onClick={() => { setAdding(true); setSelected(''); }}><Plus className="w-3.5 h-3.5" />{tr("a.HistorySources.addASource")}</Btn>}
       </div>
 
       {adding && catalog.data && (
@@ -196,7 +197,7 @@ export const SourcesManager: React.FC<{
         {phoneCard}
         {connectors.map((c) => connectorCard(c, () => setSelected(selected === c.id ? '' : c.id), selected === c.id, timezone))}
       </div>
-      {connectors.length === 0 && !adding && <Empty title="No other sources yet">Add a database, an API, a folder of files or a script. The direct feed above works without one.</Empty>}
+      {connectors.length === 0 && !adding && <Empty title={tr("a.HistorySources.noOtherSourcesYet")}>{tr("a.HistorySources.addADatabaseAnApi")}</Empty>}
 
       {selected && detail.data && (
         <div id="source-detail">

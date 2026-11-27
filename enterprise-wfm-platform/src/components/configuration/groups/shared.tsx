@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { Banner, Btn, inputCls } from '../../forecasting/ui';
 
+import { t as tr } from '../../../i18n';
 export type Site = { id: string; name: string; code: string; timezone: string; country: string; status?: 'ACTIVE' | 'CLOSED'; regionName?: string | null };
 export type GroupSummary = {
   queues: number; people: number; primaryPeople: number;
@@ -68,14 +69,13 @@ export const Confirm: React.FC<{
         <h3 className="text-[15px] font-semibold text-[#171717]">{title}</h3>
         {children && <div className="text-[13px] text-[#525252] space-y-2">{children}</div>}
         {reason && (
-          <label className="block text-[12px] font-semibold text-[#171717]">Why?
-            <textarea autoFocus className={`${inputCls} mt-1 font-normal h-20`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Recorded in the history with your name" />
+          <label className="block text-[12px] font-semibold text-[#171717]">{tr("a.shared.why")}<textarea autoFocus className={`${inputCls} mt-1 font-normal h-20`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={tr("a.shared.recordedInTheHistoryWith")} />
           </label>
         )}
         {error && <Banner kind="err">{error}</Banner>}
         <div className="flex justify-end gap-2 pt-1">
-          <Btn onClick={onCancel}>Cancel</Btn>
-          <Btn variant="primary" className={danger ? '!bg-[#C84A4A] hover:!bg-[#b04040]' : ''} disabled={blocked} onClick={() => onConfirm(why.trim())}>{busy ? 'Working…' : confirmLabel}</Btn>
+          <Btn onClick={onCancel}>{tr("a.shared.cancel")}</Btn>
+          <Btn variant="primary" className={danger ? '!bg-[#C84A4A] hover:!bg-[#b04040]' : ''} disabled={blocked} onClick={() => onConfirm(why.trim())}>{busy ? tr("a.shared.working") : confirmLabel}</Btn>
         </div>
       </div>
     </div>

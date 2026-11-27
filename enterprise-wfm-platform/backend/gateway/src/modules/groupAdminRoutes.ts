@@ -3,6 +3,7 @@
  * deleted, its people with search and paging, its change history, cloning a group, and creating many groups and queues from one file.
  * Mounted at /config BEFORE the plain group routes, so "/groups/summary" is not read as a group id.
  */
+import { defaultConcurrency } from './channelDefaults.ts';
 import { Router } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '../db.ts';
@@ -157,22 +158,23 @@ groupAdmin.post('/groups/:id/clone', requires('config:write'), async (req, res) 
     let newCode = code(b.name);
     for (let n = 2; await tx.one('SELECT 1 FROM wfm_groups WHERE tenant_id = :t AND code = $1', [newCode]); n++) newCode = `${code(b.name).slice(0, 26)}-${n}`;
     const g = await tx.one<{ id: string }>(
-      `INSERT INTO wfm_groups (tenant_id, name, code, description, timezone, service_level, answer_sec, shrinkage, occupancy_cap, method, patience_sec, blended, model, fte_hours_week, pay_week_start, site_id, manager_id, chat_efficiency, weekend_days)
-       SELECT tenant_id, $2, $3, description, timezone, service_level, answer_sec, shrinkage, occupancy_cap, method, patience_sec, blended, model, fte_hours_week, pay_week_start, site_id, manager_id, chat_efficiency, weekend_days
+      `INSERT INTO wfm_groups (tenant_id, name, code, description, timezone, service_level, answer_sec, shrinkage, occupancy_cap, method, patience_sec, blended, model, fte_hours_week, pay_week_start, site_id, manager_id, chat_efficiency, weekend_days, chat_concurrency, messaging_concurrency, sms_concurrency, deferrable_concurrency, allocation_enabled, allocation_adjust)
+       SELECT tenant_id, $2, $3, description, timezone, service_level, answer_sec, shrinkage, occupancy_cap, method, patience_sec, blended, model, fte_hours_week, pay_week_start, site_id, manager_id, chat_efficiency, weekend_days, chat_concurrency, messaging_concurrency, sms_concurrency, deferrable_concurrency, allocation_enabled, allocation_adjust
        FROM wfm_groups WHERE tenant_id = :t AND id = $1 RETURNING id`, [id, b.name, newCode]);
     const gid = g!.id;
     if (b.shrinkage) await tx.exec('INSERT INTO shrinkage_categories (tenant_id, wfm_group_id, name, pct, sort) SELECT tenant_id, $2, name, pct, sort FROM shrinkage_categories WHERE tenant_id = :t AND wfm_group_id = $1', [id, gid]);
-    if (b.coverage) await tx.exec('INSERT INTO coverage_windows (tenant_id, wfm_group_id, day_of_week, start_slot, end_slot, headcount) SELECT tenant_id, $2, day_of_week, start_slot, end_slot, headcount FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1', [id, gid]);
+    if (b.coverage) await tx.exec('INSERT INTO coverage_windows (tenant_id, wfm_group_id, day_of_week, start_slot, end_slot, headcount, kind) SELECT tenant_id, $2, day_of_week, start_slot, end_slot, headcount, kind FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1', [id, gid]);
     let queues = 0;
     if (b.queues) {
       // queue names and codes are unique across the organisation, so the copy carries the new group's name; aliases stay with the originals
       for (const q of await tx.q<any>('SELECT * FROM queues WHERE tenant_id = :t AND wfm_group_id = $1 ORDER BY name', [id])) {
         let name = `${q.name} (${b.name})`.slice(0, 80), qc = code(name);
         for (let n = 2; await tx.one('SELECT 1 FROM queues WHERE tenant_id = :t AND (lower(name) = lower($1) OR code = $2)', [name, qc]); n++) { name = `${q.name} (${b.name}) ${n}`.slice(0, 80); qc = code(name); }
-        await tx.exec(
+        const copy = await tx.one<{ id: string }>(
           `INSERT INTO queues (tenant_id, wfm_group_id, name, code, channel, aht_default, concurrency, open_slot, close_slot, sla_target_seconds, sla_target_percent, turnaround_hours, skill_id, volume_basis, abandon_repeat_pct)
-           VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+           VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
           [gid, name, qc, q.channel, q.ahtDefault, q.concurrency, q.openSlot, q.closeSlot, q.slaTargetSeconds, q.slaTargetPercent, q.turnaroundHours, q.skillId, q.volumeBasis, q.abandonRepeatPct]);
+        await tx.exec('INSERT INTO queue_skills (tenant_id, queue_id, skill_id, min_proficiency) SELECT tenant_id, $2, skill_id, min_proficiency FROM queue_skills WHERE tenant_id = :t AND queue_id = $1', [q.id, copy!.id]);
         queues++;
       }
     }
@@ -194,10 +196,12 @@ groupAdmin.post('/groups/import', requires('config:write'), async (req, res) => 
     const sites = new Map((await tx.q<any>('SELECT id, name FROM sites WHERE tenant_id = :t')).map((s) => [s.name.toLowerCase(), s.id as string]));
     const haveGroups = new Set((await tx.q<any>('SELECT name FROM wfm_groups WHERE tenant_id = :t')).map((g) => g.name.toLowerCase()));
     const taken = new Set((await tx.q<any>('SELECT lower(a) AS a FROM queues q, LATERAL unnest(ARRAY[q.name, q.code] || q.aliases) AS a WHERE q.tenant_id = :t')).map((r) => r.a as string));
+    const skillIds = new Map((await tx.q<any>('SELECT id, name FROM skills WHERE tenant_id = :t')).map((k) => [k.name.toLowerCase(), k.id as string]));
     const inFile = new Set<string>();
     for (const g of file.groups) {
       if (haveGroups.has(g.name.toLowerCase())) problems.push({ line: g.line, message: `A WFM group named "${g.name}" already exists.` });
       if (g.site && !sites.has(g.site.toLowerCase())) problems.push({ line: g.line, message: `There is no site called "${g.site}". Create the site first, or leave the column empty.` });
+      for (const q of g.queues) for (const k of q.skills) if (!skillIds.has(k.name.toLowerCase())) problems.push({ line: q.line, message: `There is no skill called "${k.name}". Create it under Workforce › Skills first, or take it out of the file.` });
       for (const q of g.queues) for (const n of [q.name, ...q.aliases]) {
         const k = n.toLowerCase();
         if (taken.has(k)) problems.push({ line: q.line, message: `"${n}" is already the name, code or alias of a queue.` });
@@ -218,8 +222,13 @@ groupAdmin.post('/groups/import', requires('config:write'), async (req, res) => 
       for (const q of g.queues) {
         let qc = code(q.name);
         for (let n = 2; await tx.one('SELECT 1 FROM queues WHERE tenant_id = :t AND code = $1', [qc]); n++) qc = `${code(q.name).slice(0, 26)}-${n}`;
-        await tx.exec(`INSERT INTO queues (tenant_id, wfm_group_id, name, code, channel, aht_default, concurrency, aliases) VALUES (:t, $1, $2, $3, $4, $5, $6, $7::text[])`,
-          [row!.id, q.name, qc, q.channel, q.ahtDefault, q.channel === 'CHAT' ? 2 : 1, q.aliases]);
+        const made = await tx.one<{ id: string }>(`INSERT INTO queues (tenant_id, wfm_group_id, name, code, channel, aht_default, concurrency, aliases) VALUES (:t, $1, $2, $3, $4, $5, $6, $7::text[]) RETURNING id`,
+          [row!.id, q.name, qc, q.channel, q.ahtDefault, defaultConcurrency(q.channel), q.aliases]);
+        if (q.skills.length) {
+          const picked = q.skills.map((k) => ({ skillId: skillIds.get(k.name.toLowerCase())!, minProficiency: k.minProficiency }));
+          await tx.exec('INSERT INTO queue_skills (tenant_id, queue_id, skill_id, min_proficiency) SELECT :t, $1, * FROM unnest($2::uuid[], $3::int[])', [made!.id, picked.map((x) => x.skillId), picked.map((x) => x.minProficiency)]);
+          await tx.exec('UPDATE queues SET skill_id = $2::uuid WHERE tenant_id = :t AND id = $1', [made!.id, picked[0].skillId]);
+        }
       }
       await audit(tx, p, req, { action: 'IMPORT', entityType: 'WFM_GROUP', entityId: row!.id, entityName: g.name, diffSummary: `Created from a file with ${g.queues.length} queue${g.queues.length === 1 ? '' : 's'}` });
     }

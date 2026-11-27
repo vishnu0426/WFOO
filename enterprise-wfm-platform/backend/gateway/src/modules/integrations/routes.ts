@@ -15,6 +15,7 @@ import { Router } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { checkPassword, hashPassword } from '../../passwordHash.ts';
 import { z } from 'zod';
+import { connectorProof } from './proof.ts';
 import { raw, withTenant, withWorkspace, type Tx } from '../../db.ts';
 import { me, requires, type Principal } from '../../auth.ts';
 import { audit } from '../../audit.ts';
@@ -70,9 +71,24 @@ integrationsAdmin.get('/', requires('config:read'), async (req, res) => {
   const rows = await withTenant(p.tenantId, (tx) => tx.q<any>(
     `SELECT c.*, c.backfill_through::text AS backfill_through,
             (SELECT count(*)::int FROM integration_event_rules e WHERE e.tenant_id = c.tenant_id AND e.connector_id = c.id AND e.action = 'PENDING') AS pending_rules,
-            (SELECT coalesce(sum(r.rows_ok), 0)::int FROM integration_runs r WHERE r.tenant_id = c.tenant_id AND r.connector_id = c.id AND r.started_at > now() - interval '24 hours') AS rows_24h
+            (SELECT coalesce(sum(r.rows_ok), 0)::int FROM integration_runs r WHERE r.tenant_id = c.tenant_id AND r.connector_id = c.id AND r.started_at > now() - interval '24 hours') AS rows_24h,
+            (SELECT jsonb_build_object(
+                'rowsOk30d', coalesce(sum(r.rows_ok), 0), 'rowsIn30d', coalesce(sum(r.rows_in), 0), 'rowsRejected30d', coalesce(sum(r.rows_rejected), 0),
+                'okRuns30d', count(*) FILTER (WHERE r.status IN ('OK', 'PARTIAL') AND r.rows_ok > 0), 'failedRuns30d', count(*) FILTER (WHERE r.status = 'FAILED'),
+                'lastGoodAt', max(r.started_at) FILTER (WHERE r.status IN ('OK', 'PARTIAL') AND r.rows_ok > 0))
+               FROM integration_runs r WHERE r.tenant_id = c.tenant_id AND r.connector_id = c.id AND r.started_at > now() - interval '30 days') AS run_stats,
+            (SELECT r.status FROM integration_runs r WHERE r.tenant_id = c.tenant_id AND r.connector_id = c.id ORDER BY r.started_at DESC LIMIT 1) AS last_run_status,
+            (SELECT max(r.started_at) FROM integration_runs r WHERE r.tenant_id = c.tenant_id AND r.connector_id = c.id AND r.status IN ('OK', 'PARTIAL') AND r.rows_ok > 0) AS ever_good_at
        FROM integration_connectors c WHERE c.tenant_id = :t AND ($1::uuid IS NULL OR c.wfm_group_id = $1 OR c.wfm_group_id IS NULL) ORDER BY c.name`, [groupId]));
-  res.json(rows.map((r) => ({ ...connectorDto(r), rows24h: r.method === 'STREAM_SUBSCRIBE' ? null : r.rows24h })));      // a stream keeps no per-delivery history, so it has no count to show
+  res.json(rows.map((r) => {
+    const st = r.runStats ?? {};
+    // a live (stream) connector keeps no run history, so its proof is "a real message has arrived and been accepted"
+    const proof = r.method === 'STREAM_SUBSCRIBE'
+      ? (r.lastReceivedAt ? connectorProof({ rowsOk30d: 1, rowsIn30d: 1, rowsRejected30d: 0, okRuns30d: 1, failedRuns30d: 0, lastRunStatus: r.lastError ? 'FAILED' : 'OK', lastGoodAt: r.lastReceivedAt instanceof Date ? r.lastReceivedAt.toISOString() : String(r.lastReceivedAt), lastError: r.lastError ?? null }) : connectorProof({ rowsOk30d: 0, rowsIn30d: 0, rowsRejected30d: 0, okRuns30d: 0, failedRuns30d: 0, lastRunStatus: null, lastGoodAt: null, lastError: null }))
+      : connectorProof({ rowsOk30d: Number(st.rowsOk30d ?? 0), rowsIn30d: Number(st.rowsIn30d ?? 0), rowsRejected30d: Number(st.rowsRejected30d ?? 0), okRuns30d: Number(st.okRuns30d ?? 0), failedRuns30d: Number(st.failedRuns30d ?? 0), lastRunStatus: r.lastRunStatus ?? null,
+          lastGoodAt: r.everGoodAt ? (r.everGoodAt instanceof Date ? r.everGoodAt.toISOString() : String(r.everGoodAt)) : null, lastError: r.lastError ?? null });
+    return { ...connectorDto(r), rows24h: r.method === 'STREAM_SUBSCRIBE' ? null : r.rows24h, proof };
+  }));      // a stream keeps no per-delivery history, so it has no count to show
 });
 
 /** Tries a live (NATS) connector's settings before anything is saved, step by step. Nothing is stored. */
@@ -200,8 +216,10 @@ integrationsAdmin.post('/:id/run', requires('config:write'), async (req, res) =>
   const c = await withTenant(p.tenantId, (tx) => tx.one<any>('SELECT * FROM integration_connectors WHERE tenant_id = :t AND id = $1', [id]));
   if (!c) throw notFound('Connector');
   if (c.status === 'DRAFT') throw bad('Set the connector to Active before running it.');
-  const mode = parse(z.object({ mode: z.enum(['incremental', 'backfill']).optional() }), req.body ?? {}).mode;
-  const out = await runConnector(c, 'MANUAL', { backfill: mode === 'backfill' });
+  const body = parse(z.object({ mode: z.enum(['incremental', 'backfill']).optional(), fromDay: z.string().optional() }), req.body ?? {});
+  const mode = body.mode;
+  if (body.fromDay !== undefined && mode !== 'backfill') throw bad('A start day only applies when loading history.');
+  const out = await runConnector(c, 'MANUAL', { backfill: mode === 'backfill', fromDay: body.fromDay });
   await withTenant(p.tenantId, (tx) => audit(tx, p, req, { action: 'IMPORT', entityType: 'INTEGRATION_CONNECTOR', entityId: id, entityName: c.name, diffSummary: `${out.status}: ${out.message}` }));
   res.json(out);
 });
@@ -293,8 +311,7 @@ integrationsAdmin.post('/:id/field-maps/test', requires('config:read'), async (r
       let skipped = false;
       if (mapped.eventType !== undefined && !state) {
         const rule = await tx.one<any>('SELECT action, state, reason FROM integration_event_rules WHERE tenant_id = :t AND connector_id = $1 AND event_type = $2', [id, String(mapped.eventType)]);
-        if (!rule) issues.push(`Event type '${mapped.eventType}' has never been seen by this connector -- a real message like this would start out PENDING and be dropped until a rule is set under "Event types".`);
-        else if (rule.action === 'PENDING') issues.push(`Event type '${mapped.eventType}' is already PENDING -- messages like this are being dropped right now until a rule is set.`);
+        if (!rule || rule.action === 'PENDING') { state = String(mapped.eventType); notes.push(`Event type '${mapped.eventType}' has no rule yet, so it is stored under that name. Map it under RTA State Mapping and it is judged, including the events already stored.`); }
         else if (rule.action === 'SKIP') { skipped = true; notes.push(`Event type '${mapped.eventType}' is set to be ignored on purpose -- this message is correctly accepted and produces no state change.`); }
         else { state = rule.state ?? undefined; reason = rule.reason ?? reason; }
       }

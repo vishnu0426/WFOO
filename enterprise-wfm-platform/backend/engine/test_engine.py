@@ -155,6 +155,73 @@ def test_staffing_channels():
     assert ("email", 31) not in by
 
 
+def test_messaging_is_staffed_like_live_chat_with_its_own_concurrency():
+    """Messaging holds several conversations at once, like chat, and has its own capacity: more at once means fewer people for the same work."""
+    day = date.today().isoformat()
+    def agents(channel, conc):
+        req = wfm_pb2.StaffingRequest(interval_min=15, shrinkage=0.0)
+        req.params.add(channel=channel, service_level=0.8, answer_sec=30, occupancy_cap=0.85, method="erlang_c", concurrency=conc)
+        req.inputs.add(channel=channel, day=day, slot=40, volume=60, aht_sec=600)
+        return {o.channel: o for o in staffing.staff_intervals(req)}[channel].base
+    one, three, five = agents("messaging", 1), agents("messaging", 3), agents("messaging", 5)
+    assert one > three > five, "more conversations at once needs fewer people"
+    assert agents("messaging", 3) == agents("chat", 3), "same live-text maths as chat when the settings are the same"
+
+
+def test_messaging_and_chat_each_keep_their_own_capacity_in_one_group():
+    day = date.today().isoformat()
+    req = wfm_pb2.StaffingRequest(interval_min=15, shrinkage=0.0)
+    req.params.add(channel="chat", service_level=0.8, answer_sec=30, occupancy_cap=0.85, method="erlang_c", concurrency=2)
+    req.params.add(channel="messaging", service_level=0.8, answer_sec=30, occupancy_cap=0.85, method="erlang_c", concurrency=4)
+    for ch in ("chat", "messaging"):
+        req.inputs.add(channel=ch, day=day, slot=40, volume=60, aht_sec=600)
+    by = {o.channel: o for o in staffing.staff_intervals(req)}
+    assert set(by) == {"chat", "messaging"}
+    assert by["messaging"].base < by["chat"].base, "four at once needs fewer people than two at once for the same work"
+
+
+def test_messaging_is_a_known_channel():
+    from validation import STAFF_CHANNELS
+    assert "messaging" in STAFF_CHANNELS
+
+
+def test_video_is_staffed_like_voice_and_sms_like_live_text():
+    day = date.today().isoformat()
+    def base(channel, conc=1, shrink=0.0):
+        req = wfm_pb2.StaffingRequest(interval_min=15, shrinkage=shrink)
+        req.params.add(channel=channel, service_level=0.8, answer_sec=20, occupancy_cap=0.9, method="erlang_c", concurrency=conc)
+        req.inputs.add(channel=channel, day=day, slot=40, volume=50, aht_sec=420)
+        return {o.channel: o for o in staffing.staff_intervals(req)}[channel].base
+    assert base("video") == base("voice"), "video is one at a time, like a call"
+    assert base("video", conc=4) == base("video"), "concurrency does not apply to video"
+    assert base("sms", conc=1) > base("sms", conc=4), "SMS holds several at once"
+    assert base("sms", conc=3) == base("chat", conc=3) == base("messaging", conc=3)
+
+
+def test_deferrable_items_interleaved_need_fewer_people_and_the_default_changes_nothing():
+    """Email and work items: working several at once shortens the time each takes. At 1 (the default) the result is exactly what it was before the setting existed."""
+    day = date.today().isoformat()
+    def agents(channel, conc, turnaround=0):
+        req = wfm_pb2.StaffingRequest(interval_min=15, shrinkage=0.0)
+        req.params.add(channel=channel, occupancy_cap=0.85, open_slot=32, close_slot=68, concurrency=conc, turnaround_hours=turnaround)
+        req.inputs.add(channel=channel, day=day, slot=-1, volume=400, aht_sec=420)
+        return max(o.base for o in staffing.staff_intervals(req) if o.channel == channel)
+    for ch in ("email", "backoffice"):
+        assert agents(ch, 0) == agents(ch, 1), "unset and 1 are the same"
+        assert agents(ch, 1) > agents(ch, 3) > agents(ch, 5), "more items at once needs fewer people"
+    assert agents("email", 1, turnaround=4) > agents("email", 3, turnaround=4), "also for a reply-within target"
+
+
+def test_one_pool_for_voice_video_and_text_when_blended():
+    day = date.today().isoformat()
+    req = wfm_pb2.StaffingRequest(interval_min=15, shrinkage=0.0, blend=True)
+    for ch, conc in (("voice", 1), ("video", 1), ("chat", 2), ("sms", 4)):
+        req.params.add(channel=ch, service_level=0.8, answer_sec=20, occupancy_cap=0.9, method="erlang_c", concurrency=conc)
+        req.inputs.add(channel=ch, day=day, slot=40, volume=20, aht_sec=300)
+    out = staffing.staff_intervals(req)
+    assert len(out) == 1 and out[0].channel == "voice+chat" and out[0].base > 0
+
+
 def test_backoffice_turnaround_smoothing():
     """Back office with a same-day (or unset) turnaround target staffs each day for its own volume, exactly like
     email always has. A turnaround target longer than a day spreads a volume spike's required capacity across the

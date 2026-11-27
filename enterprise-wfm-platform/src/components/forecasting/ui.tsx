@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { HelpTip } from '../common/HelpTip';
 import type { HelpTopic } from '../../help/glossary';
 
+import { t as tx } from '../../i18n';
 /** Hints and subtitles longer than this move behind an info icon, so screens stay clean. Short or live text stays visible. */
 export const LONG_HINT = 60;
 const isLong = (t: unknown): t is string => typeof t === 'string' && t.length > LONG_HINT;
@@ -58,7 +59,7 @@ export const Banner: React.FC<{ kind: 'ok' | 'err' | 'info' | 'warn'; children: 
   <div className={`flex items-start justify-between gap-3 text-[13px] rounded px-3.5 py-2.5 border ${
     kind === 'ok' ? PILL.good : kind === 'err' ? PILL.bad : kind === 'warn' ? PILL.warn : PILL.info}`}>
     <div>{children}</div>
-    {onClose && <button onClick={onClose} className="text-[12px] underline shrink-0">Dismiss</button>}
+    {onClose && <button onClick={onClose} className="text-[12px] underline shrink-0">{tx("a.ui.dismiss")}</button>}
   </div>
 );
 
@@ -80,7 +81,7 @@ export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { var
   <button
     {...rest}
     className={`px-3 py-1.5 rounded text-[12px] font-semibold shadow-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-      variant === 'primary' ? 'bg-[#171717] hover:bg-[#333333] text-white'
+      variant === 'primary' ? 'bg-brand hover:bg-brand-hover text-white'
         : variant === 'success' ? 'bg-[#2F7D5A] hover:bg-[#276b4d] text-white'
           : 'border border-[#E5E5E0] bg-[#FFFFFF] hover:bg-[#FAFAF8] text-[#171717]'} ${className}`}
   />
@@ -90,7 +91,7 @@ export const Seg: React.FC<{ options: { id: string; label: string }[]; value: st
   <div className="flex items-center text-[12px] border border-[#E5E5E0] rounded bg-[#FAFAF8] p-0.5">
     {options.map((o) => (
       <button key={o.id} onClick={() => onChange(o.id)}
-        className={`px-2.5 py-1 rounded font-medium transition-colors ${value === o.id ? 'bg-[#171717] text-white' : 'text-[#525252]'}`}>{o.label}</button>
+        className={`px-2.5 py-1 rounded font-medium transition-colors ${value === o.id ? 'bg-brand text-white' : 'text-[#525252]'}`}>{o.label}</button>
     ))}
   </div>
 );
@@ -127,9 +128,9 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({ c
 
 export const Table: React.FC<{ head: React.ReactNode[]; children: React.ReactNode; right?: number[] }> = ({ head, children, right = [] }) => (
   <div className="overflow-x-auto border border-[#E5E5E0] rounded-lg">
-    <table className="w-full text-left text-[13px]">
+    <table className="w-full text-start text-[13px]">
       <thead className="bg-[#FAFAF8] text-[#6B6B6B] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
-        <tr>{head.map((h, i) => <th key={i} className={`p-3 ${right.includes(i) ? 'text-right' : ''}`}>{h}</th>)}</tr>
+        <tr>{head.map((h, i) => <th key={i} className={`p-3 ${right.includes(i) ? 'text-end' : ''}`}>{h}</th>)}</tr>
       </thead>
       <tbody className="divide-y divide-[#E5E5E0] text-[#171717]">{children}</tbody>
     </table>

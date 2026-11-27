@@ -20,12 +20,15 @@
     --color-critical-bg: #fcebec;
     --color-info: #4f6f8f;
     --color-info-bg: #edf3f8;
+    /* the organisation's brand colour: main buttons, selected tabs and focus rings. Defaults are today's black; an organisation's theme overrides them (see services/theme.ts) */
+    --brand: #171717;
+    --brand-hover: #333333;
   }
 
   body {
     background-color: #ffffff;
     color: #171717;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
+    font-family: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -57,6 +60,8 @@
  * The reference's "every border uses --color-border" rule is scoped to .ref-ui so the other screens are untouched.
  */
 @theme inline {
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
@@ -158,3 +163,49 @@
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
 }
+
+/* An organisation can choose the system font instead of Inter: set on the page by the theme. */
+:root[data-font='system'] body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/*
+ * Dark mode, high contrast, text size and extra fonts. Every rule here is scoped to an attribute the theme sets on <html> (data-mode, data-contrast, data-size, data-font), so with
+ * none of them set this block changes nothing and the look is today's. The per-class colours are in themeOverrides.css (generated: scripts/make-theme-css.ts).
+ */
+:root {
+  --on-brand: #ffffff;                 /* text on a button in the brand colour */
+  --chart-grid: #e8e8e3; --chart-axis: #737373; --chart-surface: #ffffff; --chart-baseline: #dbdbd6; --chart-bars: #e5e5e0; --chart-range: #edf3f8;
+  --grid-fg: #171717; --grid-bg: #ffffff; --grid-border: #e5e5e0; --grid-header-bg: #fafaf8; --grid-header-fg: #737373; --grid-hover: #fafaf8;
+  --hc-focus: #000000;
+}
+:root[data-mode='dark'] {
+  color-scheme: dark;
+  --bg-primary: #121212; --surface-primary: #121212; --surface-secondary: #1a1a19; --surface-subtle: #20201f; --border-subtle: #2c2c2a; --border-strong: #3b3b38;
+  --text-primary: #e3e3e3; --text-secondary: #b3b3b3; --text-muted: #9a9a9a; --text-disabled: #6b6b6b;
+  --color-success: #7fcaa4; --color-success-bg: #14281f; --color-warning: #e0b95c; --color-warning-bg: #2c2410; --color-critical: #e88a8a; --color-critical-bg: #2c1717; --color-info: #8fb0cf; --color-info-bg: #16232f;
+  --background: oklch(0.17 0 0); --foreground: oklch(0.93 0 0); --surface: oklch(0.2 0.004 90); --surface-subtle: oklch(0.23 0.004 90);
+  --card: oklch(0.19 0 0); --card-foreground: oklch(0.93 0 0); --popover: oklch(0.22 0 0); --popover-foreground: oklch(0.93 0 0);
+  --primary-foreground: oklch(0.2 0 0); --secondary: oklch(0.25 0.004 90); --secondary-foreground: oklch(0.93 0 0);
+  --muted: oklch(0.25 0.004 90); --muted-foreground: oklch(0.74 0 0); --subtle-foreground: oklch(0.67 0 0); --accent: oklch(0.26 0.004 90); --accent-foreground: oklch(0.93 0 0);
+  --destructive: oklch(0.72 0.15 22); --destructive-foreground: oklch(0.2 0 0); --border: oklch(0.3 0.004 90); --border-strong: oklch(0.38 0.004 90); --input: oklch(0.3 0.004 90);
+  --success: oklch(0.78 0.1 158); --success-bg: oklch(0.26 0.04 158); --warning: oklch(0.8 0.12 85); --warning-bg: oklch(0.28 0.05 85);
+  --critical: oklch(0.72 0.15 22); --critical-bg: oklch(0.27 0.05 20); --info: oklch(0.75 0.07 245); --info-bg: oklch(0.26 0.03 245); --chart-1: oklch(0.92 0 0);
+  --chart-grid: #2c2c2a; --chart-axis: #9a9a9a; --chart-surface: #121212; --chart-baseline: #4a4a47; --chart-bars: #2c2c2a; --chart-range: #16232f;
+  --grid-fg: #e3e3e3; --grid-bg: #121212; --grid-border: #2c2c2a; --grid-header-bg: #1a1a19; --grid-header-fg: #9a9a9a; --grid-hover: #1a1a19;
+  --hc-focus: #ffffff;
+}
+:root[data-mode='dark'] body { background-color: #121212; color: #e3e3e3; }
+:root[data-mode='dark'] ::-webkit-scrollbar-track { background: #1a1a19; }
+:root[data-mode='dark'] ::-webkit-scrollbar-thumb { background: #3b3b38; }
+:root[data-mode='dark'] ::-webkit-scrollbar-thumb:hover { background: #5a5a56; }
+/* a button in the brand colour: its text follows the brand (near-black on the light brand dark mode uses, white on a dark one) */
+:root[data-mode='dark'] .bg-brand, :root[data-mode='dark'] .bg-brand .text-white { color: var(--on-brand); }
+:root[data-mode='dark'] img[data-keep-light] { background: #ffffff; border-radius: 4px; }
+/* high contrast: a thick, plain focus ring on everything that can be focused */
+:root[data-contrast='high'] :focus-visible { outline: 3px solid var(--hc-focus); outline-offset: 2px; }
+
+/* extra fonts an organisation (or a person) can choose */
+:root[data-font='source-sans'] body { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+:root[data-font='atkinson'] body { font-family: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+:root[data-font='noto'] body { font-family: 'Noto Sans Variable', 'Noto Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }

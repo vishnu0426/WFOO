@@ -18,6 +18,7 @@ import backends
 import forecasting
 import scheduling
 import simulation
+import multiskill
 import staffing
 import validator
 import observe
@@ -165,6 +166,17 @@ class Engine(wfm_pb2_grpc.EngineServicer):
             too_big = len(request.intervals) > 96 * 60 or request.replications > validation.MAX_SIM_REPLICATIONS
             context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED if too_big else grpc.StatusCode.INVALID_ARGUMENT, str(e))
         return simulation.run(request)
+
+    @counted
+    def MultiSkill(self, request, context):
+        refuse_if_late(context)
+        try:
+            r = multiskill.requirement(
+                [{"calls_per_hour": q.calls_per_hour, "aht_sec": q.aht_sec, "answer_sec": q.answer_sec, "target_sl": q.target_sl} for q in request.queues],
+                [{"queues": list(g.queues), "weight": g.weight} for g in request.groups], seed=request.seed or 11)
+        except ValueError as e:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(e))
+        return wfm_pb2.MultiSkillResponse(split=r["split"], pooled=r["pooled"], multi_skill=r["multi_skill"], efficiency=r["efficiency"], service_level=r["service_level"])
 
     @counted
     def Schedule(self, request, context):

@@ -15,12 +15,15 @@ import { Metric, Section } from "../wfm/app-shell";
 import { Notice, RefScope, RefTable, Segmented } from "./RefScope";
 import { PoolingSection } from "./PoolingSection";
 import { HeadcountPlanSection } from "./HeadcountPlanSection";
+import { CapacityPlanSection } from "./CapacityPlanSection";
+import { QueueAllocationSection } from "./QueueAllocationSection";
 
+import { t as tx } from '../../i18n';
 type Period = { period: string; days: number; volume: number; workloadHours: number; agentHours: number; fte: number; peakFte: number };
-type Capacity = { version: VersionMeta; factor: number; fteHoursWeek: number; shrinkage: number; headcount: { people: number; fte: number }; shrinkageSource: ShrinkageSource; periods: Period[] };
+type Capacity = { version: VersionMeta; factor: number; fteHoursWeek: number; shrinkage: number; headcount: { people: number; fte: number }; allocationPlan?: { pooledFte: number; splitFte: number; adjustedFte: number; sharedShare: number; efficiency?: number | null } | null; shrinkageSource: ShrinkageSource; periods: Period[] };
 type Summaries = Record<string, { schedule: { name: string; coverage: number | null } | null }>;
 
-const FILL: Record<Step["tone"], string> = { neutral: "#94A3B8", add: "#B9C3D0", total: CHART.forecast, have: "#171717", over: "#B7791F", short: "#C84A4A", ok: "#2F7D5A" };
+const FILL: Record<Step["tone"], string> = { neutral: "#94A3B8", add: "#B9C3D0", total: CHART.forecast, have: "var(--brand)", over: "#B7791F", short: "#C84A4A", ok: "#2F7D5A" };
 const POSITION = {
   OVER: { box: "border-[#B7791F] bg-[#FFF8EB] text-[#7A5210]", word: "Over-staffed" },
   SHORT: { box: "border-[#C84A4A] bg-[#FDF2F2] text-[#9B2C2C]", word: "Short-staffed" },
@@ -30,8 +33,8 @@ const POSITION = {
 export function CapacitySection() {
   const [grain, setGrain] = useState("month");
   return (
-    <RefScope crumb="Staffing" title="Staffing" description="People needed over weeks and months, set against the people you have."
-      actions={<Segmented options={[{ id: "week", label: "Weekly" }, { id: "month", label: "Monthly" }]} value={grain} onChange={setGrain} />}
+    <RefScope crumb="Staffing" title={tx("a.CapacitySection.staffing")} description={tx("a.CapacitySection.peopleNeededOverWeeksAnd")}
+      actions={<Segmented options={[{ id: "week", label: tx("a.CapacitySection.weekly") }, { id: "month", label: tx("a.CapacitySection.monthly") }]} value={grain} onChange={setGrain} />}
       emptyHint="Create a long-term forecast in Forecast Builder to plan capacity.">
       {(version) => <Body version={version} grain={grain} />}
     </RefScope>
@@ -39,7 +42,7 @@ export function CapacitySection() {
 }
 
 function Body({ version, grain }: { version: { id: string; name: string; rev: number }; grain: string }) {
-  const { group, go } = useForecast();
+  const { group, go, can } = useForecast();
   const cap = useApi<Capacity>(`/forecast/versions/${version.id}/capacity?grain=${grain}`, [version.rev]);
   const sums = useApi<Summaries>("/config/groups/summary");
   const d = cap.data;
@@ -53,6 +56,9 @@ function Body({ version, grain }: { version: { id: string; name: string; rev: nu
   return (
     <>
       {cap.error && <Notice kind="err">{cap.error}</Notice>}
+      {d?.allocationPlan && (
+        <div className="mx-6 mt-4 rounded-md border border-[var(--brand)] bg-surface px-4 py-3 text-[13px]" data-testid="allocation-planned">{tx("a.CapacitySection.peopleNeededHereArePlanned")}{' '}{dec(d.allocationPlan.adjustedFte, 1)}{' '}{tx("a.CapacitySection.fteInsteadOf")}{' '}{dec(d.allocationPlan.pooledFte, 1)}{' '}{tx("a.CapacitySection.fteWithEveryoneSharedSkills")}{' '}{Math.round((d.allocationPlan.efficiency ?? 0) * 100)}{tx("a.CapacitySection.ofTheWayFromShared")}{' '}{dec(d.allocationPlan.splitFte, 1)}{' '}{tx("a.CapacitySection.fteSwitchItOffUnder")}</div>
+      )}
       {cap.loading && !d && <div className="p-6"><Waiting what="the capacity plan" shape="table" reload={cap.reload} /></div>}
       {d && build && pos && (
         <>
@@ -64,18 +70,18 @@ function Body({ version, grain }: { version: { id: string; name: string; rev: nu
             </div>
             <p className="mt-1 max-w-4xl text-[14px]" data-testid="position-story">{storySentence({ gap: build.gap, need: build.need, haveFte: d.headcount.fte, people: d.headcount.people, coveragePct: coverage })}</p>
             {coverage !== null && coverage < 95 && (
-              <div className="mt-2"><button type="button" className="text-[13px] font-medium underline" onClick={() => go("schedule-quality", "scheduling")}>See where the schedule falls short</button></div>)}
+              <div className="mt-2"><button type="button" className="text-[13px] font-medium underline" onClick={() => go("schedule-quality", "scheduling")}>{tx("a.CapacitySection.seeWhereTheScheduleFalls")}</button></div>)}
           </div>
 
           <div className="mt-5 grid grid-cols-2 divide-x divide-y border-y md:grid-cols-4 md:divide-y-0">
-            <Metric label="People needed (average)" value={dec(build.need, 1)} hint="Full-time equivalents" />
-            <Metric label={`Busiest ${unit}`} value={dec(peak > 0 ? Math.max(...d.periods.map((p) => p.fte)) : 0, 1)} hint={`Busiest day ${dec(peak, 1)} FTE`} />
-            <Metric label="People you have" value={dec(d.headcount.fte, 1)} hint={`${int(d.headcount.people)} active ${d.headcount.people === 1 ? "person" : "people"}, ${group?.fteHoursWeek ?? 40} h = 1 FTE`} />
-            <Metric label="Gap" value={build.gap.state === "BALANCED" ? "About right" : `${build.gap.gapFte > 0 ? "+" : "−"}${dec(Math.abs(build.gap.gapFte), 1)}`} tone={build.gap.state === "OVER" ? "warning" : build.gap.state === "SHORT" ? "critical" : "success"} delta={build.gap.state === "OVER" ? "More than needed" : build.gap.state === "SHORT" ? "Fewer than needed" : undefined} />
+            <Metric label={tx("a.CapacitySection.peopleNeededAverage")} value={dec(build.need, 1)} hint={tx("a.CapacitySection.fullTimeEquivalents")} />
+            <Metric label={tx("a.CapacitySection.busiest", { unit })} value={dec(peak > 0 ? Math.max(...d.periods.map((p) => p.fte)) : 0, 1)} hint={`Busiest day ${dec(peak, 1)} FTE`} />
+            <Metric label={tx("a.CapacitySection.peopleYouHave")} value={dec(d.headcount.fte, 1)} hint={`${int(d.headcount.people)} active ${d.headcount.people === 1 ? "person" : "people"}, ${group?.fteHoursWeek ?? 40} h = 1 FTE`} />
+            <Metric label={tx("a.CapacitySection.gap")} value={build.gap.state === "BALANCED" ? "About right" : `${build.gap.gapFte > 0 ? "+" : "−"}${dec(Math.abs(build.gap.gapFte), 1)}`} tone={build.gap.state === "OVER" ? "warning" : build.gap.state === "SHORT" ? "critical" : "success"} delta={build.gap.state === "OVER" ? "More than needed" : build.gap.state === "SHORT" ? "Fewer than needed" : undefined} />
           </div>
 
-          <Section title="From workload to people needed">
-            <p className="max-w-4xl px-6 pb-2 text-[13px] text-muted-foreground">The workload in people, plus the extra agents the service level needs on top of it, plus what shrinkage takes away from paid time. That is the people needed, set against the people you have.</p>
+          <Section title={tx("a.CapacitySection.fromWorkloadToPeopleNeeded")}>
+            <p className="max-w-4xl px-6 pb-2 text-[13px] text-muted-foreground">{tx("a.CapacitySection.theWorkloadInPeoplePlus")}</p>
             <div className="h-72 px-4" data-testid="waterfall">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={build.steps} margin={{ top: 24, right: 16, bottom: 0, left: 0 }}>
@@ -92,13 +98,13 @@ function Body({ version, grain }: { version: { id: string; name: string; rev: nu
               </ResponsiveContainer>
             </div>
             <div className="space-y-1 px-6 pb-5 pt-2 text-[12px] text-muted-foreground" data-testid="assumptions">
-              <p data-testid="shrinkage-source"><span className="font-medium text-foreground">Shrinkage {dec(d.shrinkageSource.effectivePct, 0)}%</span> — {shrinkageNote(d.shrinkageSource).replace(/^[\d.]+% /, "")}{" "}
-                <button type="button" className="underline" onClick={() => go("wfm-groups", "configuration")}>Change it on WFM Groups</button></p>
-              <p><span className="font-medium text-foreground">Service-level buffer ×{dec(d.factor, 2)}</span> — the extra agents beyond the plain workload that answering calls in time needs. Full-time is {d.fteHoursWeek} hours a week.</p>
+              <p data-testid="shrinkage-source"><span className="font-medium text-foreground">{tx("a.CapacitySection.shrinkage")}{' '}{dec(d.shrinkageSource.effectivePct, 0)}%</span> — {shrinkageNote(d.shrinkageSource).replace(/^[\d.]+% /, "")}{" "}
+                <button type="button" className="underline" onClick={() => go("wfm-groups", "configuration")}>{tx("a.CapacitySection.changeItOnWfmGroups")}</button></p>
+              <p><span className="font-medium text-foreground">{tx("a.CapacitySection.serviceLevelBuffer")}{dec(d.factor, 2)}</span>{' '}{tx("a.CapacitySection.theExtraAgentsBeyondThe", { fteHoursWeek: d.fteHoursWeek })}</p>
             </div>
           </Section>
 
-          <Section title="People needed over time">
+          <Section title={tx("a.CapacitySection.peopleNeededOverTime")}>
             {rows.length > 1 ? (
               <div className="h-64 px-4 pb-6" data-testid="trend-chart">
                 <ResponsiveContainer width="100%" height="100%">
@@ -114,29 +120,31 @@ function Body({ version, grain }: { version: { id: string; name: string; rev: nu
                 </ResponsiveContainer>
               </div>
             ) : (
-              <p className="px-6 pb-6 text-[14px]" data-testid="one-period">{rows[0] ? `${rows[0].period}: ${dec(rows[0].fte, 1)} people needed on average, ${dec(rows[0].peakFte, 1)} on the busiest day.` : "This forecast has no periods."}</p>
+              <p className="px-6 pb-6 text-[14px]" data-testid="one-period">{rows[0] ? `${rows[0].period}: ${dec(rows[0].fte, 1)} people needed on average, ${dec(rows[0].peakFte, 1)} on the busiest day.` : tx("a.CapacitySection.thisForecastHasNoPeriods")}</p>
             )}
           </Section>
 
-          <Section title={grain === "month" ? "Monthly detail" : "Weekly detail"}>
+          <Section title={grain === "month" ? tx("a.CapacitySection.monthlyDetail") : tx("a.CapacitySection.weeklyDetail")}>
             <RefTable right={[1, 2, 3, 4, 5, 6]} head={[grain === "month" ? "Month" : "Week starting", "Days", "Contacts", "Workload hours", "Agent hours", "People needed (FTE)", "Busiest day (FTE)"]}>
               {d.periods.map((p) => (
                 <tr key={p.period} className="border-b hover:bg-surface">
                   <td className="px-6 py-3 font-medium">{p.period}</td>
-                  <td className="px-6 py-3 text-right">{p.days}</td>
-                  <td className="px-6 py-3 text-right">{int(p.volume)}</td>
-                  <td className="px-6 py-3 text-right">{int(p.workloadHours)}</td>
-                  <td className="px-6 py-3 text-right">{int(p.agentHours)}</td>
-                  <td className="px-6 py-3 text-right font-semibold">{dec(p.fte, 1)}</td>
-                  <td className="px-6 py-3 text-right">{dec(p.peakFte, 1)}</td>
+                  <td className="px-6 py-3 text-end">{p.days}</td>
+                  <td className="px-6 py-3 text-end">{int(p.volume)}</td>
+                  <td className="px-6 py-3 text-end">{int(p.workloadHours)}</td>
+                  <td className="px-6 py-3 text-end">{int(p.agentHours)}</td>
+                  <td className="px-6 py-3 text-end font-semibold">{dec(p.fte, 1)}</td>
+                  <td className="px-6 py-3 text-end">{dec(p.peakFte, 1)}</td>
                 </tr>
               ))}
             </RefTable>
           </Section>
+          <QueueAllocationSection versionId={version.id} rev={version.rev} />
           {group && <HeadcountPlanSection groupId={group.id} versionId={version.id} rev={version.rev} />}
+          {group && <CapacityPlanSection groupId={group.id} versionId={version.id} rev={version.rev} canWrite={can("workforce:write")} />}
         </>
       )}
-      {d && !build && <p className="px-6 py-5 text-[13px] text-muted-foreground">This forecast has no days to plan against.</p>}
+      {d && !build && <p className="px-6 py-5 text-[13px] text-muted-foreground">{tx("a.CapacitySection.thisForecastHasNoDays")}</p>}
       <PoolingSection />
     </>
   );

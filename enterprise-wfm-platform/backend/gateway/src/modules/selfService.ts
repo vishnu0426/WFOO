@@ -19,12 +19,14 @@ import { assertCapacity } from './licensing/service.ts';
 import { dropCache, publish } from '../infra.ts';
 import { notify, usersOf } from '../notify.ts';
 import { addDays, loadGroup, todayIn } from './forecast/service.ts';
+import { queueAbsence } from './hrSync.ts';
 import { hhmm } from './workforceRoutes.ts';
 import { reconcileForEmployee } from './rotations.ts';
 import { payWeekFloor, payWeekFor } from './payWeek.ts';
 import { joinedUnpaidMeal, TPL_JOIN_COLS } from './templateRules.ts';
 import { ruleVerdict } from './timeOffRules.ts';
 import { ledgerBalances } from './leaveLedger.ts';
+import { shiftOnClock } from './shiftZone.ts';
 
 export const selfService = Router();   // mounted at /me
 export const selfAdmin = Router();     // mounted at /self-service (policy and logins, for managers)
@@ -173,12 +175,13 @@ export async function whoAmI(tx: Tx, p: Principal): Promise<Me> {
   if (!emp) throw notFound('Employee');
   const group = emp.primaryGroupId ? await loadGroup(tx, emp.primaryGroupId).catch(() => null) : null;
   const tz = emp.timezone || group?.timezone || 'UTC';
-  return { userId: p.userId, employeeId: emp.id, emp, group, today: todayIn(tz), tz };
+  // the schedule is built on the group's clock, so "today" is that day; someone working across zones sees their own clock beside each shift (shiftOnClock)
+  return { userId: p.userId, employeeId: emp.id, emp, group, today: todayIn(group?.timezone || tz), tz };
 }
 
 const days = (from: string, to: string) => { const o: string[] = []; for (let d = from; d <= to && o.length < 400; d = addDays(d, 1)) o.push(d); return o; };
 const shiftDto = (s: any) => ({ id: s.id, day: s.day, startTime: hhmm(s.startSlot), endTime: hhmm(s.startSlot + s.lengthSlots), overnight: s.startSlot + s.lengthSlots > 96, startSlot: s.startSlot, lengthSlots: s.lengthSlots, paidHours: (s.lengthSlots - joinedUnpaidMeal(s, s.lengthSlots)) / 4,
-  template: s.templateName ?? null, schedule: s.versionName, versionId: s.versionId, activities: (s.activities ?? []).map((a: any) => ({ ...a, startTime: hhmm(a.startSlot), endTime: hhmm(a.startSlot + a.slots) })) });
+  template: s.templateName ?? null, schedule: s.versionName, versionId: s.versionId, zone: s.groupTz ?? null, onYourClock: shiftOnClock(s.day, s.startSlot, s.lengthSlots, s.groupTz, s.personTz), activities: (s.activities ?? []).map((a: any) => ({ ...a, startTime: hhmm(a.startSlot), endTime: hhmm(a.startSlot + a.slots) })) });
 
 /** Which days in [from,to] fall inside a published schedule for any group this employee is eligible for -- not just
  * their primary group, since a shift can be published under any group they're eligible for (Alvin's own shifts, for
@@ -213,8 +216,8 @@ function colorShift<T extends { activities: { type: string }[] }>(shift: T, colo
 
 export async function myShifts(tx: Tx, employeeId: string, from: string, to: string) {
   return (await tx.q<any>(
-    `SELECT s.id, s.day::text AS day, s.start_slot, s.length_slots, s.activities, s.version_id, t.name AS template_name, ${TPL_JOIN_COLS}, v.name AS version_name
-     FROM schedule_shifts s JOIN schedule_versions v ON v.id = s.version_id LEFT JOIN shift_templates t ON t.id = s.template_id
+    `SELECT s.id, s.day::text AS day, s.start_slot, s.length_slots, s.activities, s.version_id, t.name AS template_name, ${TPL_JOIN_COLS}, v.name AS version_name, g.timezone AS group_tz, e.timezone AS person_tz
+     FROM schedule_shifts s JOIN schedule_versions v ON v.id = s.version_id JOIN wfm_groups g ON g.id = v.wfm_group_id JOIN employees e ON e.id = s.employee_id LEFT JOIN shift_templates t ON t.id = s.template_id
      WHERE s.tenant_id = :t AND v.status = 'PUBLISHED' AND (v.publish_through IS NULL OR s.day <= v.publish_through) AND s.employee_id = $1 AND s.day >= $2::date AND s.day <= $3::date ORDER BY s.day, s.start_slot`, [employeeId, from, to])).map(shiftDto);
 }
 
@@ -363,7 +366,10 @@ selfService.post('/time-off', requires('self:use'), async (req, res) => {
       [w.employeeId, b.type, b.startDate, b.endDate, b.reason, status, a.auto ? 'Automatic approval' : null, a.auto ? new Date().toISOString() : null, a.auto, a.auto ? 'Within the notice, balance and cover rules' : a.reasons.join(' ')]))!.id;
     const row = (await tx.q<any>(`${OWN_SQL} AND o.id = $2`, [w.employeeId, id]))[0];
     await audit(tx, p, req, { action: 'CREATE', entityType: 'TIME_OFF', entityId: id, entityName: `${w.emp.firstName} ${w.emp.lastName}`, reason: b.reason || undefined, after: { ...toDto(row), source: 'SELF' }, diffSummary: `${b.type.toLowerCase()} ${b.startDate} to ${b.endDate}: ${a.auto ? 'approved automatically' : 'sent for approval'}` });
-    if (a.auto) await reconcileForEmployee(tx, p, req, w.employeeId);
+    if (a.auto) {
+      await reconcileForEmployee(tx, p, req, w.employeeId);
+      await queueAbsence(tx, p, 'CREATE', { id, employeeId: w.employeeId, employeeName: `${w.emp.firstName} ${w.emp.lastName}`, type: b.type, startDate: b.startDate, endDate: b.endDate });      // approved on the spot: the HR system is told too
+    }
     if (!a.auto) {
       const managers = (await approvalAudience(tx, w.employeeId)).users;       // the team's supervisors first, else the managers
       publish(p.tenantId, ['timeoff', 'requested'], { id, employeeId: w.employeeId, employee: `${w.emp.firstName} ${w.emp.lastName}`, type: b.type, startDate: b.startDate, endDate: b.endDate });
@@ -386,6 +392,7 @@ selfService.post('/time-off/:id/cancel', requires('self:use'), async (req, res) 
     await tx.exec(`UPDATE time_off SET status = 'CANCELLED', decided_by = $2, decided_at = now() WHERE tenant_id = :t AND id = $1`, [id, `${w.emp.firstName} ${w.emp.lastName}`]);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'TIME_OFF', entityId: id, entityName: `${w.emp.firstName} ${w.emp.lastName}`, before: { status: cur.status }, after: { status: 'CANCELLED' }, diffSummary: 'cancelled by the employee' });
     await reconcileForEmployee(tx, p, req, w.employeeId);
+    if (cur.status === 'APPROVED') await queueAbsence(tx, p, 'CANCEL', { id, employeeId: w.employeeId, employeeName: `${w.emp.firstName} ${w.emp.lastName}`, type: cur.type, startDate: cur.startDay, endDate: cur.endDay });
     return toDto((await tx.q<any>(`${OWN_SQL} AND o.id = $2`, [w.employeeId, id]))[0]);
   });
   await dropCache(p.tenantId, 'sched:*');

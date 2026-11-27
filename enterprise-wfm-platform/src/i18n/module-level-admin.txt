@@ -1,0 +1,324 @@
+src\components\admin\LicenseSubscriptionView.tsx: Forecasting
+src\components\admin\LicenseSubscriptionView.tsx: Scheduling
+src\components\admin\LicenseSubscriptionView.tsx: Intraday & RTA
+src\components\admin\LicenseSubscriptionView.tsx: Real-time adherence
+src\components\admin\LicenseSubscriptionView.tsx: Time off
+src\components\admin\LicenseSubscriptionView.tsx: Shift bidding and swaps
+src\components\admin\LicenseSubscriptionView.tsx: Employee self-service
+src\components\admin\LicenseSubscriptionView.tsx: Reporting
+src\components\admin\LicenseSubscriptionView.tsx: AI assistant
+src\components\configuration\ConfigurationView.tsx: Organisation
+src\components\configuration\ConfigurationView.tsx: WFM Groups
+src\components\configuration\ConfigurationView.tsx: Activity Definitions
+src\components\configuration\ConfigurationView.tsx: Scheduling Rules
+src\components\configuration\ConfigurationView.tsx: Work Calendar
+src\components\configuration\ConfigurationView.tsx: Integration Station
+src\components\configuration\ConfigurationView.tsx: HR System
+src\components\configuration\ConfigurationView.tsx: Compliance Packs
+src\components\configuration\ConfigurationView.tsx: Self-Service Rules
+src\components\configuration\ConfigurationView.tsx: RTA State Mapping
+src\components\configuration\ConfigurationView.tsx: Optimization Weights
+src\components\configuration\groups\shared.tsx: Description
+src\components\configuration\groups\SmallTabs.tsx: Fixed staffing (no forecast)
+src\components\configuration\groups\SmallTabs.tsx: Add windows if you want to build schedules without a forecast.
+src\components\configuration\groups\SmallTabs.tsx: Hours that are not forecast
+src\components\configuration\groups\SmallTabs.tsx: Every hour follows the forecast until you add a window here.
+src\components\configuration\groups\SmallTabs.tsx: Minimum staffing
+src\components\configuration\groups\SmallTabs.tsx: The plan follows the forecast alone until you add a minimum.
+src\components\configuration\IntegrationStationPanel.tsx: ACD (voice/chat volume, agent state)
+src\components\configuration\IntegrationStationPanel.tsx: CRM (agent presence)
+src\components\configuration\IntegrationStationPanel.tsx: HRMS (employee sync)
+src\components\configuration\IntegrationStationPanel.tsx: Database (direct read)
+src\components\configuration\IntegrationStationPanel.tsx: On-prem ACD (custom/closed)
+src\components\configuration\IntegrationStationPanel.tsx: File / SFTP
+src\components\configuration\PolicyPanels.tsx: Rest between shifts
+src\components\configuration\PolicyPanels.tsx: At least this long from the end of one shift to the start of the next
+src\components\configuration\PolicyPanels.tsx: Most hours in a week
+src\components\configuration\PolicyPanels.tsx: Paid hours in the pay week
+src\components\configuration\PolicyPanels.tsx: Most days in a row
+src\components\configuration\PolicyPanels.tsx: Longest run of working days without a day off
+src\components\configuration\PolicyPanels.tsx: Most days in a week
+src\components\configuration\PolicyPanels.tsx: Working days in the pay week
+src\components\configuration\PolicyPanels.tsx: Days off together
+src\components\configuration\PolicyPanels.tsx: Every full pay week has at least this many days off side by side
+src\components\configuration\PolicyPanels.tsx: Weekends off in a month
+src\components\configuration\PolicyPanels.tsx: Every month has at least this many full weekends off (all of the group's weekend days)
+src\components\configuration\SelfServicePanel.tsx: Vacation
+src\components\configuration\SelfServicePanel.tsx: Sick leave
+src\components\configuration\SelfServicePanel.tsx: Personal
+src\components\configuration\SelfServicePanel.tsx: Holiday
+src\components\configuration\SelfServicePanel.tsx: Training
+src\components\configuration\SelfServicePanel.tsx: Other leave
+src\components\configuration\SelfServicePanel.tsx: Other
+src\components\data\HistorySources.tsx: Pushed to us
+src\components\data\HistorySources.tsx: Database we read
+src\components\data\HistorySources.tsx: Database read by a relay
+src\components\data\HistorySources.tsx: REST API we call
+src\components\data\HistorySources.tsx: Exported files
+src\components\data\HistorySources.tsx: I have a PostgreSQL database
+src\components\data\HistorySources.tsx: We read it on a schedule with a read-only login and a query you write.
+src\components\data\HistorySources.tsx: I have another kind of database
+src\components\data\HistorySources.tsx: Oracle, SQL Server, Informix and others. A small relay inside your network reads it and sends us the rows.
+src\components\data\HistorySources.tsx: I have a REST API
+src\components\data\HistorySources.tsx: We call it on a schedule with your key and read the rows it returns.
+src\components\data\HistorySources.tsx: I get exported files
+src\components\data\HistorySources.tsx: We pick up new CSV files from your SFTP server and stage each one for review.
+src\components\data\HistorySources.tsx: A script of ours will send the data
+src\components\data\HistorySources.tsx: We give your team a key. Their script posts the history and recent intervals to us.
+src\components\forecasting\AccuracyTrend.tsx: Good
+src\components\forecasting\AccuracyTrend.tsx: Check
+src\components\forecasting\AccuracyTrend.tsx: Poor
+src\components\forecasting\AccuracyTrend.tsx: No data
+src\components\forecasting\AccuracyTrend.tsx: Improving
+src\components\forecasting\AccuracyTrend.tsx: Steady
+src\components\forecasting\AccuracyTrend.tsx: Getting worse
+src\components\forecasting\AdjustmentsSection.tsx: Change by %
+src\components\forecasting\AdjustmentsSection.tsx: Add contacts
+src\components\forecasting\AdjustmentsSection.tsx: Set total
+src\components\forecasting\AdjustmentsSection.tsx: Zero out
+src\components\forecasting\AdjustmentsSection.tsx: Undo adjustments
+src\components\forecasting\ForecastingView.tsx: Forecast Dashboard
+src\components\forecasting\ForecastingView.tsx: Expected contacts, handle time and the agents each interval needs.
+src\components\forecasting\ForecastingView.tsx: Forecasts
+src\components\forecasting\ForecastingView.tsx: Every forecast version with its status, model and accuracy.
+src\components\forecasting\ForecastingView.tsx: Forecast Builder
+src\components\forecasting\ForecastingView.tsx: Create a new forecast version from interval history.
+src\components\forecasting\ForecastingView.tsx: Adjustments
+src\components\forecasting\ForecastingView.tsx: Change a draft forecast with a recorded reason.
+src\components\forecasting\ForecastingView.tsx: Scenarios
+src\components\forecasting\ForecastingView.tsx: Compare “what if” cases against the forecast.
+src\components\forecasting\ForecastingView.tsx: Staffing
+src\components\forecasting\ForecastingView.tsx: People needed over weeks and months.
+src\components\forecasting\ForecastingView.tsx: Forecast quality
+src\components\forecasting\ForecastingView.tsx: How close the forecast was to what really happened.
+src\components\forecasting\ForecastingView.tsx: Forecast quality
+src\components\forecasting\ForecastingView.tsx: Which forecasting method was most accurate on your own history.
+src\components\forecasting\LeaderboardSection.tsx: No change
+src\components\forecasting\LeaderboardSection.tsx: Corrections updated
+src\components\forecasting\LeaderboardSection.tsx: Draft prepared
+src\components\forecasting\QualityPage.tsx: Accuracy
+src\components\forecasting\QualityPage.tsx: How close the published forecasts were to what really happened
+src\components\forecasting\QualityPage.tsx: Models
+src\components\forecasting\QualityPage.tsx: Which method was most accurate on your history, and what the system has learned
+src\components\forecasting\QueueAllocationSection.tsx: More people than needed
+src\components\forecasting\QueueAllocationSection.tsx: Fewer people than needed
+src\components\forecasting\QueueAllocationSection.tsx: About right
+src\components\forecasting\QueueAllocationSection.tsx: No work
+src\components\intraday\adherenceShared.tsx: In adherence
+src\components\intraday\adherenceShared.tsx: Out of adherence
+src\components\intraday\adherenceShared.tsx: Unscheduled
+src\components\intraday\adherenceShared.tsx: Ignored
+src\components\intraday\adherenceShared.tsx: No state yet
+src\components\intraday\adherenceShared.tsx: Not started
+src\components\intraday\adherenceShared.tsx: Shift ended
+src\components\layout\NavigationSidebar.tsx: Overview
+src\components\layout\NavigationSidebar.tsx: Workforce
+src\components\layout\NavigationSidebar.tsx: Employees
+src\components\layout\NavigationSidebar.tsx: Teams
+src\components\layout\NavigationSidebar.tsx: Cross-Site Cover
+src\components\layout\NavigationSidebar.tsx: Org chart
+src\components\layout\NavigationSidebar.tsx: Skills
+src\components\layout\NavigationSidebar.tsx: Availability
+src\components\layout\NavigationSidebar.tsx: Time Off
+src\components\layout\NavigationSidebar.tsx: Time & Attendance
+src\components\layout\NavigationSidebar.tsx: Payroll
+src\components\layout\NavigationSidebar.tsx: Forecasting
+src\components\layout\NavigationSidebar.tsx: Forecast Dashboard
+src\components\layout\NavigationSidebar.tsx: Forecasts
+src\components\layout\NavigationSidebar.tsx: Forecast Builder
+src\components\layout\NavigationSidebar.tsx: Adjustments
+src\components\layout\NavigationSidebar.tsx: Scenarios
+src\components\layout\NavigationSidebar.tsx: Staffing
+src\components\layout\NavigationSidebar.tsx: Forecast quality
+src\components\layout\NavigationSidebar.tsx: Scheduling
+src\components\layout\NavigationSidebar.tsx: Schedule Timeline
+src\components\layout\NavigationSidebar.tsx: Generate Schedule
+src\components\layout\NavigationSidebar.tsx: Year Plan
+src\components\layout\NavigationSidebar.tsx: Schedule Quality
+src\components\layout\NavigationSidebar.tsx: Shift Templates
+src\components\layout\NavigationSidebar.tsx: All Schedules
+src\components\layout\NavigationSidebar.tsx: Multi-Site Coverage
+src\components\layout\NavigationSidebar.tsx: Rotation Patterns
+src\components\layout\NavigationSidebar.tsx: Shift Swaps
+src\components\layout\NavigationSidebar.tsx: VTO & Overtime
+src\components\layout\NavigationSidebar.tsx: Shift Bidding
+src\components\layout\NavigationSidebar.tsx: Compare Versions
+src\components\layout\NavigationSidebar.tsx: Schedule Replay
+src\components\layout\NavigationSidebar.tsx: Intraday & RTA
+src\components\layout\NavigationSidebar.tsx: Live
+src\components\layout\NavigationSidebar.tsx: Live Coverage
+src\components\layout\NavigationSidebar.tsx: Real-Time Adherence
+src\components\layout\NavigationSidebar.tsx: Break Optimizer
+src\components\layout\NavigationSidebar.tsx: Recommended Actions
+src\components\layout\NavigationSidebar.tsx: Configuration
+src\components\layout\NavigationSidebar.tsx: Organisation
+src\components\layout\NavigationSidebar.tsx: WFM Groups
+src\components\layout\NavigationSidebar.tsx: Activity Definitions
+src\components\layout\NavigationSidebar.tsx: Scheduling Rules
+src\components\layout\NavigationSidebar.tsx: Work Calendar
+src\components\layout\NavigationSidebar.tsx: Integration Station
+src\components\layout\NavigationSidebar.tsx: HR System
+src\components\layout\NavigationSidebar.tsx: Compliance Packs
+src\components\layout\NavigationSidebar.tsx: Self-Service Rules
+src\components\layout\NavigationSidebar.tsx: RTA State Mapping
+src\components\layout\NavigationSidebar.tsx: Optimization Weights
+src\components\layout\NavigationSidebar.tsx: Data Management
+src\components\layout\NavigationSidebar.tsx: Staged Ingestion
+src\components\layout\NavigationSidebar.tsx: Data Quality
+src\components\layout\NavigationSidebar.tsx: Data Feeds
+src\components\layout\NavigationSidebar.tsx: Audit & Governance
+src\components\layout\NavigationSidebar.tsx: Security & Access
+src\components\layout\NavigationSidebar.tsx: Workspaces & Organisation
+src\components\layout\NavigationSidebar.tsx: Users Directory
+src\components\layout\NavigationSidebar.tsx: RBAC Matrix
+src\components\layout\NavigationSidebar.tsx: API & Single Sign-On
+src\components\layout\NavigationSidebar.tsx: Alerts & Reports
+src\components\layout\NavigationSidebar.tsx: License & Subscription
+src\components\overview\OverviewDashboard.tsx: Urgent
+src\components\overview\OverviewDashboard.tsx: Check
+src\components\overview\OverviewDashboard.tsx: To do
+src\components\scheduling\BidsPanel.tsx: Draft
+src\components\scheduling\BidsPanel.tsx: Open for bids
+src\components\scheduling\BidsPanel.tsx: Closed
+src\components\scheduling\BidsPanel.tsx: Awarded
+src\components\scheduling\BidsPanel.tsx: Cancelled
+src\components\scheduling\DayTimeline.tsx: Meal
+src\components\scheduling\DayTimeline.tsx: Break
+src\components\scheduling\DayTimeline.tsx: Training
+src\components\scheduling\DayTimeline.tsx: Coaching
+src\components\scheduling\GeneratePanel.tsx: Cover the forecast
+src\components\scheduling\GeneratePanel.tsx: Avoid having fewer people than needed
+src\components\scheduling\GeneratePanel.tsx: Avoid overstaffing
+src\components\scheduling\GeneratePanel.tsx: Avoid having more people than needed
+src\components\scheduling\GeneratePanel.tsx: Meet contract hours
+src\components\scheduling\GeneratePanel.tsx: Give everyone their contracted weekly hours
+src\components\scheduling\GeneratePanel.tsx: Honour preferences
+src\components\scheduling\GeneratePanel.tsx: Use “prefer to work” windows when possible
+src\components\scheduling\GeneratePanel.tsx: Share weekends fairly
+src\components\scheduling\GeneratePanel.tsx: Spread weekend shifts evenly
+src\components\scheduling\GeneratePanel.tsx: Balanced
+src\components\scheduling\GeneratePanel.tsx: Cover the forecast first, then contract hours, with a little weight on the rest
+src\components\scheduling\GeneratePanel.tsx: Coverage first
+src\components\scheduling\GeneratePanel.tsx: Never short of the forecast, even if hours or preferences suffer
+src\components\scheduling\GeneratePanel.tsx: Contract hours first
+src\components\scheduling\GeneratePanel.tsx: Make sure everyone gets their full contracted hours
+src\components\scheduling\GeneratePanel.tsx: Fairness first
+src\components\scheduling\GeneratePanel.tsx: Spread weekends evenly and honour preferences
+src\components\scheduling\OffersPanel.tsx: Open
+src\components\scheduling\OffersPanel.tsx: Filled
+src\components\scheduling\OffersPanel.tsx: Closed
+src\components\scheduling\OffersPanel.tsx: Cancelled
+src\components\scheduling\OffersPanel.tsx: Waiting their turn
+src\components\scheduling\OffersPanel.tsx: Asked
+src\components\scheduling\OffersPanel.tsx: Accepted
+src\components\scheduling\OffersPanel.tsx: Declined
+src\components\scheduling\OffersPanel.tsx: Closed
+src\components\scheduling\OffersPanel.tsx: No longer possible
+src\components\scheduling\pageHelp.tsx: How schedules are built
+src\components\scheduling\pageHelp.tsx: How rotation patterns work
+src\components\scheduling\pageHelp.tsx: How the year plan works
+src\components\scheduling\pageHelp.tsx: How to read schedule quality
+src\components\scheduling\pageHelp.tsx: How shift bidding works
+src\components\scheduling\QualityPanel.tsx: Excellent
+src\components\scheduling\QualityPanel.tsx: Good
+src\components\scheduling\QualityPanel.tsx: Fair
+src\components\scheduling\QualityPanel.tsx: Poor
+src\components\scheduling\ReplayPanel.tsx: Generated
+src\components\scheduling\ReplayPanel.tsx: Manual edit
+src\components\scheduling\ReplayPanel.tsx: Published
+src\components\scheduling\SchedulingHub.tsx: Schedule Timeline
+src\components\scheduling\SchedulingHub.tsx: Who works when, and how well it covers the forecast.
+src\components\scheduling\SchedulingHub.tsx: Generate Schedule
+src\components\scheduling\SchedulingHub.tsx: Build a draft roster from the published forecast.
+src\components\scheduling\SchedulingHub.tsx: Multi-Site Coverage
+src\components\scheduling\SchedulingHub.tsx: How your sites and groups are covered: day by day, and across the 24 hours.
+src\components\scheduling\SchedulingHub.tsx: Year Plan
+src\components\scheduling\SchedulingHub.tsx: A long schedule week by week: how well each week is covered, what is locked, and what is still planned.
+src\components\scheduling\SchedulingHub.tsx: Schedule Quality
+src\components\scheduling\SchedulingHub.tsx: How good a schedule is, where it falls short and why, and what happened when it was generated.
+src\components\scheduling\SchedulingHub.tsx: Shift Templates
+src\components\scheduling\SchedulingHub.tsx: The shift shapes the generator can use.
+src\components\scheduling\SchedulingHub.tsx: Compare Versions
+src\components\scheduling\SchedulingHub.tsx: See what changed between two schedules.
+src\components\scheduling\SchedulingHub.tsx: Multi-Site Coverage
+src\components\scheduling\SchedulingHub.tsx: How your sites and groups are covered: day by day, and across the 24 hours.
+src\components\scheduling\SchedulingHub.tsx: All Schedules
+src\components\scheduling\SchedulingHub.tsx: Every schedule version across every WFM group, current and past.
+src\components\scheduling\SchedulingHub.tsx: Rotation Patterns
+src\components\scheduling\SchedulingHub.tsx: Fixed repeating cycles (4-on-4-off, DuPont...) rather than schedules matched to a forecast.
+src\components\scheduling\SchedulingHub.tsx: Shift Bidding
+src\components\scheduling\SchedulingHub.tsx: Let people rank weekly patterns, then decide the result fairly and build a draft schedule from it.
+src\components\scheduling\SchedulingHub.tsx: VTO & Overtime
+src\components\scheduling\SchedulingHub.tsx: Offer time off when a day is overstaffed and extra hours when it is short.
+src\components\scheduling\SchedulingHub.tsx: Shift Swaps
+src\components\scheduling\SchedulingHub.tsx: Trades between colleagues, checked against the schedule rules before anyone is asked to approve.
+src\components\scheduling\SchedulingHub.tsx: Schedule Replay
+src\components\scheduling\SchedulingHub.tsx: Step through every change made to a schedule, with who made it, why, and what it did to coverage.
+src\components\scheduling\SwapsPanel.tsx: On the board
+src\components\scheduling\SwapsPanel.tsx: Waiting for colleague
+src\components\scheduling\SwapsPanel.tsx: Needs approval
+src\components\scheduling\SwapsPanel.tsx: Approved
+src\components\scheduling\SwapsPanel.tsx: Declined
+src\components\scheduling\SwapsPanel.tsx: Withdrawn
+src\components\scheduling\SwapsPanel.tsx: Expired
+src\components\scheduling\SwapsPanel.tsx: Not possible
+src\components\scheduling\YearPlanPanel.tsx: High
+src\components\scheduling\YearPlanPanel.tsx: Medium
+src\components\scheduling\YearPlanPanel.tsx: Lower
+src\components\scheduling\YearPlanPanel.tsx: No forecast
+src\components\workforce\AttendancePanel.tsx: All days
+src\components\workforce\AttendancePanel.tsx: Missed punch
+src\components\workforce\AttendancePanel.tsx: Late
+src\components\workforce\AttendancePanel.tsx: Early leave
+src\components\workforce\AttendancePanel.tsx: Still clocked in
+src\components\workforce\AttendancePanel.tsx: Not scheduled
+src\components\workforce\AttendancePanel.tsx: Not due yet
+src\components\workforce\AttendancePanel.tsx: Excused
+src\components\workforce\EmployeesPanel.tsx: Employee number
+src\components\workforce\EmployeesPanel.tsx: First name
+src\components\workforce\EmployeesPanel.tsx: Last name
+src\components\workforce\EmployeesPanel.tsx: Email
+src\components\workforce\EmployeesPanel.tsx: Agent extension
+src\components\workforce\EmployeesPanel.tsx: Team
+src\components\workforce\EmployeesPanel.tsx: WFM group
+src\components\workforce\EmployeesPanel.tsx: Employment type
+src\components\workforce\EmployeesPanel.tsx: Weekly hours
+src\components\workforce\EmployeesPanel.tsx: Max weekly hours
+src\components\workforce\EmployeesPanel.tsx: Days per week
+src\components\workforce\EmployeesPanel.tsx: Status
+src\components\workforce\EmployeesPanel.tsx: Hire date
+src\components\workforce\EmployeesPanel.tsx: Skills
+src\components\workforce\EmployeesPanel.tsx: Team
+src\components\workforce\EmployeesPanel.tsx: WFM group
+src\components\workforce\EmployeesPanel.tsx: Employment type
+src\components\workforce\EmployeesPanel.tsx: Contract hours
+src\components\workforce\EmployeesPanel.tsx: Skills
+src\components\workforce\EmployeesPanel.tsx: Shift times
+src\components\workforce\EmployeesPanel.tsx: Status
+src\components\workforce\EmployeesPanel.tsx: Email
+src\components\workforce\EmployeesPanel.tsx: Agent extension
+src\components\workforce\EmployeeTabs.tsx: Available
+src\components\workforce\EmployeeTabs.tsx: Not available
+src\components\workforce\EmployeeTabs.tsx: Prefers
+src\components\workforce\LoansPanel.tsx: Covering now
+src\components\workforce\LoansPanel.tsx: Starts soon
+src\components\workforce\LoansPanel.tsx: Finished
+src\components\workforce\LoansPanel.tsx: Cancelled
+src\components\workforce\WorkforceHub.tsx: Employees
+src\components\workforce\WorkforceHub.tsx: People, contracts and the limits a schedule must respect.
+src\components\workforce\WorkforceHub.tsx: Teams
+src\components\workforce\WorkforceHub.tsx: How people are organised and who leads them.
+src\components\workforce\WorkforceHub.tsx: Org chart
+src\components\workforce\WorkforceHub.tsx: Who reports to whom, from the top down.
+src\components\workforce\WorkforceHub.tsx: Skills
+src\components\workforce\WorkforceHub.tsx: What people can do, and how well. A WFM group can require skills: see the Skills tab of the group.
+src\components\workforce\WorkforceHub.tsx: Availability
+src\components\workforce\WorkforceHub.tsx: When each person can and cannot be scheduled.
+src\components\workforce\WorkforceHub.tsx: Time Off
+src\components\workforce\WorkforceHub.tsx: Leave requests. Approved time off is never scheduled over.
+src\components\workforce\WorkforceHub.tsx: Time & Attendance
+src\components\workforce\WorkforceHub.tsx: Punches compared against the published schedule, and the payroll export.
+src\components\workforce\WorkforceHub.tsx: Cross-Site Cover
+src\components\workforce\WorkforceHub.tsx: Have someone cover at another site for a few days, and see who is covering where.
+src\components\workforce\WorkforceHub.tsx: Payroll
+src\components\workforce\WorkforceHub.tsx: Turn a pay period into pay codes, check it, approve it and export it for payroll.

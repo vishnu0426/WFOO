@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { PasswordInput } from './PasswordInput';
 import QRCode from 'qrcode';
 
+import { t as tx } from './i18n';
+import { LanguagePicker } from './LanguagePicker';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 interface Me {
@@ -84,7 +86,7 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
     try {
       if (mfaAction === 'disable') {
         await api('/auth/mfa/disable', { method: 'POST', body: JSON.stringify({ password: mfaPw, code: mfaOff }) });
-        setMfaMsg({ ok: true, text: 'Two-factor sign-in is off.' });
+        setMfaMsg({ ok: true, text: tx("s.AccountPage.twoFactorSignInIs") });
       } else {
         const r = await api<{ recoveryCodes: string[] }>('/auth/mfa/recovery-codes', { method: 'POST', body: JSON.stringify({ password: mfaPw, code: mfaOff }) });
         setRecovery(r.recoveryCodes);
@@ -109,7 +111,7 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
     setBusy('profile'); setProfileMsg(null);
     try {
       await api('/auth/profile', { method: 'PATCH', body: JSON.stringify({ displayName: name }) });
-      setProfileMsg({ ok: true, text: 'Profile saved.' });
+      setProfileMsg({ ok: true, text: tx("s.AccountPage.profileSaved") });
       onProfileSaved(name.trim());
     } catch (err: any) { setProfileMsg({ ok: false, text: err.message }); } finally { setBusy(''); }
   };
@@ -117,8 +119,8 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
   const changePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwMsg(null);
-    if (!RULES.every(([, ok]) => ok(next))) return setPwMsg({ ok: false, text: 'The new password does not meet all the rules below.' });
-    if (next !== again) return setPwMsg({ ok: false, text: 'The new password and its confirmation do not match.' });
+    if (!RULES.every(([, ok]) => ok(next))) return setPwMsg({ ok: false, text: tx("s.AccountPage.theNewPasswordDoesNot") });
+    if (next !== again) return setPwMsg({ ok: false, text: tx("s.AccountPage.theNewPasswordAndIts") });
     setBusy('password');
     try {
       const r = await api<{ otherSessionsEnded: number }>('/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: cur, newPassword: next }) });
@@ -150,50 +152,50 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
   return (
     <div className="space-y-5 max-w-4xl">
       <section className={card}>
-        <div className="px-5 py-3.5 border-b border-[#E5E5E0]"><h2 className="text-[14px] font-semibold text-[#171717]">Profile</h2></div>
+        <div className="px-5 py-3.5 border-b border-[#E5E5E0]"><h2 className="text-[14px] font-semibold text-[#171717]">{tx("s.AccountPage.profile")}</h2></div>
+        <div className="px-5 pt-4"><LanguagePicker /></div>
         <form onSubmit={saveProfile} className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-email">Email</label>
+            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-email">{tx("s.AccountPage.email")}</label>
             <input id="acc-email" className={`${inputCls} bg-[#FAFAF8] text-[#737373]`} value={me?.email || ''} readOnly />
-            <p className="text-[11px] text-[#737373] mt-1">Your sign-in. It can only be changed by creating another Super Admin.</p>
+            <p className="text-[11px] text-[#737373] mt-1">{tx("s.AccountPage.yourSignInItCan")}</p>
           </div>
           <div>
-            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-name">Display name</label>
-            <input id="acc-name" className={inputCls} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Shown in the header" />
+            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-name">{tx("s.AccountPage.displayName")}</label>
+            <input id="acc-name" className={inputCls} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder={tx("s.AccountPage.shownInTheHeader")} />
           </div>
-          <div className="text-[12px] text-[#737373] md:col-span-2">
-            Last sign-in: {when(me?.lastLoginAt)}. Password last changed: {me?.passwordChangedAt ? when(me.passwordChangedAt) : 'never'}.
+          <div className="text-[12px] text-[#737373] md:col-span-2">{tx("s.AccountPage.lastSignIn")}{' '}{when(me?.lastLoginAt)}. Password last changed: {me?.passwordChangedAt ? when(me.passwordChangedAt) : 'never'}.
           </div>
           <div className="md:col-span-2">
-            <button disabled={busy === 'profile'} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">Save profile</button>
+            <button disabled={busy === 'profile'} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{tx("s.AccountPage.saveProfile")}</button>
             <Msg m={profileMsg} />
           </div>
         </form>
       </section>
 
       <section className={card}>
-        <div className="px-5 py-3.5 border-b border-[#E5E5E0]"><h2 className="text-[14px] font-semibold text-[#171717]">Change password</h2></div>
+        <div className="px-5 py-3.5 border-b border-[#E5E5E0]"><h2 className="text-[14px] font-semibold text-[#171717]">{tx("s.AccountPage.changePassword")}</h2></div>
         <form onSubmit={changePassword} className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4" autoComplete="off">
           <div className="md:col-span-2 max-w-sm">
-            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-cur">Current password</label>
+            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-cur">{tx("s.AccountPage.currentPassword")}</label>
             <PasswordInput id="acc-cur" autoComplete="current-password" className={inputCls} value={cur} onChange={(e) => setCur(e.target.value)} />
           </div>
           <div>
-            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-new">New password</label>
+            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-new">{tx("s.AccountPage.newPassword")}</label>
             <PasswordInput id="acc-new" autoComplete="new-password" className={inputCls} value={next} onChange={(e) => setNext(e.target.value)} />
           </div>
           <div>
-            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-again">Confirm new password</label>
+            <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-again">{tx("s.AccountPage.confirmNewPassword")}</label>
             <PasswordInput id="acc-again" autoComplete="new-password" className={inputCls} value={again} onChange={(e) => setAgain(e.target.value)} />
           </div>
           <ul className="md:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-1 text-[12px]">
             {RULES.map(([label, ok]) => (
-              <li key={label} className={next && ok(next) ? 'text-[#2A7553]' : 'text-[#737373]'}>{next && ok(next) ? 'Met: ' : 'Needs: '}{label}</li>
+              <li key={label} className={next && ok(next) ? 'text-[#2A7553]' : 'text-[#737373]'}>{next && ok(next) ? tx("s.AccountPage.met") : tx("s.AccountPage.needs")}{label}</li>
             ))}
           </ul>
           <div className="md:col-span-2">
-            <button disabled={busy === 'password' || !cur || !next} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">Change password</button>
-            <p className="text-[11px] text-[#737373] mt-1.5">Changing your password signs out every other device.</p>
+            <button disabled={busy === 'password' || !cur || !next} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{tx("s.AccountPage.changePassword")}</button>
+            <p className="text-[11px] text-[#737373] mt-1.5">{tx("s.AccountPage.changingYourPasswordSignsOut")}</p>
             <Msg m={pwMsg} />
           </div>
         </form>
@@ -201,67 +203,65 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
 
       <section className={card}>
         <div className="px-5 py-3.5 border-b border-[#E5E5E0] flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-[#171717]">Two-factor sign-in</h2>
-          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${me?.mfaEnabled ? 'bg-[#EAF5EF] text-[#2A7553] border-[#2F7D5A]/20' : 'bg-[#FAFAF8] text-[#525252] border-[#E5E5E0]'}`}>{me?.mfaEnabled ? 'On' : 'Off'}</span>
+          <h2 className="text-[14px] font-semibold text-[#171717]">{tx("s.AccountPage.twoFactorSignIn")}</h2>
+          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${me?.mfaEnabled ? 'bg-[#EAF5EF] text-[#2A7553] border-[#2F7D5A]/20' : 'bg-[#FAFAF8] text-[#525252] border-[#E5E5E0]'}`}>{me?.mfaEnabled ? tx("s.AccountPage.on") : tx("s.AccountPage.off")}</span>
         </div>
         <div className="p-5 space-y-4">
-          {setupRequired && <div role="alert" className="text-[13px] rounded px-3.5 py-2.5 border bg-[#FFF5DD] text-[#8F6200] border-[#B7791F]/20">Two-factor sign-in is required for all Super Admins. Set it up below to continue.</div>}
+          {setupRequired && <div role="alert" className="text-[13px] rounded px-3.5 py-2.5 border bg-[#FFF5DD] text-[#8F6200] border-[#B7791F]/20">{tx("s.AccountPage.twoFactorSignInIs2")}</div>}
           {recovery ? (
             <div className="space-y-3">
-              <p className="text-[13px] text-[#171717] font-semibold">Save your recovery codes</p>
-              <p className="text-[12px] text-[#737373]">Each code works once if you lose your phone. They are shown only now.</p>
+              <p className="text-[13px] text-[#171717] font-semibold">{tx("s.AccountPage.saveYourRecoveryCodes")}</p>
+              <p className="text-[12px] text-[#737373]">{tx("s.AccountPage.eachCodeWorksOnceIf")}</p>
               <ul className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-[13px] text-[#171717] bg-[#FAFAF8] border border-[#E5E5E0] rounded p-3 max-w-sm">{recovery.map((c) => <li key={c}>{c}</li>)}</ul>
               <div className="flex gap-2">
-                <button onClick={downloadCodes} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold">Download</button>
-                <button onClick={() => setRecovery(null)} className="px-3 py-1.5 rounded bg-[#171717] hover:bg-[#333] text-white text-[12px] font-semibold">I have saved them</button>
+                <button onClick={downloadCodes} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold">{tx("s.AccountPage.download")}</button>
+                <button onClick={() => setRecovery(null)} className="px-3 py-1.5 rounded bg-[#171717] hover:bg-[#333] text-white text-[12px] font-semibold">{tx("s.AccountPage.iHaveSavedThem")}</button>
               </div>
             </div>
           ) : me?.mfaEnabled ? (
             <div className="space-y-3">
-              <p className="text-[13px] text-[#525252]">Signing in asks for a 6-digit code from your authenticator app.</p>
+              <p className="text-[13px] text-[#525252]">{tx("s.AccountPage.signingInAsksForA")}</p>
               {!mfaAction && (
                 <div className="flex gap-2">
-                  <button onClick={() => { setMfaAction('codes'); setMfaMsg(null); }} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold">New recovery codes</button>
-                  <button onClick={() => { setMfaAction('disable'); setMfaMsg(null); }} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold text-[#BC3F3F]">Turn off</button>
+                  <button onClick={() => { setMfaAction('codes'); setMfaMsg(null); }} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold">{tx("s.AccountPage.newRecoveryCodes")}</button>
+                  <button onClick={() => { setMfaAction('disable'); setMfaMsg(null); }} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[12px] font-semibold text-[#BC3F3F]">{tx("s.AccountPage.turnOff")}</button>
                 </div>
               )}
               {mfaAction && (
                 <form onSubmit={mfaChange} className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-lg" autoComplete="off">
                   <div>
-                    <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="mfa-pw">Password</label>
+                    <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="mfa-pw">{tx("s.AccountPage.password")}</label>
                     <PasswordInput id="mfa-pw" className={inputCls} value={mfaPw} onChange={(e) => setMfaPw(e.target.value)} autoComplete="current-password" />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="mfa-off">Code from your app</label>
+                    <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="mfa-off">{tx("s.AccountPage.codeFromYourApp")}</label>
                     <input id="mfa-off" inputMode="numeric" className={inputCls} value={mfaOff} onChange={(e) => setMfaOff(e.target.value)} placeholder="123456" />
                   </div>
                   <div className="md:col-span-2 flex gap-2">
-                    <button disabled={busy === 'mfa' || !mfaPw || !mfaOff} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{mfaAction === 'disable' ? 'Turn off two-factor' : 'Create new codes'}</button>
-                    <button type="button" onClick={() => setMfaAction('')} className="px-4 py-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[13px] font-semibold">Cancel</button>
+                    <button disabled={busy === 'mfa' || !mfaPw || !mfaOff} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{mfaAction === 'disable' ? tx("s.AccountPage.turnOffTwoFactor") : tx("s.AccountPage.createNewCodes")}</button>
+                    <button type="button" onClick={() => setMfaAction('')} className="px-4 py-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[13px] font-semibold">{tx("s.AccountPage.cancel")}</button>
                   </div>
                 </form>
               )}
             </div>
           ) : setup ? (
             <form onSubmit={enableMfa} className="space-y-3">
-              <p className="text-[13px] text-[#171717]">1. Scan this code with an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password and similar).</p>
+              <p className="text-[13px] text-[#171717]">{tx("s.AccountPage.1ScanThisCodeWith")}</p>
               <div className="flex items-start gap-4">
-                <img src={setup.qr} alt="Authenticator setup code" width={180} height={180} className="border border-[#E5E5E0] rounded" />
-                <div className="text-[12px] text-[#737373] max-w-xs">
-                  Cannot scan? Enter this key in the app instead:
-                  <div className="mt-1 font-mono text-[13px] text-[#171717] break-all select-all">{setup.secret}</div>
+                <img src={setup.qr} alt={tx("s.AccountPage.authenticatorSetupCode")} width={180} height={180} className="border border-[#E5E5E0] rounded" />
+                <div className="text-[12px] text-[#737373] max-w-xs">{tx("s.AccountPage.cannotScanEnterThisKey")}<div className="mt-1 font-mono text-[13px] text-[#171717] break-all select-all">{setup.secret}</div>
                 </div>
               </div>
-              <p className="text-[13px] text-[#171717]">2. Enter the 6-digit code the app shows.</p>
+              <p className="text-[13px] text-[#171717]">{tx("s.AccountPage.2EnterThe6Digit")}</p>
               <div className="flex gap-2 max-w-xs">
-                <input aria-label="Code from your app" inputMode="numeric" autoFocus className={inputCls} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="123456" />
-                <button disabled={busy === 'mfa' || mfaCode.length < 6} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">Turn on</button>
+                <input aria-label={tx("s.AccountPage.codeFromYourApp")} inputMode="numeric" autoFocus className={inputCls} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="123456" />
+                <button disabled={busy === 'mfa' || mfaCode.length < 6} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{tx("s.AccountPage.turnOn")}</button>
               </div>
             </form>
           ) : (
             <div className="space-y-3">
-              <p className="text-[13px] text-[#525252]">Add a second step to sign-in: a 6-digit code from an authenticator app on your phone.</p>
-              <button onClick={startSetup} disabled={busy === 'mfa'} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">Set up two-factor</button>
+              <p className="text-[13px] text-[#525252]">{tx("s.AccountPage.addASecondStepTo")}</p>
+              <button onClick={startSetup} disabled={busy === 'mfa'} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{tx("s.AccountPage.setUpTwoFactor")}</button>
             </div>
           )}
           <Msg m={mfaMsg} />
@@ -270,22 +270,22 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
 
       <section className={card}>
         <div className="px-5 py-3.5 border-b border-[#E5E5E0] flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-[#171717]">Signed-in devices</h2>
-          <button onClick={revokeOthers} disabled={busy === 'others' || sessions.filter((s) => !s.current).length === 0} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] disabled:opacity-50 text-[12px] font-semibold">Sign out all other devices</button>
+          <h2 className="text-[14px] font-semibold text-[#171717]">{tx("s.AccountPage.signedInDevices")}</h2>
+          <button onClick={revokeOthers} disabled={busy === 'others' || sessions.filter((s) => !s.current).length === 0} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] disabled:opacity-50 text-[12px] font-semibold">{tx("s.AccountPage.signOutAllOtherDevices")}</button>
         </div>
         <table className="w-full text-left text-[13px]">
           <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
-            <tr><th className="px-5 py-2">Device</th><th className="px-5 py-2">IP address</th><th className="px-5 py-2">Signed in</th><th className="px-5 py-2">Last active</th><th className="px-5 py-2" /></tr>
+            <tr><th className="px-5 py-2">{tx("s.AccountPage.device")}</th><th className="px-5 py-2">{tx("s.AccountPage.ipAddress")}</th><th className="px-5 py-2">{tx("s.AccountPage.signedIn")}</th><th className="px-5 py-2">{tx("s.AccountPage.lastActive")}</th><th className="px-5 py-2" /></tr>
           </thead>
           <tbody className="divide-y divide-[#E5E5E0]">
-            {sessions.length === 0 && <tr><td colSpan={5} className="px-5 py-6 text-[#737373]">No sessions recorded. Sessions started before this feature was added are not listed.</td></tr>}
+            {sessions.length === 0 && <tr><td colSpan={5} className="px-5 py-6 text-[#737373]">{tx("s.AccountPage.noSessionsRecordedSessionsStarted")}</td></tr>}
             {sessions.map((s) => (
               <tr key={s.id}>
-                <td className="px-5 py-2.5 text-[#171717]">{deviceName(s.userAgent)} {s.current && <span className="ml-1.5 text-[11px] font-semibold px-2 py-0.5 rounded border bg-[#EAF5EF] text-[#2A7553] border-[#2F7D5A]/20">This device</span>}</td>
-                <td className="px-5 py-2.5 text-[#525252]">{s.ipAddress || 'Unknown'}</td>
+                <td className="px-5 py-2.5 text-[#171717]">{deviceName(s.userAgent)} {s.current && <span className="ml-1.5 text-[11px] font-semibold px-2 py-0.5 rounded border bg-[#EAF5EF] text-[#2A7553] border-[#2F7D5A]/20">{tx("s.AccountPage.thisDevice")}</span>}</td>
+                <td className="px-5 py-2.5 text-[#525252]">{s.ipAddress || tx("s.AccountPage.unknown")}</td>
                 <td className="px-5 py-2.5 text-[#525252] whitespace-nowrap">{when(s.createdAt)}</td>
                 <td className="px-5 py-2.5 text-[#525252] whitespace-nowrap">{when(s.lastSeenAt)}</td>
-                <td className="px-5 py-2.5 text-right">{!s.current && <button onClick={() => revoke(s.id)} disabled={busy === s.id} className="text-[12px] font-semibold text-[#BC3F3F] hover:underline">Sign out</button>}</td>
+                <td className="px-5 py-2.5 text-right">{!s.current && <button onClick={() => revoke(s.id)} disabled={busy === s.id} className="text-[12px] font-semibold text-[#BC3F3F] hover:underline">{tx("s.AccountPage.signOut")}</button>}</td>
               </tr>
             ))}
           </tbody>

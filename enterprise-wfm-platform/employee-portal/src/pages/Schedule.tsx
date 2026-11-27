@@ -3,7 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { DaySummary, Profile, RequestPrefill } from '../types';
 import { useLoad, Card, Busy, Banner, Btn, Modal, Pill, hm, dayLabel, todayIso, addDays, contrastText } from '../ui';
+import { YourClock } from '../YourClock';
 
+import { t as tr } from '../i18n';
 /** First day of the pay week `iso` falls in. weekStart: Monday 0 ... Sunday 6, the day this person's pay week begins on. */
 const weekFloor = (iso: string, weekStart: number) => { const d = new Date(`${iso}T00:00:00Z`); const dow = (d.getUTCDay() + 6) % 7; return addDays(iso, -((dow - weekStart + 7) % 7)); };
 const weekday = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' });
@@ -32,7 +34,7 @@ const shiftProgress = (d: DaySummary, now: Date): number | null => {
 
 /** One day as a row of the list view: date, then the shift, leave, rest day or "not published". */
 const AgendaRow: React.FC<{ d: DaySummary; isToday: boolean; onClick: () => void }> = ({ d, isToday, onClick }) => (
-  <button onClick={onClick} className={`w-full flex items-center gap-3 text-left px-3 py-2.5 border-b border-[#F0F0EC] last:border-b-0 hover:bg-[#FAFAF8] ${isToday ? 'bg-accent-bg' : ''}`}>
+  <button onClick={onClick} className={`w-full flex items-center gap-3 text-start px-3 py-2.5 border-b border-[#F0F0EC] last:border-b-0 hover:bg-[#FAFAF8] ${isToday ? 'bg-accent-bg' : ''}`}>
     <div className="w-14 shrink-0 text-center">
       <div className={`text-[10px] font-semibold uppercase tracking-wider ${isToday ? 'text-accent' : 'text-[#6B6B6B]'}`}>{weekday(d.day)}</div>
       <div className={`text-[16px] font-bold ${isToday ? 'text-accent' : 'text-[#171717]'}`}>{dayNum(d.day)}</div>
@@ -43,17 +45,17 @@ const AgendaRow: React.FC<{ d: DaySummary; isToday: boolean; onClick: () => void
       <div className="flex-1 min-w-0 flex items-center gap-3">
         <span className="w-1.5 self-stretch rounded-full shrink-0" style={{ backgroundColor: d.shift.color }} />
         <div className="min-w-0">
-          <div className="text-[14px] font-semibold text-[#171717]">{hm(d.shift.startTime)} – {hm(d.shift.endTime)}{d.shift.overnight ? ' (ends after midnight)' : ''}</div>
-          <div className="text-[12px] text-[#6B6B6B] truncate">{d.shift.paidHours.toFixed(1)} h paid{d.shift.template ? ` · ${d.shift.template}` : ''}</div>
+          <div className="text-[14px] font-semibold text-[#171717]">{hm(d.shift.startTime)} – {hm(d.shift.endTime)}{d.shift.overnight ? tr("p.Schedule.endsAfterMidnight") : ''}</div>
+          <div className="text-[12px] text-[#6B6B6B] truncate">{d.shift.paidHours.toFixed(1)}{' '}{tr("p.Schedule.hPaid")}{d.shift.template ? ` · ${d.shift.template}` : ''}</div>
         </div>
-        {d.swap && <Pill tone="info">{d.swap.kind === 'SWAP' ? 'Swap pending' : 'Giveaway pending'}</Pill>}
+        {d.swap && <Pill tone="info">{d.swap.kind === 'SWAP' ? tr("p.Schedule.swapPending") : tr("p.Schedule.giveawayPending")}</Pill>}
       </div>
-    ) : <div className="text-[13px] text-[#6B6B6B]">{d.published ? 'Day off' : 'Not published'}</div>}
+    ) : <div className="text-[13px] text-[#6B6B6B]">{d.published ? tr("p.Schedule.dayOff") : tr("p.Schedule.notPublished")}</div>}
   </button>
 );
 
 const DayColumn: React.FC<{ d: DaySummary; isToday: boolean; progress: number | null; onClick: () => void }> = ({ d, isToday, progress, onClick }) => (
-  <button onClick={onClick} className={`text-left rounded-lg border bg-white flex flex-col min-h-37.5 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${isToday ? 'border-accent ring-1 ring-accent' : 'border-[#E5E5E0]'}`}>
+  <button onClick={onClick} className={`text-start rounded-lg border bg-white flex flex-col min-h-37.5 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${isToday ? 'border-accent ring-1 ring-accent' : 'border-[#E5E5E0]'}`}>
     <div className={`px-2.5 py-2 text-center border-b ${isToday ? 'bg-accent-bg border-accent' : 'border-[#E5E5E0]'}`}>
       <div className={`text-[10px] font-semibold uppercase tracking-wider ${isToday ? 'text-accent' : 'text-[#6B6B6B]'}`}>{weekday(d.day)}</div>
       <div className={`text-[15px] font-bold ${isToday ? 'text-accent' : 'text-[#171717]'}`}>{dayNum(d.day)}</div>
@@ -75,7 +77,7 @@ const DayColumn: React.FC<{ d: DaySummary; isToday: boolean; progress: number | 
               </div>
             )}
           </div>
-          {progress !== null && <div className="text-[10px] font-semibold text-accent px-0.5">In progress</div>}
+          {progress !== null && <div className="text-[10px] font-semibold text-accent px-0.5">{tr("p.Schedule.inProgress")}</div>}
           {d.shift.template && <div className="text-[10px] text-[#6B6B6B] truncate px-0.5">{d.shift.template}</div>}
           {d.shift.activities.length > 0 && (
             <div className="flex flex-wrap gap-1 px-0.5">
@@ -84,10 +86,10 @@ const DayColumn: React.FC<{ d: DaySummary; isToday: boolean; progress: number | 
               ))}
             </div>
           )}
-          {d.swap && <Pill tone="info">{d.swap.kind === 'SWAP' ? 'Swap pending' : 'Giveaway pending'}</Pill>}
+          {d.swap && <Pill tone="info">{d.swap.kind === 'SWAP' ? tr("p.Schedule.swapPending") : tr("p.Schedule.giveawayPending")}</Pill>}
         </>
       ) : (
-        <div className="flex-1 flex items-center justify-center text-center text-[11px] text-[#6B6B6B] px-1">{d.published ? 'Rest day' : 'Not published'}</div>
+        <div className="flex-1 flex items-center justify-center text-center text-[11px] text-[#6B6B6B] px-1">{d.published ? tr("p.Schedule.restDay") : tr("p.Schedule.notPublished")}</div>
       )}
     </div>
   </button>
@@ -96,7 +98,7 @@ const DayColumn: React.FC<{ d: DaySummary; isToday: boolean; progress: number | 
 const MonthCell: React.FC<{ d: DaySummary; isToday: boolean; inMonth: boolean; onClick: () => void }> = ({ d, isToday, inMonth, onClick }) => (
   <button
     onClick={onClick}
-    className={`text-left rounded-md border p-1.5 min-h-20 flex flex-col gap-1 hover:shadow-sm transition-shadow ${isToday ? 'border-accent ring-1 ring-accent' : 'border-[#E5E5E0]'} ${inMonth ? 'bg-white' : 'bg-[#FAFAF8]'}`}
+    className={`text-start rounded-md border p-1.5 min-h-20 flex flex-col gap-1 hover:shadow-sm transition-shadow ${isToday ? 'border-accent ring-1 ring-accent' : 'border-[#E5E5E0]'} ${inMonth ? 'bg-white' : 'bg-[#FAFAF8]'}`}
   >
     <div className={`text-[11px] font-semibold ${isToday ? 'text-accent' : inMonth ? 'text-[#171717]' : 'text-[#6B6B6B]'}`}>{dayNum(d.day)}</div>
     {d.timeOff ? (
@@ -106,7 +108,7 @@ const MonthCell: React.FC<{ d: DaySummary; isToday: boolean; inMonth: boolean; o
     ) : d.shift ? (
       <span className="text-[9px] font-semibold px-1 py-0.5 rounded truncate" style={{ backgroundColor: d.shift.color, color: contrastText(d.shift.color) }}>{hm(d.shift.startTime)}–{hm(d.shift.endTime)}</span>
     ) : inMonth && d.published ? (
-      <span className="text-[9px] text-[#6B6B6B]">Rest</span>
+      <span className="text-[9px] text-[#6B6B6B]">{tr("p.Schedule.rest")}</span>
     ) : null}
   </button>
 );
@@ -123,33 +125,34 @@ const DayDetail: React.FC<{ d: DaySummary; onClose: () => void; onRequestAction:
         <>
           <div className="rounded-md p-3" style={{ backgroundColor: d.shift.color, color: contrastText(d.shift.color) }}>
             <div className="text-[20px] font-bold">{hm(d.shift.startTime)} – {hm(d.shift.endTime)}</div>
-            <div className="text-[12px] opacity-90 mt-0.5">{d.shift.paidHours.toFixed(1)} paid hours{d.shift.overnight ? ' · overnight' : ''}{d.shift.template ? ` · ${d.shift.template}` : ''}</div>
+            <YourClock shift={d.shift} className="text-[12px] opacity-90 mt-0.5" />
+            <div className="text-[12px] opacity-90 mt-0.5">{d.shift.paidHours.toFixed(1)}{' '}{tr("p.Schedule.paidHours")}{d.shift.overnight ? tr("p.Schedule.overnight") : ''}{d.shift.template ? ` · ${d.shift.template}` : ''}</div>
           </div>
           {d.shift.activities.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">Breakdown</div>
+              <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">{tr("p.Schedule.breakdown")}</div>
               {d.shift.activities.map((a, i) => (
                 <div key={i} className="flex items-center gap-2 text-[13px] text-[#171717]">
                   <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: a.color }} />
                   <span className="font-medium">{titleCase(a.type)}</span>
-                  <span className="text-[#6B6B6B] ml-auto">{hm(a.startTime)}–{hm(a.endTime)}</span>
+                  <span className="text-[#6B6B6B] ms-auto">{hm(a.startTime)}–{hm(a.endTime)}</span>
                 </div>
               ))}
             </div>
           )}
-          {d.swap && <Banner kind="warn">{d.swap.kind === 'SWAP' ? 'Swap' : 'Giveaway'} request {d.swap.status.toLowerCase().replace(/_/g, ' ')} for this shift.</Banner>}
+          {d.swap && <Banner kind="warn">{d.swap.kind === 'SWAP' ? tr("p.Schedule.swap") : tr("p.Schedule.giveaway")} request {d.swap.status.toLowerCase().replace(/_/g, ' ')}{' '}{tr("p.Schedule.forThisShift")}</Banner>}
         </>
       ) : (
-        <div className="text-[13px] text-[#6B6B6B] py-1">{d.published ? 'Rest day — nothing scheduled.' : 'Schedule not published yet for this day.'}</div>
+        <div className="text-[13px] text-[#6B6B6B] py-1">{d.published ? tr("p.Schedule.restDayNothingScheduled") : tr("p.Schedule.scheduleNotPublishedYetFor")}</div>
       )}
 
       {(d.shift || !d.timeOff) && (
         <div className="flex flex-col gap-2 pt-3 border-t border-[#E5E5E0]">
           {d.shift && !d.swap && (
-            <Btn variant="primary" onClick={() => { onRequestAction({ tab: 'swaps', shiftId: d.shift!.id }); onClose(); }}>Swap or give away this shift</Btn>
+            <Btn variant="primary" onClick={() => { onRequestAction({ tab: 'swaps', shiftId: d.shift!.id }); onClose(); }}>{tr("p.Schedule.swapOrGiveAwayThis")}</Btn>
           )}
           {!d.timeOff && (
-            <Btn onClick={() => { onRequestAction({ tab: 'timeoff', date: d.day }); onClose(); }}>Request time off for this day</Btn>
+            <Btn onClick={() => { onRequestAction({ tab: 'timeoff', date: d.day }); onClose(); }}>{tr("p.Schedule.requestTimeOffForThis")}</Btn>
           )}
         </div>
       )}
@@ -211,34 +214,34 @@ export const Schedule: React.FC<{ onRequestAction: (p: RequestPrefill) => void }
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
-          <button onClick={goPrev} aria-label="Previous" className="w-8 h-8 flex items-center justify-center rounded border border-[#E5E5E0] text-[14px] bg-white hover:bg-[#FAFAF8]">‹</button>
-          <button onClick={goNext} aria-label="Next" className="w-8 h-8 flex items-center justify-center rounded border border-[#E5E5E0] text-[14px] bg-white hover:bg-[#FAFAF8]">›</button>
-          {!isCurrentPeriod && <button onClick={() => setAnchor(todayIso())} className="px-3 py-1.5 rounded border border-accent text-accent text-[12px] font-semibold bg-accent-bg hover:bg-accent/10">Today</button>}
+          <button onClick={goPrev} aria-label={tr("p.Schedule.previous")} className="w-8 h-8 flex items-center justify-center rounded border border-[#E5E5E0] text-[14px] bg-white hover:bg-[#FAFAF8]">‹</button>
+          <button onClick={goNext} aria-label={tr("p.Schedule.next")} className="w-8 h-8 flex items-center justify-center rounded border border-[#E5E5E0] text-[14px] bg-white hover:bg-[#FAFAF8]">›</button>
+          {!isCurrentPeriod && <button onClick={() => setAnchor(todayIso())} className="px-3 py-1.5 rounded border border-accent text-accent text-[12px] font-semibold bg-accent-bg hover:bg-accent/10">{tr("p.Schedule.today")}</button>}
         </div>
         <div className="text-[14px] font-semibold text-[#171717]">
           {view === 'week' ? <>{dayLabel(monday)} – {dayLabel(sunday)}</> : monthLabel(anchor)}
-          {isCurrentPeriod && <span className="ml-2 text-[11px] font-semibold text-accent align-middle">{view === 'week' ? 'This week' : 'This month'}</span>}
+          {isCurrentPeriod && <span className="ms-2 text-[11px] font-semibold text-accent align-middle">{view === 'week' ? tr("p.Schedule.thisWeek") : tr("p.Schedule.thisMonth")}</span>}
         </div>
         <div className="flex items-center gap-3">
-          {!nothingPublished && data && <div className="text-[13px] font-semibold text-accent">{totalHours.toFixed(1)}{view === 'week' && contract ? ` of ${contract}` : ''}h scheduled</div>}
+          {!nothingPublished && data && <div className="text-[13px] font-semibold text-accent">{totalHours.toFixed(1)}{view === 'week' && contract ? ` of ${contract}` : ''}{tr("p.Schedule.hScheduled")}</div>}
           <div className="flex gap-1 bg-[#F0F0EC] rounded-md p-1">
-            <button onClick={() => setView('week')} className={`text-[12px] font-semibold px-2.5 py-1 rounded ${view === 'week' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>Week</button>
-            <button onClick={() => setView('month')} className={`text-[12px] font-semibold px-2.5 py-1 rounded ${view === 'month' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>Month</button>
-            <button onClick={() => setView('list')} className={`text-[12px] font-semibold px-2.5 py-1 rounded ${view === 'list' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>List</button>
+            <button onClick={() => setView('week')} className={`text-[12px] font-semibold px-2.5 py-1 rounded ${view === 'week' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>{tr("p.Schedule.week")}</button>
+            <button onClick={() => setView('month')} className={`text-[12px] font-semibold px-2.5 py-1 rounded ${view === 'month' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>{tr("p.Schedule.month")}</button>
+            <button onClick={() => setView('list')} className={`text-[12px] font-semibold px-2.5 py-1 rounded ${view === 'list' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>{tr("p.Schedule.list")}</button>
           </div>
-          <button onClick={() => window.print()} className="print:hidden text-[12px] font-semibold px-2.5 py-1.5 rounded border border-[#E5E5E0] bg-white text-[#171717] hover:bg-[#FAFAF8]">Print</button>
+          <button onClick={() => window.print()} className="print:hidden text-[12px] font-semibold px-2.5 py-1.5 rounded border border-[#E5E5E0] bg-white text-[#171717] hover:bg-[#FAFAF8]">{tr("p.Schedule.print")}</button>
         </div>
       </div>
       {loading && !data && <Busy />}
       {error && <Banner kind="err">{error}</Banner>}
       {data && nothingPublished && (
-        <Card title="No schedule published for this period yet">
-          <p className="text-[13px] text-[#525252]">Your manager has not published your schedule for {view === 'week' ? 'this week' : 'this month'}. You will get a message in your Inbox when it is, and your shifts will appear here.</p>
+        <Card title={tr("p.Schedule.noSchedulePublishedForThis")}>
+          <p className="text-[13px] text-[#525252]">{tr("p.Schedule.yourManagerHasNotPublished")}{' '}{view === 'week' ? tr("p.Schedule.thisWeek2") : tr("p.Schedule.thisMonth2")}. You will get a message in your Inbox when it is, and your shifts will appear here.</p>
           <div className="flex flex-wrap gap-2 items-center">
-            {nearest ? <Btn variant="primary" onClick={() => setAnchor(nearest)}>Go to the nearest published {view === 'week' ? 'week' : 'month'} ({dayLabel(nearest)})</Btn>
-              : nearby.loading ? <span className="text-[12px] text-[#6B6B6B]">Looking for a published schedule…</span>
-              : <span className="text-[12px] text-[#6B6B6B]">No published schedule found in the last four or next twelve weeks.</span>}
-            {!isCurrentPeriod && <Btn onClick={() => setAnchor(todayIso())}>Back to today</Btn>}
+            {nearest ? <Btn variant="primary" onClick={() => setAnchor(nearest)}>{tr("p.Schedule.goToTheNearestPublished")}{' '}{view === 'week' ? 'week' : 'month'} ({dayLabel(nearest)})</Btn>
+              : nearby.loading ? <span className="text-[12px] text-[#6B6B6B]">{tr("p.Schedule.lookingForAPublishedSchedule")}</span>
+              : <span className="text-[12px] text-[#6B6B6B]">{tr("p.Schedule.noPublishedScheduleFoundIn")}</span>}
+            {!isCurrentPeriod && <Btn onClick={() => setAnchor(todayIso())}>{tr("p.Schedule.backToToday")}</Btn>}
           </div>
         </Card>
       )}
@@ -258,9 +261,9 @@ export const Schedule: React.FC<{ onRequestAction: (p: RequestPrefill) => void }
         </Card>
       )}
       {selected && <DayDetail d={selected} onClose={() => setSelected(null)} onRequestAction={onRequestAction} />}
-      {anyShift && <Card title="Legend" className="w-fit">
+      {anyShift && <Card title={tr("p.Schedule.legend")} className="w-fit">
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-[#525252]">
-          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: 'var(--color-accent)' }} />Shift</span>
+          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: 'var(--color-accent)' }} />{tr("p.Schedule.shift")}</span>
           {data?.days.flatMap((d) => d.shift?.activities ?? []).filter((a, i, arr) => arr.findIndex((x) => x.type === a.type) === i).map((a) => (
             <span key={a.type} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: a.color }} />{a.type[0] + a.type.slice(1).toLowerCase()}</span>
           ))}

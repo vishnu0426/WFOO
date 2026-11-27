@@ -10,6 +10,7 @@ import { Activity, Employee, ScheduleShift, SchedulingPolicy, slotHHMM } from '.
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Input } from '../forecasting/ui';
 
+import { t as tr, tx } from '../../i18n';
 export type Act = { type: 'MEAL' | 'BREAK' | 'TRAINING' | 'COACHING'; startSlot: number; slots: number };
 // used only until a real activity for that category exists (Configuration › Activity Definitions); once one does,
 // its own colour and name take over, same as on the RTA Timelines card -- the two screens read the same source
@@ -152,8 +153,8 @@ export const DayTimeline: React.FC<{
   const withActs = (shift: ScheduleShift, next: Act[], what: string) => {
     const overlap = next.some((a, i) => next.some((b, j) => i !== j && a.startSlot < b.startSlot + b.slots && b.startSlot < a.startSlot + a.slots));
     const outside = next.some((a) => a.slots < 1 || a.startSlot < shift.startSlot || a.startSlot + a.slots > shift.startSlot + shift.lengthSlots);
-    if (overlap) return setError('Two activities cannot overlap.');
-    if (outside) return setError('An activity must stay inside the shift.');
+    if (overlap) return setError(tr("a.DayTimeline.twoActivitiesCannotOverlap"));
+    if (outside) return setError(tr("a.DayTimeline.anActivityMustStayInside"));
     setError(''); setEditing(null); setPending({ kind: 'acts', shift, acts: next, what }); setReason('');
   };
 
@@ -164,7 +165,7 @@ export const DayTimeline: React.FC<{
     setDrag(null);
     const other = d.overId && d.overId !== shift.id ? rows.find((r) => r.id === d.overId) : undefined;
     if (other && onSwap) {
-      if (!shift.templateId || !other.templateId) return setError('One of these shifts is not tied to a shift type, so it cannot be swapped.');
+      if (!shift.templateId || !other.templateId) return setError(tr("a.DayTimeline.oneOfTheseShiftsIs"));
       setError(''); setPending({ kind: 'swap', shift, other, what: `shift being swapped with ${other.employeeName}'s` }); setReason('');
       return;
     }
@@ -267,11 +268,11 @@ export const DayTimeline: React.FC<{
   const legend = (
     <>
       {tplLegend.map(([name, c]) => <span key={name} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: withWhiteText(c) }} />{name}</span>)}
-      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: timelineColors.shift }} />{tplLegend.length ? 'Other shifts' : 'Shift'}</span>
-      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: timelineColors.manual }} />{tplLegend.length ? 'By hand (no template colour)' : 'By hand'}</span>
+      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: timelineColors.shift }} />{tplLegend.length ? tr("a.DayTimeline.otherShifts") : tr("a.DayTimeline.shift")}</span>
+      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: timelineColors.manual }} />{tplLegend.length ? tr("a.DayTimeline.byHandNoTemplateColour") : tr("a.DayTimeline.byHand")}</span>
       {(Object.keys(ACT) as Act['type'][]).map((t) => <span key={t} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: ACT[t].bg }} />{ACT[t].label}</span>)}
-      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: timelineColors.violation }} />Breaks a rule</span>
-      <span className="ml-auto flex items-center gap-3"><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#D7EEDF]" />On target</span><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#F6E3B4]" />Over</span><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#F8D4D4]" />Short</span></span>
+      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: timelineColors.violation }} />{tr("a.DayTimeline.breaksARule")}</span>
+      <span className="ms-auto flex items-center gap-3"><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#D7EEDF]" />{tr("a.DayTimeline.onTarget")}</span><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#F6E3B4]" />{tr("a.DayTimeline.over")}</span><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#F8D4D4]" />{tr("a.DayTimeline.short")}</span></span>
     </>
   );
 
@@ -283,16 +284,16 @@ export const DayTimeline: React.FC<{
               const acts = s.activities.map((a) => ({ type: a.type, startSlot: a.startSlot, slots: a.slots }));
               return (
                 <div key={s.id} data-shift-id={s.id} data-slots={`${s.startSlot}|${s.lengthSlots}`} className={`flex border-b border-[#F0F0EC] last:border-0 ${drag?.mode === 'shift' && drag.overId === s.id && drag.shiftId !== s.id ? 'bg-[#FFF5DD] ring-1 ring-inset ring-[#E9D9B4]' : isSel ? 'bg-[#EEF3FA]' : 'bg-white'} hover:bg-[#F3F6FB] ${flashId === s.id ? 'ring-2 ring-inset ring-[#C84A4A]' : ''}`} style={{ position: 'absolute', top, left: 0, width: LEFT + track, height: ROW_H }}>
-                  <div className="sticky left-0 z-10 bg-inherit shrink-0 shadow-[4px_0_6px_-6px_rgba(23,23,23,0.25)] border-r-2 border-[#D6D6D0] pl-3 pr-8 flex flex-col justify-center cursor-pointer min-w-0" style={{ width: LEFT }}
+                  <div className="sticky start-0 z-10 bg-inherit shrink-0 shadow-[4px_0_6px_-6px_rgba(23,23,23,0.25)] border-e-2 border-[#D6D6D0] ps-3 pe-8 flex flex-col justify-center cursor-pointer min-w-0" style={{ width: LEFT }}
                     onClick={() => onOpen(s.employeeId)}>
-                    {canEdit && onCheck && <input type="checkbox" aria-label={`Select ${s.employeeName}`} className="absolute right-2.5 top-1/2 -translate-y-1/2" checked={!!checked?.has(s.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => onCheck(s.id, e.target.checked)} />}
+                    {canEdit && onCheck && <input type="checkbox" aria-label={tr("a.DayTimeline.select", { employeeName: s.employeeName })} className="absolute end-2.5 top-1/2 -translate-y-1/2" checked={!!checked?.has(s.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => onCheck(s.id, e.target.checked)} />}
                     <div className={`text-[13px] truncate hover:underline ${flagged ? 'text-[#BC3F3F] font-semibold' : 'font-semibold text-[#171717]'}`}>{s.employeeName}</div>
-                    {density === 'comfortable' && <div className="text-[11px] text-[#6B6B6B] truncate">{s.employeeNumber} · {s.teamName ?? person?.teamName ?? 'No team'} · {paid}h</div>}
+                    {density === 'comfortable' && <div className="text-[11px] text-[#6B6B6B] truncate">{s.employeeNumber} · {s.teamName ?? person?.teamName ?? tr("a.DayTimeline.noTeam")}{' '}{tr("a.DayTimeline.h", { paid })}</div>}
                   </div>
 
                   <div className="relative h-full" style={{ width: track }} onClick={() => onSelect(s)}>
                     {/* the work bar */}
-                    <div className={`absolute h-7 rounded-md px-2 flex items-center text-[11px] font-semibold text-white whitespace-nowrap overflow-hidden ${isSel ? 'ring-2 ring-[#171717]' : ''}`}
+                    <div className={`absolute h-7 rounded-md px-2 flex items-center text-[11px] font-semibold text-white whitespace-nowrap overflow-hidden ${isSel ? 'ring-2 ring-brand' : ''}`}
                       style={{ top: barTop, left: x(drag && drag.shiftId === s.id && drag.mode === 'shift' ? Math.min(Math.max(s.startSlot + drag.delta, 0), 96 - s.lengthSlots) : s.startSlot), width: s.lengthSlots * px, cursor: canEdit && s.templateId ? 'grab' : 'default', touchAction: 'none', backgroundColor: withWhiteText(flagged ? timelineColors.violation : s.templateColor ?? (s.source === 'MANUAL' ? timelineColors.manual : timelineColors.shift)), boxShadow: s.templateColor && s.source === 'MANUAL' && !flagged ? 'inset 0 0 0 2px rgba(255,255,255,0.6)' : undefined }}
                       onPointerDown={(e) => {
                         if (!canEdit || !s.templateId) return;
@@ -319,7 +320,7 @@ export const DayTimeline: React.FC<{
                       const st = ACT[a.type];
                       const w = slots * px;
                       return (
-                        <div key={i} className={`absolute h-7 rounded-sm flex items-center px-1.5 text-[11px] font-semibold overflow-hidden whitespace-nowrap select-none ${canEdit ? 'cursor-grab' : ''} ${live ? 'ring-2 ring-[#171717] opacity-90' : 'shadow-xs'}`}
+                        <div key={i} className={`absolute h-7 rounded-sm flex items-center px-1.5 text-[11px] font-semibold overflow-hidden whitespace-nowrap select-none ${canEdit ? 'cursor-grab' : ''} ${live ? 'ring-2 ring-brand opacity-90' : 'shadow-xs'}`}
                           style={{ top: barTop, left: x(start), width: w, backgroundColor: st.bg, color: st.text, zIndex: 3 }}
                           onClick={(e) => e.stopPropagation()}
                           onMouseEnter={show(st.label, [`${hm(start)}–${hm(start + slots)}`, `${slots * 15} minutes`, `in ${s.employeeName}'s shift`, canEdit ? 'Drag to move, right edge to resize, click to change' : ''])}
@@ -337,16 +338,16 @@ export const DayTimeline: React.FC<{
                             if (delta !== drag.delta) setDrag({ ...drag, delta });
                           }}
                           onPointerUp={() => { if (drag && drag.shiftId === s.id && drag.idx === i) finishDrag(s, acts); }}>
-                          {w >= 84 ? <span className="truncate">{st.label} {hm(start)}</span> : w >= 40 ? <span className="truncate">{st.label}</span> : null}
-                          {canEdit && <span className="absolute right-0 top-0 h-full w-1.5 cursor-ew-resize" />}
+                          {w >= 84 ? <span className="truncate">{tx(st.label)} {hm(start)}</span> : w >= 40 ? <span className="truncate">{tx(st.label)}</span> : null}
+                          {canEdit && <span className="absolute end-0 top-0 h-full w-1.5 cursor-ew-resize" />}
                           {editing && editing.shiftId === s.id && editing.idx === i && (
-                            <div className="absolute top-8 left-0 z-40 bg-white border border-[#E5E5E0] rounded-md shadow-lg p-2 flex flex-wrap gap-1 w-56 text-[#171717]" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+                            <div className="absolute top-8 start-0 z-40 bg-white border border-[#E5E5E0] rounded-md shadow-lg p-2 flex flex-wrap gap-1 w-56 text-[#171717]" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
                               {(Object.keys(ACT) as Act['type'][]).map((t) => (
-                                <button key={t} className={`px-2 py-1 rounded text-[11px] border ${t === a.type ? 'bg-[#171717] text-white border-[#171717]' : 'border-[#E5E5E0]'}`}
+                                <button key={t} className={`px-2 py-1 rounded text-[11px] border ${t === a.type ? 'bg-brand text-white border-brand' : 'border-[#E5E5E0]'}`}
                                   onClick={() => withActs(s, acts.map((x, j) => (j === i ? { ...x, type: t } : x)), `changing it to ${ACT[t].label.toLowerCase()}`)}>{ACT[t].label}</button>
                               ))}
-                              <button className="px-2 py-1 rounded text-[11px] text-[#BC3F3F] border border-[#E5E5E0]" onClick={() => withActs(s, acts.filter((_, j) => j !== i), `removing the ${st.label.toLowerCase()}`)}>Remove</button>
-                              <button className="px-2 py-1 rounded text-[11px] text-[#6B6B6B] ml-auto" onClick={() => setEditing(null)}>Close</button>
+                              <button className="px-2 py-1 rounded text-[11px] text-[#BC3F3F] border border-[#E5E5E0]" onClick={() => withActs(s, acts.filter((_, j) => j !== i), `removing the ${st.label.toLowerCase()}`)}>{tr("a.DayTimeline.remove")}</button>
+                              <button className="px-2 py-1 rounded text-[11px] text-[#6B6B6B] ms-auto" onClick={() => setEditing(null)}>{tr("a.DayTimeline.close")}</button>
                             </div>
                           )}
                         </div>
@@ -362,26 +363,26 @@ export const DayTimeline: React.FC<{
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
       {pending && (
         <div className="border border-[#E9D9B4] rounded-lg p-3 bg-[#FFF5DD] flex flex-wrap items-center gap-2">
-          <div className="text-[13px] flex-1 min-w-[260px]">Why is {pending.shift.employeeName}'s {pending.what}{pending.kind === 'swap' ? ' shift' : ''}?</div>
-          <Input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="max-w-xs" />
-          <Btn variant="primary" disabled={busy || reason.trim().length < 3} onClick={save}>Confirm</Btn>
-          <Btn onClick={() => setPending(null)}>Cancel</Btn>
+          <div className="text-[13px] flex-1 min-w-[260px]">{tr("a.DayTimeline.whyIsS", { employeeName: pending.shift.employeeName, what: pending.what })}{pending.kind === 'swap' ? ' shift' : ''}?</div>
+          <Input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("a.DayTimeline.reasonRequired")} className="max-w-xs" />
+          <Btn variant="primary" disabled={busy || reason.trim().length < 3} onClick={save}>{tr("a.DayTimeline.confirm")}</Btn>
+          <Btn onClick={() => setPending(null)}>{tr("a.DayTimeline.cancel")}</Btn>
         </div>
       )}
 
       {rows.length === 0 ? (
         <div className="border border-[#E5E5E0] rounded-lg p-6 text-[13px] text-[#6B6B6B]">
-          {problem !== 'ALL' || focus ? 'Nobody matches this filter on this day.' : 'Nobody is scheduled on this day.'}
+          {problem !== 'ALL' || focus ? tr("a.DayTimeline.nobodyMatchesThisFilterOn") : tr("a.DayTimeline.nobodyIsScheduledOnThis")}
         </div>
       ) : (
         <div ref={setBoxEl} data-testid="timeline-scroll" data-rows={rows.length} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} className={`border border-[#E5E5E0] rounded-lg bg-white overflow-auto ${fill ? 'flex-1 min-h-0' : 'max-h-[70vh]'}`}>
           <div className="relative" style={{ minWidth: LEFT + track }}>
-            {showNow && <div aria-hidden="true" data-testid="now-line" data-now-slot={Math.floor(nowSlot)} title="Now" className="absolute top-0 bottom-0 w-px bg-[#C84A4A] z-[15] pointer-events-none" style={{ left: LEFT + x(nowSlot) }}><span className="absolute -top-0 -translate-x-1/2 rounded-b bg-[#C84A4A] text-white text-[9px] px-1">now</span></div>}
+            {showNow && <div aria-hidden="true" data-testid="now-line" data-now-slot={Math.floor(nowSlot)} title={tr("a.DayTimeline.now")} className="absolute top-0 bottom-0 w-px bg-[#C84A4A] z-[15] pointer-events-none" style={{ left: LEFT + x(nowSlot) }}><span className="absolute -top-0 -translate-x-1/2 rounded-b bg-[#C84A4A] text-white text-[9px] px-1">now</span></div>}
             <div className="flex sticky top-0 z-20 bg-[#FAFAF8] border-b border-[#E5E5E0] h-7">
-              <div className="sticky left-0 z-30 bg-[#FAFAF8] shrink-0 shadow-[4px_0_6px_-6px_rgba(23,23,23,0.25)] border-r-2 border-[#D6D6D0] px-3 flex items-center text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]" style={{ width: LEFT }}>
-                <span>Time ({clockLabel ?? 'local'})</span>
-                <button type="button" aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)} className="ml-auto rounded border border-[#E5E5E0] bg-white px-1.5 py-0.5 text-[11px] font-medium normal-case tracking-normal text-[#525252] hover:bg-[#F3F6FB]">Key</button>
-                {keyOpen && <div role="dialog" aria-label="Key" className="absolute left-2 top-8 z-50 flex w-56 flex-col gap-1.5 rounded-lg border border-[#E5E5E0] bg-white p-3 text-[11px] font-normal normal-case tracking-normal text-[#525252] shadow-lg">{legend}</div>}
+              <div className="sticky start-0 z-30 bg-[#FAFAF8] shrink-0 shadow-[4px_0_6px_-6px_rgba(23,23,23,0.25)] border-e-2 border-[#D6D6D0] px-3 flex items-center text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]" style={{ width: LEFT }}>
+                <span>{tr("a.DayTimeline.time")}{clockLabel ?? 'local'})</span>
+                <button type="button" aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)} className="ms-auto rounded border border-[#E5E5E0] bg-white px-1.5 py-0.5 text-[11px] font-medium normal-case tracking-normal text-[#525252] hover:bg-[#F3F6FB]">{tr("a.DayTimeline.key")}</button>
+                {keyOpen && <div role="dialog" aria-label={tr("a.DayTimeline.key")} className="absolute start-2 top-8 z-50 flex w-56 flex-col gap-1.5 rounded-lg border border-[#E5E5E0] bg-white p-3 text-[11px] font-normal normal-case tracking-normal text-[#525252] shadow-lg">{legend}</div>}
               </div>
               <div className="relative h-full" style={{ width: track }}>
                 {ticks.map((q) => <span key={q} className="absolute top-1.5 text-[11px] font-mono text-[#525252] -translate-x-1/2" style={{ left: x(q) }}>{hm(q)}</span>)}
@@ -389,10 +390,10 @@ export const DayTimeline: React.FC<{
             </div>
 
             <div className="flex sticky top-7 z-20 bg-white border-b border-[#E5E5E0]" style={{ height: 26 }} data-testid="staffing-strip">
-              <div className="sticky left-0 z-30 bg-white shrink-0 shadow-[4px_0_6px_-6px_rgba(23,23,23,0.25)] border-r-2 border-[#D6D6D0] px-3 flex items-center gap-1.5 whitespace-nowrap" style={{ width: LEFT }}
+              <div className="sticky start-0 z-30 bg-white shrink-0 shadow-[4px_0_6px_-6px_rgba(23,23,23,0.25)] border-e-2 border-[#D6D6D0] px-3 flex items-center gap-1.5 whitespace-nowrap" style={{ width: LEFT }}
                 onMouseEnter={show('Staffing net', ['Scheduled against needed, per 15 minutes', 'Green: on target · amber: over · red: short', gaps.length ? `Dashed boxes are stretches that are short${canEdit && onFillGap ? ': click one to add a shift' : ''}` : ''])} onMouseLeave={hide}>
-                <span className="text-[12px] font-semibold text-[#171717]">Staffing net</span>
-                <span className="text-[11px] text-[#6B6B6B]">{gaps.length ? `${gaps.length} gap${gaps.length === 1 ? '' : 's'}` : 'no gaps'}</span>
+                <span className="text-[12px] font-semibold text-[#171717]">{tr("a.DayTimeline.staffingNet")}</span>
+                <span className="text-[11px] text-[#6B6B6B]">{gaps.length ? `${gaps.length} gap${gaps.length === 1 ? '' : 's'}` : tr("a.DayTimeline.noGaps")}</span>
               </div>
               <div className="relative h-full" style={{ width: track }}>
                 {Array.from({ length: hi - lo }, (_, i) => lo + i).map((q) => {
@@ -406,7 +407,7 @@ export const DayTimeline: React.FC<{
                       onMouseLeave={hide} />
                   );
                 })}
-                {flashGap !== null && gaps.filter((g) => flashGap >= g.from && flashGap < g.to).map((g) => <div key={`f${g.from}`} aria-hidden className="absolute inset-y-0 z-[5] rounded-sm ring-2 ring-[#171717] animate-pulse pointer-events-none" style={{ left: x(g.from), width: Math.max(14, (g.to - g.from) * px - 1) }} />)}
+                {flashGap !== null && gaps.filter((g) => flashGap >= g.from && flashGap < g.to).map((g) => <div key={`f${g.from}`} aria-hidden className="absolute inset-y-0 z-[5] rounded-sm ring-2 ring-brand animate-pulse pointer-events-none" style={{ left: x(g.from), width: Math.max(14, (g.to - g.from) * px - 1) }} />)}
                 {gaps.map((g) => (
                   <button key={g.from} type="button" disabled={!canEdit || !onFillGap} onClick={() => onFillGap?.(g.from, g.to - g.from, g.need)}
                     aria-label={`Short by ${g.need} from ${hm(g.from)} to ${hm(g.to)}`}
@@ -422,7 +423,7 @@ export const DayTimeline: React.FC<{
             <div className="relative" style={{ height: layout.total }}>
               {flat.slice(win[0], win[1]).map((it) => it.kind === 'group' ? (
                 <div key={`g-${it.key}`} className="flex border-b border-[#E5E5E0] bg-[#F5F5F1]" style={{ position: 'absolute', top: it.top, left: 0, width: LEFT + track, height: 28 }}>
-                  <button type="button" aria-expanded={!collapsed.has(it.key)} onClick={() => toggleGroup(it.key)} className="sticky left-0 z-10 bg-[#F5F5F1] shrink-0 border-r-2 border-[#D6D6D0] px-3 text-left text-[12px] font-semibold text-[#171717] truncate" style={{ width: LEFT }}>
+                  <button type="button" aria-expanded={!collapsed.has(it.key)} onClick={() => toggleGroup(it.key)} className="sticky start-0 z-10 bg-[#F5F5F1] shrink-0 border-e-2 border-[#D6D6D0] px-3 text-start text-[12px] font-semibold text-[#171717] truncate" style={{ width: LEFT }}>
                     {collapsed.has(it.key) ? '▸' : '▾'} {it.team} <span className="font-normal text-[#6B6B6B]">({it.count})</span>
                   </button>
                   <div style={{ width: track }} />
@@ -435,8 +436,8 @@ export const DayTimeline: React.FC<{
 
 
       {tip && (
-        <div className="fixed z-50 pointer-events-none bg-[#171717] text-white text-[12px] rounded-md shadow-lg px-3 py-2 max-w-xs" style={{ left: tip.x + 14, top: tip.y + 14 }}>
-          <div className="font-semibold">{tip.title}</div>
+        <div className="fixed z-50 pointer-events-none bg-brand text-white text-[12px] rounded-md shadow-lg px-3 py-2 max-w-xs" style={{ left: tip.x + 14, top: tip.y + 14 }}>
+          <div className="font-semibold">{tx(tip.title)}</div>
           {tip.lines.map((l, i) => <div key={i} className="text-white/80">{l}</div>)}
         </div>
       )}

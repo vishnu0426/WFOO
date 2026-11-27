@@ -1204,6 +1204,7 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
     weekend = defaultdict(int, {e.id: e.prior_weekend for e in req.employees if e.prior_weekend})   # employee -> unsocial hours in the weeks already solved
     option_of = {(o.employee, o.day, o.template, o.start_slot, o.length_slots): o for o in req.options}
     used, attempts = [], []
+    spill_in = []                               # people the window before already has on shift in the first hours of this window (its last night's shifts running past midnight), per slot
     for w, (d0, n) in enumerate(bounds):
         if cancel is not None and cancel.is_set():
             raise backends.Cancelled()
@@ -1214,13 +1215,31 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
         sub.wrap = False                            # a week of a longer period never repeats onto itself (the request is refused up front when it asks for that)
         del sub.required[:]
         del sub.options[:]
-        sub.days = n
+        # A night shift that starts on the window's last day runs into the NEXT window's first hours. Those hours can only be covered from here (no shift starts in the small hours), so the
+        # window is given one look-ahead day: the next window's first `reach` slots as demand, with no shifts of their own. Without it the last night of every window looked like pure
+        # surplus, nobody was put on it, and the first hours of the next window stayed empty.
+        reach = 0
+        if w < len(bounds) - 1:
+            reach = max([o.start_slot + o.length_slots - SPD for o in by_day.get(d0 + n - 1, [])] + [0])
+            reach = min(reach, SPD)
+        look = 1 if reach > 0 else 0
+        sub.days = n + look
         sub.first_dow = (req.first_dow + d0) % 7
         del sub.dst_rest_adjust[:]
-        sub.dst_rest_adjust.extend(list(req.dst_rest_adjust)[d0:d0 + n])
-        sub.required.extend(req.required[d0 * SPD:(d0 + n) * SPD])
-        for sk in sub.skill_requirements:                  # each skill's demand for this window's days, like the total: not the first window's, which the copy still holds
-            mine = list(sk.required)[d0 * SPD:(d0 + n) * SPD]
+        sub.dst_rest_adjust.extend(list(req.dst_rest_adjust)[d0:d0 + n + look])
+        need_now = list(req.required[d0 * SPD:(d0 + n) * SPD])
+        for k, v in enumerate(spill_in):                   # already covered by the window before
+            if k < len(need_now):
+                need_now[k] = max(0, need_now[k] - v)
+        tail_need = list(req.required[(d0 + n) * SPD:(d0 + n) * SPD + reach]) + [0] * (SPD - reach) if look else []
+        tail_need = (tail_need + [0] * SPD)[:SPD] if look else []
+        sub.required.extend(need_now + tail_need)
+        for si, sk in enumerate(sub.skill_requirements):   # each skill's demand for this window's days, like the total: not the first window's, which the copy still holds
+            full = list(sk.required)
+            mine = full[d0 * SPD:(d0 + n) * SPD]
+            if look:
+                t = full[(d0 + n) * SPD:(d0 + n) * SPD + reach]
+                mine = mine + t + [0] * (SPD - len(t))
             del sk.required[:]
             sk.required.extend(mine)
         for e in sub.employees:
@@ -1232,7 +1251,7 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
             ext = list(e.ext_paid)[d0:d0 + n]
             del e.ext_paid[:]
             if any(ext):
-                e.ext_paid.extend(ext + [0] * (n - len(ext)))
+                e.ext_paid.extend(ext + [0] * (n + look - len(ext)))
         if d0 > 0:                              # the history only applies to the first calendar week; later chunks follow the weeks solved before them
             for e in sub.employees:
                 for f in ('prior_run', 'prior_has_end', 'prior_end_slot', 'prior_week_slots', 'prior_week_days', 'prior_lead_days'):
@@ -1271,6 +1290,19 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
             return out
         if r.status == "FEASIBLE":
             out.status = "FEASIBLE"
+        spill_next = [0] * SPD
+        if look:
+            for a in r.assignments:
+                end_abs = a.day * SPD + a.start_slot + a.length_slots
+                if end_abs > n * SPD:
+                    src = option_of.get((a.employee, a.day + d0, a.template, a.start_slot, a.length_slots))
+                    for sl in range(n * SPD, min(end_abs, (n + 1) * SPD)):
+                        in_gap = src is not None and src.gap_slots > 0 and a.day * SPD + src.gap_start_slot <= sl < a.day * SPD + src.gap_start_slot + src.gap_slots
+                        if not in_gap:
+                            spill_next[sl - n * SPD] += 1
+            r_tail_short = sum(max(0, tail_need[k] - spill_next[k]) for k in range(SPD))     # demand of the look-ahead day nobody here could take: not this window's shortfall
+            r.under_slots = max(0, r.under_slots - r_tail_short)
+        spill_in = spill_next if look else []
         worked = defaultdict(dict)
         shapes = defaultdict(lambda: defaultdict(int))             # employee -> {(start, end): shifts this week}
         for a in r.assignments:

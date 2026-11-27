@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { activeSection } from '../../services/forecastForm';
 
+import { t as tr } from '../../i18n';
 export interface FormSection { id: string; label: string; badge?: { text: string; tone: 'warn' | 'bad' | 'good' } | null }
 
 const TONE = { warn: 'bg-warning-bg text-warning', bad: 'bg-critical-bg text-critical', good: 'bg-success-bg text-success' } as const;
@@ -63,19 +64,19 @@ export function useScrollSpy(ids: string[], anchor: React.RefObject<HTMLElement 
 export const SectionNav: React.FC<{ sections: FormSection[]; active: string; onGo: (id: string) => void; variant: 'rail' | 'strip' }> = ({ sections, active, onGo, variant }) => {
   const item = (s: FormSection) => (
     <button key={s.id} type="button" onClick={() => onGo(s.id)} aria-current={active === s.id ? 'true' : undefined}
-      className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] whitespace-nowrap transition-colors ${active === s.id ? 'bg-surface-subtle font-semibold text-foreground' : 'text-muted-foreground hover:bg-surface hover:text-foreground'}`}>
+      className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-[13px] whitespace-nowrap transition-colors ${active === s.id ? 'bg-surface-subtle font-semibold text-foreground' : 'text-muted-foreground hover:bg-surface hover:text-foreground'}`}>
       {s.label}
       {s.badge && <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium ${TONE[s.badge.tone]}`}>{s.badge.text}</span>}
     </button>
   );
   return variant === 'rail'
-    ? <nav aria-label="Sections of this form" className="sticky top-4 hidden space-y-0.5 self-start py-6 pl-6 pr-2 2xl:block">{sections.map(item)}</nav>
-    : <nav aria-label="Jump to a section" className="sticky top-0 z-20 flex gap-1 overflow-x-auto border-b bg-background px-6 py-2 2xl:hidden">{sections.map(item)}</nav>;
+    ? <nav aria-label={tr("a.FormIndex.sectionsOfThisForm")} className="sticky top-4 hidden space-y-0.5 self-start py-6 ps-6 pe-2 2xl:block">{sections.map(item)}</nav>
+    : <nav aria-label={tr("a.FormIndex.jumpToASection")} className="sticky top-0 z-20 flex gap-1 overflow-x-auto border-b bg-background px-6 py-2 2xl:hidden">{sections.map(item)}</nav>;
 };
 
 /** The buttons of a long form, always in reach at the foot of the screen, with a line on the left for what will happen or what is in the way. */
 export const StickyFooter: React.FC<{ summary: React.ReactNode; notes?: React.ReactNode; children: React.ReactNode }> = ({ summary, notes, children }) => (
-  <div className="sticky bottom-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-t bg-background px-6 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]" role="region" aria-label="Form actions">
+  <div className="sticky bottom-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-t bg-background px-6 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]" role="region" aria-label={tr("a.FormIndex.formActions")}>
     <div className="min-w-0 flex-1 text-[13px]">
       <div className="truncate font-medium">{summary}</div>
       {notes && <div className="mt-0.5 space-y-0.5 text-[12px]">{notes}</div>}

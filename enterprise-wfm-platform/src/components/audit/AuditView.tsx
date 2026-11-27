@@ -10,6 +10,7 @@ import { useForecast } from '../../services/forecastStore';
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Empty, Input, Kpi, KpiRow, PageHeader, Pill, Select } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 type Rec = {
   id: string; actorName: string; actorRole: string; action: string; entityType: string; entityId: string; entityName: string | null; timestamp: string; source: string;
   reason: string | null; beforeSnapshot: any; afterSnapshot: any; diffSummary: string | null; ipAddress: string | null; requestId: string | null;
@@ -38,15 +39,15 @@ const Detail: React.FC<{ r: Rec }> = ({ r }) => {
   return (
     <div className="p-4 bg-[#FAFAF8] space-y-3 text-[12px]">
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-2">
-        <div><div className="text-[#6B6B6B]">Reason given</div><div className="text-[#171717]">{r.reason ?? 'None recorded'}</div></div>
-        <div><div className="text-[#6B6B6B]">What changed</div><div className="text-[#171717]">{r.diffSummary ?? '–'}</div></div>
-        <div><div className="text-[#6B6B6B]">Record</div><div className="font-mono text-[#171717] break-all">{r.entityId}</div></div>
-        <div><div className="text-[#6B6B6B]">Source</div><div className="text-[#171717]">{r.source}{r.ipAddress ? ` · ${r.ipAddress}` : ''}{r.requestId ? ` · request ${r.requestId}` : ''}</div></div>
+        <div><div className="text-[#6B6B6B]">{tx("a.AuditView.reasonGiven")}</div><div className="text-[#171717]">{r.reason ?? tx("a.AuditView.noneRecorded")}</div></div>
+        <div><div className="text-[#6B6B6B]">{tx("a.AuditView.whatChanged")}</div><div className="text-[#171717]">{r.diffSummary ?? '–'}</div></div>
+        <div><div className="text-[#6B6B6B]">{tx("a.AuditView.record")}</div><div className="font-mono text-[#171717] break-all">{r.entityId}</div></div>
+        <div><div className="text-[#6B6B6B]">{tx("a.AuditView.source")}</div><div className="text-[#171717]">{r.source}{r.ipAddress ? ` · ${r.ipAddress}` : ''}{r.requestId ? tx("a.AuditView.request", { requestId: r.requestId }) : ''}</div></div>
       </div>
       {diff.length > 0 && (
         <div className="overflow-x-auto border border-[#E5E5E0] rounded bg-white">
-          <table className="w-full text-left">
-            <thead className="text-[11px] uppercase tracking-wider text-[#6B6B6B] border-b border-[#E5E5E0]"><tr><th className="p-2">Field</th><th className="p-2">Before</th><th className="p-2">After</th></tr></thead>
+          <table className="w-full text-start">
+            <thead className="text-[11px] uppercase tracking-wider text-[#6B6B6B] border-b border-[#E5E5E0]"><tr><th className="p-2">{tx("a.AuditView.field")}</th><th className="p-2">{tx("a.AuditView.before")}</th><th className="p-2">{tx("a.AuditView.after")}</th></tr></thead>
             <tbody className="divide-y divide-[#E5E5E0]">
               {diff.map((d) => <tr key={d.field}><td className="p-2 font-mono">{d.field}</td><td className="p-2 font-mono text-[#BC3F3F] break-all">{show(d.before)}</td><td className="p-2 font-mono text-[#2A7553] break-all">{show(d.after)}</td></tr>)}
             </tbody>
@@ -97,46 +98,46 @@ export const AuditView: React.FC = () => {
   const clear = () => { setQ(''); setEntityType(''); setAction(''); setActor(''); setFrom(''); setTo(''); };
   const filtered = !!(q || entityType || action || actor || from || to);
 
-  if (!can('audit:read')) return <div className="flex-1 p-6"><Empty title="You do not have access to the audit log">Ask an administrator for the audit permission.</Empty></div>;
+  if (!can('audit:read')) return <div className="flex-1 p-6"><Empty title={tx("a.AuditView.youDoNotHaveAccess")}>{tx("a.AuditView.askAnAdministratorForThe")}</Empty></div>;
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#FFFFFF] p-6 space-y-6">
-      <PageHeader title="Audit Log" badge={<Pill>Append-only</Pill>}
-        sub="Every forecast approval, schedule change, publish, import and configuration edit, with who did it, when and the reason they gave. Records cannot be edited or removed."
-        actions={<Btn onClick={exportCsv}><Download className="w-3.5 h-3.5" />Export {filtered ? 'filtered ' : ''}log (CSV)</Btn>} />
+      <PageHeader title={tx("a.AuditView.auditLog")} badge={<Pill>{tx("a.AuditView.appendOnly")}</Pill>}
+        sub={tx("a.AuditView.everyForecastApprovalScheduleChange")}
+        actions={<Btn onClick={exportCsv}><Download className="w-3.5 h-3.5" />{tx("a.AuditView.export")}{' '}{filtered ? 'filtered ' : ''}{tx("a.AuditView.logCsv")}</Btn>} />
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
 
       <KpiRow>
-        <Kpi label={filtered ? 'Matching records' : 'Records'} value={summary.data ? summary.data.total.toLocaleString() : '–'} />
-        <Kpi label="Last 24 hours" value={summary.data ? summary.data.last24h.toLocaleString() : '–'} sub="All activity, any filter" />
-        <Kpi label="People involved" value={summary.data ? summary.data.actors : '–'} sub={filtered ? 'In the matching records' : 'Who has made changes'} />
+        <Kpi label={filtered ? tx("a.AuditView.matchingRecords") : tx("a.AuditView.records")} value={summary.data ? summary.data.total.toLocaleString() : '–'} />
+        <Kpi label={tx("a.AuditView.last24Hours")} value={summary.data ? summary.data.last24h.toLocaleString() : '–'} sub={tx("a.AuditView.allActivityAnyFilter")} />
+        <Kpi label={tx("a.AuditView.peopleInvolved")} value={summary.data ? summary.data.actors : '–'} sub={filtered ? tx("a.AuditView.inTheMatchingRecords") : tx("a.AuditView.whoHasMadeChanges")} />
       </KpiRow>
 
       <Card>
         <div className="flex flex-wrap items-end gap-3 text-[12px]">
           <div className="relative w-72">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-3 text-[#6B6B6B]" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the log…" className="pl-8!" aria-label="Search" />
+            <Search className="w-3.5 h-3.5 absolute start-2.5 top-3 text-[#6B6B6B]" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("a.AuditView.searchTheLog")} className="ps-8!" aria-label={tx("a.AuditView.search")} />
           </div>
-          <label className="space-y-1"><span className="text-[#6B6B6B] block">What</span>
-            <Select value={entityType} onChange={(e) => setEntityType(e.target.value)} aria-label="Entity"><option value="">Everything</option>{summary.data?.entityTypes.map((t) => <option key={t.value} value={t.value}>{entityLabel(t.value)} ({t.count})</option>)}</Select></label>
-          <label className="space-y-1"><span className="text-[#6B6B6B] block">Action</span>
-            <Select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Action"><option value="">Any action</option>{summary.data?.actions.map((t) => <option key={t.value} value={t.value}>{t.value.charAt(0) + t.value.slice(1).toLowerCase()} ({t.count})</option>)}</Select></label>
-          <label className="space-y-1"><span className="text-[#6B6B6B] block">Who</span>
-            <Select value={actor} onChange={(e) => setActor(e.target.value)} aria-label="Person"><option value="">Anyone</option>{summary.data?.actorNames.map((t) => <option key={t.value} value={t.value}>{t.value} ({t.count})</option>)}</Select></label>
-          <label className="space-y-1"><span className="text-[#6B6B6B] block">From</span><Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="From date" /></label>
-          <label className="space-y-1"><span className="text-[#6B6B6B] block">To</span><Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="To date" /></label>
-          {filtered && <Btn onClick={clear}>Clear filters</Btn>}
+          <label className="space-y-1"><span className="text-[#6B6B6B] block">{tx("a.AuditView.what")}</span>
+            <Select value={entityType} onChange={(e) => setEntityType(e.target.value)} aria-label={tx("a.AuditView.entity")}><option value="">{tx("a.AuditView.everything")}</option>{summary.data?.entityTypes.map((t) => <option key={t.value} value={t.value}>{entityLabel(t.value)} ({t.count})</option>)}</Select></label>
+          <label className="space-y-1"><span className="text-[#6B6B6B] block">{tx("a.AuditView.action")}</span>
+            <Select value={action} onChange={(e) => setAction(e.target.value)} aria-label={tx("a.AuditView.action")}><option value="">{tx("a.AuditView.anyAction")}</option>{summary.data?.actions.map((t) => <option key={t.value} value={t.value}>{t.value.charAt(0) + t.value.slice(1).toLowerCase()} ({t.count})</option>)}</Select></label>
+          <label className="space-y-1"><span className="text-[#6B6B6B] block">{tx("a.AuditView.who")}</span>
+            <Select value={actor} onChange={(e) => setActor(e.target.value)} aria-label={tx("a.AuditView.person")}><option value="">{tx("a.AuditView.anyone")}</option>{summary.data?.actorNames.map((t) => <option key={t.value} value={t.value}>{t.value} ({t.count})</option>)}</Select></label>
+          <label className="space-y-1"><span className="text-[#6B6B6B] block">{tx("a.AuditView.from")}</span><Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label={tx("a.AuditView.fromDate")} /></label>
+          <label className="space-y-1"><span className="text-[#6B6B6B] block">{tx("a.AuditView.to")}</span><Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label={tx("a.AuditView.toDate")} /></label>
+          {filtered && <Btn onClick={clear}>{tx("a.AuditView.clearFilters")}</Btn>}
         </div>
       </Card>
 
       {loading && !rows.length ? <Waiting what="the audit log" shape="table" /> : !rows.length ? (
-        <Empty title={filtered ? 'Nothing matches these filters' : 'No activity recorded yet'}>{filtered ? 'Try widening the dates or clearing a filter.' : 'Changes to forecasts, schedules, imports and settings appear here as they happen.'}</Empty>
+        <Empty title={filtered ? tx("a.AuditView.nothingMatchesTheseFilters") : tx("a.AuditView.noActivityRecordedYet")}>{filtered ? tx("a.AuditView.tryWideningTheDatesOr") : tx("a.AuditView.changesToForecastsSchedulesImports")}</Empty>
       ) : (
         <div className="border border-[#E5E5E0] rounded-lg overflow-hidden">
-          <table className="w-full text-left text-[13px]">
+          <table className="w-full text-start text-[13px]">
             <thead className="bg-[#FAFAF8] text-[#6B6B6B] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
-              <tr><th className="p-3 w-8"></th><th className="p-3">When</th><th className="p-3">Who</th><th className="p-3">Action</th><th className="p-3">What it was done to</th><th className="p-3">Why / what changed</th></tr>
+              <tr><th className="p-3 w-8"></th><th className="p-3">{tx("a.AuditView.when")}</th><th className="p-3">{tx("a.AuditView.who")}</th><th className="p-3">{tx("a.AuditView.action")}</th><th className="p-3">{tx("a.AuditView.whatItWasDoneTo")}</th><th className="p-3">{tx("a.AuditView.whyWhatChanged")}</th></tr>
             </thead>
             <tbody className="divide-y divide-[#E5E5E0] text-[#171717]">
               {rows.map((r) => (
@@ -147,7 +148,7 @@ export const AuditView: React.FC = () => {
                     <td className="p-3"><div className="font-semibold">{r.actorName}</div><div className="text-[11px] text-[#6B6B6B]">{r.actorRole}</div></td>
                     <td className="p-3"><Pill tone={ACTION_TONE[r.action] ?? 'neutral'}>{r.action}</Pill></td>
                     <td className="p-3"><div>{r.entityName ?? r.entityId}</div><div className="text-[11px] text-[#6B6B6B]">{entityLabel(r.entityType)}</div></td>
-                    <td className="p-3 text-[12px] text-[#525252] max-w-md">{r.reason ?? r.diffSummary ?? <span className="text-[#6B6B6B]">No reason recorded</span>}</td>
+                    <td className="p-3 text-[12px] text-[#525252] max-w-md">{r.reason ?? r.diffSummary ?? <span className="text-[#6B6B6B]">{tx("a.AuditView.noReasonRecorded")}</span>}</td>
                   </tr>
                   {open === r.id && <tr><td colSpan={6} className="p-0"><Detail r={r} /></td></tr>}
                 </React.Fragment>
@@ -155,8 +156,8 @@ export const AuditView: React.FC = () => {
             </tbody>
           </table>
           <div className="p-3 border-t border-[#E5E5E0] bg-[#FAFAF8] flex items-center justify-between text-[12px] text-[#6B6B6B]">
-            <span>Showing {rows.length.toLocaleString()}{summary.data ? ` of ${summary.data.total.toLocaleString()}` : ''} records, newest first</span>
-            {more && <Btn onClick={loadMore} disabled={loading}>{loading ? 'Loading…' : 'Load older records'}</Btn>}
+            <span>{tx("a.AuditView.showing")}{' '}{rows.length.toLocaleString()}{summary.data ? ` of ${summary.data.total.toLocaleString()}` : ''}{' '}{tx("a.AuditView.recordsNewestFirst")}</span>
+            {more && <Btn onClick={loadMore} disabled={loading}>{loading ? tx("a.AuditView.loading") : tx("a.AuditView.loadOlderRecords")}</Btn>}
           </div>
         </div>
       )}

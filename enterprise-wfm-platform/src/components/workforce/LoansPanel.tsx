@@ -10,6 +10,7 @@ import { useApi } from '../forecasting/hooks';
 import { PersonPicker } from '../common/PersonPicker';
 import { Banner, Btn, Card, Empty, Field, Input, Kpi, KpiRow, Pill, Seg, Table } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 type Loan = {
   id: string; employeeId: string; employeeName: string; employeeNumber: string; homeGroupId: string | null; homeGroup: string | null; homeSite: string | null;
   toGroupId: string; toGroup: string | null; toSite: string | null; startDay: string; endDay: string; reason: string; status: 'ACTIVE' | 'CANCELLED';
@@ -69,7 +70,7 @@ export const LoansPanel: React.FC = () => {
     const upcoming = l.state === 'UPCOMING';
     if (!confirm(upcoming ? `Cancel the cover arranged for ${l.employeeName} at ${l.toGroup ?? 'another site'}?` : `End ${l.employeeName}'s cover now? They are back at ${l.homeGroup ?? 'their home group'} from today.`)) return;
     setError(''); setNotice('');
-    try { await api(`/workforce/loans/${l.id}/end`, { method: 'POST' }); setNotice(upcoming ? 'Cover cancelled.' : 'Cover ended. The person is back at their home group from today.'); setTick((t) => t + 1); } catch (e: any) { setError(e.message); }
+    try { await api(`/workforce/loans/${l.id}/end`, { method: 'POST' }); setNotice(upcoming ? tx("a.LoansPanel.coverCancelled") : tx("a.LoansPanel.coverEndedThePersonIs")); setTick((t) => t + 1); } catch (e: any) { setError(e.message); }
   };
 
   const rows = list.data ?? [];
@@ -82,32 +83,32 @@ export const LoansPanel: React.FC = () => {
       {notice && <Banner kind="ok" onClose={() => setNotice('')}>{notice}</Banner>}
 
       {canWrite && (
-        <Card title="Arrange cover at another site" sub="The person keeps their home group. While the cover runs, schedules for the other group can use them, and their home group does not. Afterwards nothing changes.">
+        <Card title={tx("a.LoansPanel.arrangeCoverAtAnotherSite")} sub={tx("a.LoansPanel.thePersonKeepsTheirHome")}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl items-start">
-            <Field label="Person" hint={person ? `Home: ${place(person.primaryGroupName ?? null, homeSite?.name ?? null)}` : 'Active people only'}>
-              <PersonPicker ariaLabel="Person to send" status="ACTIVE" value={person?.id ?? ''} onChange={(id, p) => { setPerson(id ? p : null); setToGroupId(''); }} placeholder="Choose the person" />
+            <Field label={tx("a.LoansPanel.person")} hint={person ? `Home: ${place(person.primaryGroupName ?? null, homeSite?.name ?? null)}` : tx("a.LoansPanel.activePeopleOnly")}>
+              <PersonPicker ariaLabel="Person to send" status="ACTIVE" value={person?.id ?? ''} onChange={(id, p) => { setPerson(id ? p : null); setToGroupId(''); }} placeholder={tx("a.LoansPanel.chooseThePerson")} />
             </Field>
-            <Field label="Cover at" hint={person && !person.primaryGroupId ? 'This person has no home group yet' : 'A group at a different site'}>
-              <select aria-label="Cover at" disabled={!person} value={toGroupId} onChange={(e) => setToGroupId(e.target.value)} className="w-full h-9 px-3 border border-[#D4D4CF] rounded text-[13px] bg-white">
-                <option value="">Choose a group</option>
-                {targets.map(([site, gs]) => <optgroup key={site} label={site}>{gs.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</optgroup>)}
+            <Field label={tx("a.LoansPanel.coverAt")} hint={person && !person.primaryGroupId ? tx("a.LoansPanel.thisPersonHasNoHome") : tx("a.LoansPanel.aGroupAtADifferent")}>
+              <select aria-label={tx("a.LoansPanel.coverAt")} disabled={!person} value={toGroupId} onChange={(e) => setToGroupId(e.target.value)} className="w-full h-9 px-3 border border-[#D4D4CF] rounded text-[13px] bg-white">
+                <option value="">{tx("a.LoansPanel.chooseAGroup")}</option>
+                {targets.map(([site, gs]) => <optgroup key={site} label={site}>{gs.map((g) => <option key={g.id} value={g.id}>{tx(g.name)}</option>)}</optgroup>)}
               </select>
             </Field>
-            <Field label="First day"><Input type="date" min={plus(0)} value={startDay} onChange={(e) => setStartDay(e.target.value)} /></Field>
-            <Field label="Last day" hint="Up to 180 days"><Input type="date" min={startDay} value={endDay} onChange={(e) => setEndDay(e.target.value)} /></Field>
-            <div className="md:col-span-2"><Field label="Reason" hint="Kept on record with the cover"><Input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="London is short for the November peak" /></Field></div>
+            <Field label={tx("a.LoansPanel.firstDay")}><Input type="date" min={plus(0)} value={startDay} onChange={(e) => setStartDay(e.target.value)} /></Field>
+            <Field label={tx("a.LoansPanel.lastDay")} hint={tx("a.LoansPanel.upTo180Days")}><Input type="date" min={startDay} value={endDay} onChange={(e) => setEndDay(e.target.value)} /></Field>
+            <div className="md:col-span-2"><Field label={tx("a.LoansPanel.reason")} hint={tx("a.LoansPanel.keptOnRecordWithThe")}><Input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder={tx("a.LoansPanel.londonIsShortForThe")} /></Field></div>
           </div>
-          <Btn variant="primary" disabled={!ready || busy} onClick={lend}>{busy ? 'Saving…' : 'Arrange cover'}</Btn>
+          <Btn variant="primary" disabled={!ready || busy} onClick={lend}>{busy ? tx("a.LoansPanel.saving") : tx("a.LoansPanel.arrangeCover")}</Btn>
         </Card>
       )}
 
-      <Card title="Cover arranged" sub="Who covers where, and when. Ended and cancelled cover stays on record under Past.">
+      <Card title={tx("a.LoansPanel.coverArranged")} sub={tx("a.LoansPanel.whoCoversWhereAndWhen")}>
         <div className="flex flex-wrap items-center gap-4">
-          <Seg options={[{ id: 'active', label: 'Current and upcoming' }, { id: 'past', label: 'Past' }]} value={tab} onChange={(v) => setTab(v as 'active' | 'past')} />
+          <Seg options={[{ id: 'active', label: tx("a.LoansPanel.currentAndUpcoming") }, { id: 'past', label: tx("a.LoansPanel.past") }]} value={tab} onChange={(v) => setTab(v as 'active' | 'past')} />
         </div>
-        {tab === 'active' && <KpiRow><Kpi label="Covering now" value={now} /><Kpi label="Starting soon" value={soon} /></KpiRow>}
+        {tab === 'active' && <KpiRow><Kpi label={tx("a.LoansPanel.coveringNow")} value={now} /><Kpi label={tx("a.LoansPanel.startingSoon")} value={soon} /></KpiRow>}
         {list.loading && !list.data ? <Waiting what="loans" shape="table" reload={list.reload} />
-          : rows.length === 0 ? <Empty title={tab === 'active' ? 'No cover arranged right now' : 'No past cover'}>{tab === 'active' ? 'When a site is short and another has people to spare, arrange cover above.' : 'Finished and cancelled cover appears here.'}</Empty> : (
+          : rows.length === 0 ? <Empty title={tab === 'active' ? tx("a.LoansPanel.noCoverArrangedRightNow") : tx("a.LoansPanel.noPastCover")}>{tab === 'active' ? tx("a.LoansPanel.whenASiteIsShort") : tx("a.LoansPanel.finishedAndCancelledCoverAppears")}</Empty> : (
             <Table head={['Person', 'Home', 'Covering at', 'Days', 'Reason', 'Status', '']}>
               {rows.map((l) => (
                 <tr key={l.id}>
@@ -116,7 +117,7 @@ export const LoansPanel: React.FC = () => {
                   <td className="p-2.5 text-[12px] whitespace-nowrap">{dayYear(l.startDay)} to {dayYear(l.endDay)}</td>
                   <td className="p-2.5 text-[12px] max-w-[260px]">{l.reason}{l.createdBy && <div className="text-[11px] text-[#6B6B6B]">by {l.createdBy}</div>}</td>
                   <td className="p-2.5"><Pill tone={STATE[l.state].tone}>{STATE[l.state].label}</Pill></td>
-                  <td className="p-2.5 text-right">{canWrite && (l.state === 'CURRENT' || l.state === 'UPCOMING') && <button className="text-[12px] underline" onClick={() => end(l)}>{l.state === 'UPCOMING' ? 'Cancel' : 'End now'}</button>}</td>
+                  <td className="p-2.5 text-end">{canWrite && (l.state === 'CURRENT' || l.state === 'UPCOMING') && <button className="text-[12px] underline" onClick={() => end(l)}>{l.state === 'UPCOMING' ? tx("a.LoansPanel.cancel") : tx("a.LoansPanel.endNow")}</button>}</td>
                 </tr>
               ))}
             </Table>

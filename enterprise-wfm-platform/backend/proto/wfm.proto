@@ -15,6 +15,8 @@ service Engine {
   rpc Simulate(SimRequest) returns (SimResponse);
   // An independent check of a roster, made from first principles and sharing nothing with the solvers: every hard rule, and a report on cover, fairness and contracts.
   rpc Validate(ValidateRequest) returns (ValidateResponse);
+  // How many people a group needs when its agents work several queues: skills-based routing played out, between "everyone shared" and "each queue on its own".
+  rpc MultiSkill(MultiSkillRequest) returns (MultiSkillResponse);
 }
 
 // ---------------------------------------------------------------------------
@@ -488,4 +490,29 @@ message ValidateResponse {
   repeated EmployeeLoad loads = 11;
   int32 fairness_spread_hours = 12;
   double wall_sec = 13;
+}
+
+// ---------------------------------------------------------------------------
+// Multi-skill requirement (see multiskill.py)
+message MsQueue {
+  double calls_per_hour = 1;
+  double aht_sec = 2;
+  int32 answer_sec = 3;
+  double target_sl = 4;               // 0..1
+}
+message MsGroup {
+  repeated int32 queues = 1;          // indexes into MultiSkillRequest.queues: what this kind of agent can take
+  double weight = 2;                  // how much of the workforce is like this (people, or allocated time)
+}
+message MultiSkillRequest {
+  repeated MsQueue queues = 1;
+  repeated MsGroup groups = 2;
+  int32 seed = 3;
+}
+message MultiSkillResponse {
+  int32 split = 1;                    // each queue staffed on its own, added up
+  int32 pooled = 2;                   // everyone in one pool
+  int32 multi_skill = 3;              // this skill mix, simulated
+  double efficiency = 4;              // 0 = the pooled number, 1 = the split number
+  repeated double service_level = 5;  // per queue, at multi_skill
 }

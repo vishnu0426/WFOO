@@ -5,6 +5,7 @@ import { api, ApiError } from '../api';
 import { Notification, RequestPrefill } from '../types';
 import { Banner, Btn, Busy } from '../ui';
 
+import { t as tr } from '../i18n';
 export type InboxTarget = { tab: 'schedule' } | { tab: 'approvals' } | { tab: 'requests'; prefill: RequestPrefill };
 
 const PAGE = 40;
@@ -66,7 +67,7 @@ export const Inbox: React.FC<{ onUnread?: (n: number) => void; onOpen?: (t: Inbo
     try {
       const r = await api<{ unread: number; items: Notification[] }>(`/me/notifications?limit=${PAGE}`);
       setItems(r.items); setMore(r.items.length === PAGE); setCount(r.unread); setError('');
-    } catch (e: any) { setError(e instanceof ApiError ? e.message : 'Could not load your messages'); } finally { setLoading(false); }
+    } catch (e: any) { setError(e instanceof ApiError ? e.message : tr("p.Inbox.couldNotLoadYourMessages")); } finally { setLoading(false); }
   }, [setCount]);
   useEffect(() => { load(); }, [load]);
 
@@ -75,11 +76,11 @@ export const Inbox: React.FC<{ onUnread?: (n: number) => void; onOpen?: (t: Inbo
     try {
       const r = await api<{ unread: number; items: Notification[] }>(`/me/notifications?limit=${PAGE}&before=${items[items.length - 1].id}`);
       setItems((cur) => [...cur, ...r.items]); setMore(r.items.length === PAGE);
-    } catch (e: any) { setError(e instanceof ApiError ? e.message : 'Could not load older messages'); } finally { setLoadingMore(false); }
+    } catch (e: any) { setError(e instanceof ApiError ? e.message : tr("p.Inbox.couldNotLoadOlderMessages")); } finally { setLoadingMore(false); }
   };
   const markAll = async () => {
     try { await api('/me/notifications/read', { method: 'POST', body: {} }); setItems((cur) => cur.map((n) => ({ ...n, read: true }))); setCount(0); }
-    catch (e: any) { setError(e instanceof ApiError ? e.message : 'Could not mark them read'); }
+    catch (e: any) { setError(e instanceof ApiError ? e.message : tr("p.Inbox.couldNotMarkThemRead")); }
   };
   const open = async (n: Notification) => {
     if (!n.read) {
@@ -99,27 +100,27 @@ export const Inbox: React.FC<{ onUnread?: (n: number) => void; onOpen?: (t: Inbo
     <div className="max-w-3xl space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <div className="text-[20px] font-semibold text-[#171717]">Inbox</div>
-          <div className="text-[12px] text-[#6B6B6B]">{unread > 0 ? `${unread} unread` : 'You are all caught up'}</div>
+          <div className="text-[20px] font-semibold text-[#171717]">{tr("p.Inbox.inbox")}</div>
+          <div className="text-[12px] text-[#6B6B6B]">{unread > 0 ? `${unread} unread` : tr("p.Inbox.youAreAllCaughtUp")}</div>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex gap-1 bg-[#F0F0EC] rounded-md p-1" role="tablist">
-            {([['ALL', 'All'], ['UNREAD', 'Unread']] as const).map(([k, label]) => (
+            {([['ALL', tr("p.Inbox.all")], ['UNREAD', tr("p.Inbox.unread")]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={only === k} onClick={() => setOnly(k)} className={`text-[12px] font-semibold px-3 py-1 rounded ${only === k ? 'bg-white text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>{label}</button>
             ))}
           </div>
-          {unread > 0 && <Btn onClick={markAll}>Mark all read</Btn>}
+          {unread > 0 && <Btn onClick={markAll}>{tr("p.Inbox.markAllRead")}</Btn>}
         </div>
       </div>
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
 
       {items.length === 0 ? (
         <div className="bg-white border border-[#E5E5E0] rounded-lg py-12 px-6 text-center">
-          <div className="text-[15px] font-semibold text-[#171717]">You are all caught up</div>
-          <div className="text-[13px] text-[#6B6B6B] mt-1">Schedule updates, request decisions and swap or overtime offers will show up here.</div>
+          <div className="text-[15px] font-semibold text-[#171717]">{tr("p.Inbox.youAreAllCaughtUp")}</div>
+          <div className="text-[13px] text-[#6B6B6B] mt-1">{tr("p.Inbox.scheduleUpdatesRequestDecisionsAnd")}</div>
         </div>
       ) : shown.length === 0 ? (
-        <div className="bg-white border border-[#E5E5E0] rounded-lg py-10 px-6 text-center text-[13px] text-[#6B6B6B]">No unread messages. <button className="font-semibold text-accent hover:underline" onClick={() => setOnly('ALL')}>Show all</button></div>
+        <div className="bg-white border border-[#E5E5E0] rounded-lg py-10 px-6 text-center text-[13px] text-[#6B6B6B]">{tr("p.Inbox.noUnreadMessages")}{' '}<button className="font-semibold text-accent hover:underline" onClick={() => setOnly('ALL')}>{tr("p.Inbox.showAll")}</button></div>
       ) : sections.map(({ g, rows }) => (
         <section key={g}>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">{g}</div>
@@ -128,7 +129,7 @@ export const Inbox: React.FC<{ onUnread?: (n: number) => void; onOpen?: (t: Inbo
               const k = ICON[n.kind] ?? ICON.INFO, Icon = k.Icon, t = targetOf(n);
               return (
                 <li key={n.id}>
-                  <button onClick={() => open(n)} className={`w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-[#FAFAF8] ${n.read ? '' : 'bg-accent-bg'}`}>
+                  <button onClick={() => open(n)} className={`w-full text-start flex items-start gap-3 px-4 py-3 hover:bg-[#FAFAF8] ${n.read ? '' : 'bg-accent-bg'}`}>
                     <span className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${k.bg}`}><Icon className={`w-[18px] h-[18px] ${k.fg}`} /></span>
                     <span className="flex-1 min-w-0">
                       <span className="flex items-start justify-between gap-3">
@@ -137,7 +138,7 @@ export const Inbox: React.FC<{ onUnread?: (n: number) => void; onOpen?: (t: Inbo
                       </span>
                       {n.body && <span className="block text-[12px] text-[#6B6B6B] mt-0.5">{friendly(n.body)}</span>}
                     </span>
-                    {!n.read && <span className="w-2 h-2 mt-1.5 rounded-full bg-accent shrink-0" aria-label="Unread" />}
+                    {!n.read && <span className="w-2 h-2 mt-1.5 rounded-full bg-accent shrink-0" aria-label={tr("p.Inbox.unread")} />}
                     {t && <ChevronRight className="w-4 h-4 mt-1 text-[#A3A3A3] shrink-0" aria-hidden />}
                   </button>
                 </li>
@@ -146,7 +147,7 @@ export const Inbox: React.FC<{ onUnread?: (n: number) => void; onOpen?: (t: Inbo
           </ul>
         </section>
       ))}
-      {more && only === 'ALL' && <div className="text-center"><Btn onClick={older} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show older messages'}</Btn></div>}
+      {more && only === 'ALL' && <div className="text-center"><Btn onClick={older} disabled={loadingMore}>{loadingMore ? tr("p.Inbox.loading") : tr("p.Inbox.showOlderMessages")}</Btn></div>}
     </div>
   );
 };

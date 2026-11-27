@@ -1,3 +1,4 @@
+import { parseSkillCell } from './queueNeeds.ts';
 /**
  * Pure rules for WFM group administration: which edits change staffing or pay numbers (and so need a reason), tidy queue aliases, and read a
  * file of groups and queues. No database here, so each rule is tested on its own.
@@ -35,20 +36,21 @@ export function diffFields(before: Record<string, any> | null, after: Record<str
 
 // ---------------------------------------------------------------- a file of groups and their queues
 
-export interface GroupFileQueue { name: string; channel: 'VOICE' | 'CHAT' | 'EMAIL' | 'BACKOFFICE'; ahtDefault: number; aliases: string[]; line: number }
+export interface GroupFileQueue { name: string; channel: 'VOICE' | 'VIDEO' | 'CHAT' | 'MESSAGING' | 'SMS' | 'EMAIL' | 'BACKOFFICE'; ahtDefault: number; aliases: string[]; skills: { name: string; minProficiency: number }[]; line: number }
 export interface GroupFileGroup {
   name: string; description: string; timezone: string | null; site: string | null; line: number;
   serviceLevelGoal?: number; serviceLevelThresholdSec?: number; shrinkagePercent?: number; targetOccupancy?: number; queues: GroupFileQueue[];
 }
-export const GROUP_FILE_TEMPLATE = 'group,description,site,timezone,service_level_goal,answer_seconds,shrinkage_percent,occupancy_cap,queue,channel,handle_time_sec,queue_aliases\n'
-  + 'Technical support,Tier 1 phone and chat,Chennai,Asia/Kolkata,80,20,30,85,Tech voice,VOICE,420,TS_VOICE|Tech Support Voice\n'
-  + 'Technical support,,,,,,,,Tech chat,CHAT,600,\n';
+export const GROUP_FILE_TEMPLATE = 'group,description,site,timezone,service_level_goal,answer_seconds,shrinkage_percent,occupancy_cap,queue,channel,handle_time_sec,queue_aliases,queue_skills\n'
+  + 'Technical support,Tier 1 phone and chat,Chennai,Asia/Kolkata,80,20,30,85,Tech voice,VOICE,420,TS_VOICE|Tech Support Voice,Hindi:3|Billing\n'
+  + 'Technical support,,,,,,,,Tech chat,CHAT,600,,\n';
 
 const HEADS: Record<string, string[]> = {
   group: ['group', 'group_name', 'wfm_group', 'name'], description: ['description'], site: ['site', 'site_name'], timezone: ['timezone', 'time_zone'],
   serviceLevelGoal: ['service_level_goal', 'service_level', 'sl'], answerSec: ['answer_seconds', 'answer_within', 'threshold_sec'],
   shrinkage: ['shrinkage_percent', 'shrinkage'], occupancy: ['occupancy_cap', 'occupancy', 'target_occupancy'],
   queue: ['queue', 'queue_name'], channel: ['channel'], aht: ['handle_time_sec', 'aht', 'handle_time'], aliases: ['queue_aliases', 'aliases'],
+  skills: ['queue_skills', 'skills_needed', 'skills', 'skill'],
 };
 const validZone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 
@@ -86,10 +88,12 @@ export function parseGroupFile(matrix: string[][]): { groups: GroupFileGroup[]; 
     const qn = cell(r, 'queue');
     if (!qn) continue;
     const channel = (cell(r, 'channel') || 'VOICE').toUpperCase();
-    if (!['VOICE', 'CHAT', 'EMAIL', 'BACKOFFICE'].includes(channel)) { errors.push({ line, message: `Channel '${channel}' must be VOICE, CHAT, EMAIL or BACKOFFICE.` }); continue; }
+    if (!['VOICE', 'VIDEO', 'CHAT', 'MESSAGING', 'SMS', 'EMAIL', 'BACKOFFICE'].includes(channel)) { errors.push({ line, message: `Channel '${channel}' must be VOICE, VIDEO, CHAT, MESSAGING, SMS, EMAIL or BACKOFFICE (work items and tickets).` }); continue; }
     const aht = num(r, 'aht', 1, 7200, 'Handle time', line) ?? 300;
     if (g.queues.some((q) => q.name.toLowerCase() === qn.toLowerCase())) { errors.push({ line, message: `The queue '${qn}' is listed twice in ${g.name}.` }); continue; }
-    g.queues.push({ name: qn, channel: channel as GroupFileQueue['channel'], ahtDefault: Math.round(aht), aliases: cleanAliases(cell(r, 'aliases').split('|')), line });
+    const sk = parseSkillCell(cell(r, 'skills'));
+    if (!sk.ok) { errors.push({ line, message: `Queue '${qn}': ${sk.message}` }); continue; }
+    g.queues.push({ name: qn, channel: channel as GroupFileQueue['channel'], ahtDefault: Math.round(aht), aliases: cleanAliases(cell(r, 'aliases').split('|')), skills: sk.items, line });
   }
   return { groups: [...groups.values()], errors };
 }

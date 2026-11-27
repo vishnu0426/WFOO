@@ -231,7 +231,7 @@ export const GROUP_SCOPED = {
   employeesTable: 'employees', groupsTable: 'wfm_groups', groupColumn: { group_people: 'group_id' } as Record<string, string>,
   byVersion: { schedule_shifts: 'schedule_versions', schedule_revisions: 'schedule_versions', shift_swaps: 'schedule_versions', forecast_scenarios: 'forecast_versions' } as Record<string, string>,
   byQueue: ['forecast_intervals', 'interval_daily', 'interval_history', 'import_rows'],
-  byEmployee: ['adherence_alerts', 'adherence_exceptions', 'agent_state_events', 'attendance_punches', 'availability', 'bid_awards', 'bid_entries', 'employee_skills', 'offer_invites', 'rotation_members', 'time_off'],
+  byEmployee: ['adherence_alerts', 'adherence_exceptions', 'agent_state_events', 'attendance_punches', 'availability', 'bid_awards', 'bid_entries', 'employee_skills', 'offer_invites', 'org_group_people', 'rotation_members', 'time_off'],
   byGroups: { site_loans: ['home_group_id', 'to_group_id'] } as Record<string, string[]>,
 };
 

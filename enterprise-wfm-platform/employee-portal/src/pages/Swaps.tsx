@@ -5,6 +5,7 @@ import { DaySummary, Swap, SwapCandidate } from '../types';
 import { useLoad, Banner, Btn, Busy, Card, Empty, Pill, hm, dayLabel, todayIso, addDays } from '../ui';
 import { approvalLine } from '../approval';
 
+import { t as tr } from '../i18n';
 const STATUS_TONE: Record<string, 'good' | 'bad' | 'warn' | 'neutral' | 'info'> = { OPEN: 'info', PENDING_PARTNER: 'warn', PENDING_APPROVAL: 'warn', APPROVED: 'good', REJECTED: 'bad', FAILED: 'bad', EXPIRED: 'neutral', CANCELLED: 'neutral' };
 const STATUS_TEXT: Record<string, string> = { OPEN: 'Open to anyone', PENDING_PARTNER: 'Waiting for your colleague', PENDING_APPROVAL: 'Waiting for approval', APPROVED: 'Approved', REJECTED: 'Declined', FAILED: 'Could not be applied', EXPIRED: 'Expired', CANCELLED: 'Withdrawn' };
 const ACTIVE = new Set(['OPEN', 'PENDING_PARTNER', 'PENDING_APPROVAL']);
@@ -22,13 +23,13 @@ const ShiftLine: React.FC<{ label: string; s: Shift; tone: string }> = ({ label,
 const SwapRow: React.FC<{ s: Swap; mine?: boolean; children?: React.ReactNode }> = ({ s, mine, children }) => (
   <div className="border border-[#E5E5E0] rounded-md p-3 space-y-1.5">
     <div className="flex items-center justify-between gap-2">
-      <div className="text-[13px] font-semibold text-[#171717]">{s.kind === 'SWAP' ? 'Shift swap' : 'Shift giveaway'}{!mine && s.requesterName ? ` · from ${s.requesterName}` : ''}</div>
+      <div className="text-[13px] font-semibold text-[#171717]">{s.kind === 'SWAP' ? tr("p.Swaps.shiftSwap") : tr("p.Swaps.shiftGiveaway")}{!mine && s.requesterName ? tr("p.Swaps.from", { requesterName: s.requesterName }) : ''}</div>
       <Pill tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_TEXT[s.status] ?? s.status.replace(/_/g, ' ').toLowerCase()}</Pill>
     </div>
-    <ShiftLine label={mine ? 'You give' : 'Gives'} s={s.give} tone="text-[#B7791F]" />
-    {s.get && <ShiftLine label={mine ? 'You get' : 'Wants'} s={s.get} tone="text-[#2F7D5A]" />}
-    {mine && s.kind === 'SWAP' && s.partnerName && <div className="text-[11px] text-[#6B6B6B]">With {s.partnerName}</div>}
-    {s.note && <div className="text-[11px] text-[#6B6B6B]">Note: {s.note}</div>}
+    <ShiftLine label={mine ? tr("p.Swaps.youGive") : tr("p.Swaps.gives")} s={s.give} tone="text-[#B7791F]" />
+    {s.get && <ShiftLine label={mine ? tr("p.Swaps.youGet") : tr("p.Swaps.wants")} s={s.get} tone="text-[#2F7D5A]" />}
+    {mine && s.kind === 'SWAP' && s.partnerName && <div className="text-[11px] text-[#6B6B6B]">{tr("p.Swaps.with", { partnerName: s.partnerName })}</div>}
+    {s.note && <div className="text-[11px] text-[#6B6B6B]">{tr("p.Swaps.note", { note: s.note })}</div>}
     {s.decisionReason && <div className="text-[11px] text-[#6B6B6B]">{s.decisionReason}</div>}
     {approvalLine(s) && <div className="text-[11px] text-[#525252]">{approvalLine(s)}</div>}
     {children}
@@ -48,54 +49,54 @@ const NewRequest: React.FC<{ initialShiftId?: string; onDone: () => void; onClos
 
   const findPartners = async () => {
     setBusy(true); setErr(''); setCandidates(null);
-    try { setCandidates(await api<SwapCandidate[]>(`/me/swaps/candidates?shiftId=${shiftId}`)); } catch (e: any) { setErr(e instanceof ApiError ? e.message : 'Could not load candidates'); } finally { setBusy(false); }
+    try { setCandidates(await api<SwapCandidate[]>(`/me/swaps/candidates?shiftId=${shiftId}`)); } catch (e: any) { setErr(e instanceof ApiError ? e.message : tr("p.Swaps.couldNotLoadCandidates")); } finally { setBusy(false); }
   };
   const giveAway = async () => {
     setBusy(true); setErr('');
-    try { await api('/me/swaps', { method: 'POST', body: { kind: 'GIVEAWAY', shiftId } }); onDone(); } catch (e: any) { setErr(e instanceof ApiError ? e.message : 'Could not submit'); } finally { setBusy(false); }
+    try { await api('/me/swaps', { method: 'POST', body: { kind: 'GIVEAWAY', shiftId } }); onDone(); } catch (e: any) { setErr(e instanceof ApiError ? e.message : tr("p.Swaps.couldNotSubmit")); } finally { setBusy(false); }
   };
   const swapWith = async (partnerShiftId: string) => {
     setBusy(true); setErr('');
-    try { await api('/me/swaps', { method: 'POST', body: { kind: 'SWAP', shiftId, partnerShiftId } }); onDone(); } catch (e: any) { setErr(e instanceof ApiError ? e.message : 'Could not submit'); } finally { setBusy(false); }
+    try { await api('/me/swaps', { method: 'POST', body: { kind: 'SWAP', shiftId, partnerShiftId } }); onDone(); } catch (e: any) { setErr(e instanceof ApiError ? e.message : tr("p.Swaps.couldNotSubmit")); } finally { setBusy(false); }
   };
 
   return (
-    <Card title="Swap or give away a shift" sub={!shiftId ? 'Step 1 of 2 · choose the shift you want to hand over' : candidates === null ? 'Step 2 of 2 · how do you want to do it?' : 'Step 2 of 2 · pick who to swap with'}>
+    <Card title={tr("p.Swaps.swapOrGiveAwayA")} sub={!shiftId ? tr("p.Swaps.step1Of2Choose") : candidates === null ? tr("p.Swaps.step2Of2How") : tr("p.Swaps.step2Of2Pick")}>
       {err && <Banner kind="err" onClose={() => setErr('')}>{err}</Banner>}
-      {chosen && <div className="rounded-md bg-[#F5F5F2] px-3 py-2 text-[13px] text-[#171717]">Your shift: <span className="font-semibold">{dayFull(chosen.day)} · {hm(chosen.startTime)}–{hm(chosen.endTime)}</span></div>}
+      {chosen && <div className="rounded-md bg-[#F5F5F2] px-3 py-2 text-[13px] text-[#171717]">{tr("p.Swaps.yourShift")}{' '}<span className="font-semibold">{dayFull(chosen.day)} · {hm(chosen.startTime)}–{hm(chosen.endTime)}</span></div>}
       {!shiftId ? (
         <>
-          {data && upcoming.length === 0 ? <Empty title="No upcoming shifts to swap">Only published shifts in the next three weeks that are not already on leave or in a request can be swapped.</Empty> : (
+          {data && upcoming.length === 0 ? <Empty title={tr("p.Swaps.noUpcomingShiftsToSwap")}>{tr("p.Swaps.onlyPublishedShiftsInThe")}</Empty> : (
             <div className="space-y-1.5">
               {upcoming.map((s) => (
-                <button key={s.id} onClick={() => setShiftId(s.id)} className="w-full text-left border border-[#E5E5E0] rounded-md px-3 py-2 text-[13px] hover:bg-[#FAFAF8] flex items-center justify-between gap-3">
+                <button key={s.id} onClick={() => setShiftId(s.id)} className="w-full text-start border border-[#E5E5E0] rounded-md px-3 py-2 text-[13px] hover:bg-[#FAFAF8] flex items-center justify-between gap-3">
                   <span className="font-semibold text-[#171717]">{dayFull(s.day)}</span><span className="text-[#525252]">{hm(s.startTime)}–{hm(s.endTime)}</span>
                 </button>
               ))}
             </div>
           )}
-          <Btn onClick={onClose}>Close</Btn>
+          <Btn onClick={onClose}>{tr("p.Swaps.close")}</Btn>
         </>
       ) : candidates === null ? (
         <div className="flex flex-col gap-2">
-          <Btn variant="primary" disabled={busy} onClick={findPartners}>{busy ? 'Looking…' : 'Swap with a colleague (you get one of theirs)'}</Btn>
-          <Btn disabled={busy} onClick={giveAway}>Give it away (anyone eligible can take it)</Btn>
-          <Btn onClick={() => { setShiftId(''); setErr(''); }}>Back</Btn>
+          <Btn variant="primary" disabled={busy} onClick={findPartners}>{busy ? tr("p.Swaps.looking") : tr("p.Swaps.swapWithAColleagueYou")}</Btn>
+          <Btn disabled={busy} onClick={giveAway}>{tr("p.Swaps.giveItAwayAnyoneEligible")}</Btn>
+          <Btn onClick={() => { setShiftId(''); setErr(''); }}>{tr("p.Swaps.back")}</Btn>
         </div>
       ) : (
         <div className="space-y-1.5">
-          {candidates.length === 0 ? <Empty title="No one can take this shift right now">You can still give it away so anyone eligible can pick it up.</Empty> : candidates.map((c) => (
+          {candidates.length === 0 ? <Empty title={tr("p.Swaps.noOneCanTakeThis")}>{tr("p.Swaps.youCanStillGiveIt")}</Empty> : candidates.map((c) => (
             <div key={c.shiftId} className="border border-[#E5E5E0] rounded-md p-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[#171717]">{c.name}</div>
-                <div className="text-[12px] text-[#6B6B6B]">You would get {dayFull(c.day)} · {hm(c.startTime)}–{hm(c.endTime)}</div>
+                <div className="text-[12px] text-[#6B6B6B]">{tr("p.Swaps.youWouldGet")}{' '}{dayFull(c.day)} · {hm(c.startTime)}–{hm(c.endTime)}</div>
                 {c.verdict.warnings.length > 0 && <div className="text-[11px] text-[#8F6200]">{c.verdict.warnings.join('; ')}</div>}
-                {!c.verdict.ok && <div className="text-[11px] text-[#BC3F3F]">Not possible with this person.</div>}
+                {!c.verdict.ok && <div className="text-[11px] text-[#BC3F3F]">{tr("p.Swaps.notPossibleWithThisPerson")}</div>}
               </div>
-              <Btn variant="primary" disabled={busy || !c.verdict.ok} onClick={() => swapWith(c.shiftId)}>Ask</Btn>
+              <Btn variant="primary" disabled={busy || !c.verdict.ok} onClick={() => swapWith(c.shiftId)}>{tr("p.Swaps.ask")}</Btn>
             </div>
           ))}
-          <Btn onClick={() => setCandidates(null)}>Back</Btn>
+          <Btn onClick={() => setCandidates(null)}>{tr("p.Swaps.back")}</Btn>
         </div>
       )}
     </Card>
@@ -116,7 +117,7 @@ export const Swaps: React.FC<{ initialShiftId?: string; onConsumed?: () => void 
 
   const act = async (path: string) => {
     setBusy(true);
-    try { await api(path, { method: 'POST' }); reload(); } catch (e: any) { setErr(e instanceof ApiError ? e.message : 'Could not complete that'); } finally { setBusy(false); }
+    try { await api(path, { method: 'POST' }); reload(); } catch (e: any) { setErr(e instanceof ApiError ? e.message : tr("p.Swaps.couldNotCompleteThat")); } finally { setBusy(false); }
   };
   const withdraw = async () => { if (!toWithdraw) return; const id = toWithdraw.id; setToWithdraw(null); await act(`/me/swaps/${id}/cancel`); };
 
@@ -132,38 +133,38 @@ export const Swaps: React.FC<{ initialShiftId?: string; onConsumed?: () => void 
       {err && <Banner kind="err" onClose={() => setErr('')}>{err}</Banner>}
       <div className="grid gap-4 lg:grid-cols-2 items-start">
         <div className="space-y-4">
-          {!showNew ? <Btn variant="primary" className="w-full lg:w-auto" onClick={() => setShowNew(true)}>Swap or give away a shift</Btn>
+          {!showNew ? <Btn variant="primary" className="w-full lg:w-auto" onClick={() => setShowNew(true)}>{tr("p.Swaps.swapOrGiveAwayA")}</Btn>
             : <NewRequest initialShiftId={newShiftId} onClose={() => { setShowNew(false); setNewShiftId(undefined); }} onDone={() => { setShowNew(false); setNewShiftId(undefined); reload(); }} />}
 
           {data.incoming.length > 0 && (
-            <Card title="Waiting on you" sub="A colleague has asked you to take or swap a shift">
+            <Card title={tr("p.Swaps.waitingOnYou")} sub={tr("p.Swaps.aColleagueHasAskedYou")}>
               <div className="space-y-2">{data.incoming.map((s) => (
                 <SwapRow key={s.id} s={s}>
                   <div className="flex gap-2 pt-1">
-                    <Btn variant="primary" disabled={busy} onClick={() => act(`/me/swaps/${s.id}/accept`)}>Accept</Btn>
-                    <Btn disabled={busy} onClick={() => act(`/me/swaps/${s.id}/decline`)}>Decline</Btn>
+                    <Btn variant="primary" disabled={busy} onClick={() => act(`/me/swaps/${s.id}/accept`)}>{tr("p.Swaps.accept")}</Btn>
+                    <Btn disabled={busy} onClick={() => act(`/me/swaps/${s.id}/decline`)}>{tr("p.Swaps.decline")}</Btn>
                   </div>
                 </SwapRow>
               ))}</div>
             </Card>
           )}
 
-          <Card title="Open board" sub="Shifts colleagues have given away. Take one to add it to your schedule">
-            {data.board.length === 0 ? <Empty title="Nothing open right now">When a colleague gives a shift away, it will show here.</Empty> : (
+          <Card title={tr("p.Swaps.openBoard")} sub={tr("p.Swaps.shiftsColleaguesHaveGivenAway")}>
+            {data.board.length === 0 ? <Empty title={tr("p.Swaps.nothingOpenRightNow")}>{tr("p.Swaps.whenAColleagueGivesA")}</Empty> : (
               <div className="space-y-2">{data.board.map((s) => (
-                <SwapRow key={s.id} s={s}><Btn variant="primary" className="mt-1" disabled={busy} onClick={() => act(`/me/swaps/${s.id}/take`)}>Take this shift</Btn></SwapRow>
+                <SwapRow key={s.id} s={s}><Btn variant="primary" className="mt-1" disabled={busy} onClick={() => act(`/me/swaps/${s.id}/take`)}>{tr("p.Swaps.takeThisShift")}</Btn></SwapRow>
               ))}</div>
             )}
           </Card>
         </div>
 
-        <Card title="Your requests">
-          {data.mine.length === 0 ? <Empty title="No requests yet">Swaps and giveaways you start will be listed here with where they stand.</Empty> : (
+        <Card title={tr("p.Swaps.yourRequests")}>
+          {data.mine.length === 0 ? <Empty title={tr("p.Swaps.noRequestsYet")}>{tr("p.Swaps.swapsAndGiveawaysYouStart")}</Empty> : (
             <div className="space-y-4">
-              {active.length > 0 && <section><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">In progress</div><div className="space-y-2">{active.map((s) => (
-                <SwapRow key={s.id} s={s} mine>{canWithdraw(s) && <button onClick={() => setToWithdraw(s)} className="text-[12px] font-semibold text-[#BC3F3F] hover:underline">Withdraw request</button>}</SwapRow>
+              {active.length > 0 && <section><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">{tr("p.Swaps.inProgress")}</div><div className="space-y-2">{active.map((s) => (
+                <SwapRow key={s.id} s={s} mine>{canWithdraw(s) && <button onClick={() => setToWithdraw(s)} className="text-[12px] font-semibold text-[#BC3F3F] hover:underline">{tr("p.Swaps.withdrawRequest")}</button>}</SwapRow>
               ))}</div></section>}
-              {closed.length > 0 && <section><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">Finished</div><div className="space-y-2">{closed.map((s) => <SwapRow key={s.id} s={s} mine />)}</div></section>}
+              {closed.length > 0 && <section><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-2">{tr("p.Swaps.finished")}</div><div className="space-y-2">{closed.map((s) => <SwapRow key={s.id} s={s} mine />)}</div></section>}
             </div>
           )}
         </Card>
@@ -172,9 +173,9 @@ export const Swaps: React.FC<{ initialShiftId?: string; onConsumed?: () => void 
       {toWithdraw && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => setToWithdraw(null)}>
           <div className="bg-white rounded-lg shadow-lg max-w-sm w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="text-[15px] font-semibold text-[#171717]">Withdraw this request?</div>
-            <div className="text-[13px] text-[#525252]">Your shift on {dayFull(toWithdraw.give.day)} stays as it is, and {toWithdraw.partnerName ? toWithdraw.partnerName : 'nobody'} will no longer be asked.</div>
-            <div className="flex gap-2 justify-end"><Btn onClick={() => setToWithdraw(null)}>Keep it</Btn><Btn variant="danger" onClick={withdraw}>Withdraw</Btn></div>
+            <div className="text-[15px] font-semibold text-[#171717]">{tr("p.Swaps.withdrawThisRequest")}</div>
+            <div className="text-[13px] text-[#525252]">{tr("p.Swaps.yourShiftOn")}{' '}{dayFull(toWithdraw.give.day)}{' '}{tr("p.Swaps.staysAsItIsAnd")}{' '}{toWithdraw.partnerName ? toWithdraw.partnerName : 'nobody'}{' '}{tr("p.Swaps.willNoLongerBeAsked")}</div>
+            <div className="flex gap-2 justify-end"><Btn onClick={() => setToWithdraw(null)}>{tr("p.Swaps.keepIt")}</Btn><Btn variant="danger" onClick={withdraw}>{tr("p.Swaps.withdraw")}</Btn></div>
           </div>
         </div>
       )}

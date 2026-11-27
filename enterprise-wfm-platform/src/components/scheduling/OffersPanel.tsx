@@ -11,6 +11,7 @@ import { useForecast } from '../../services/forecastStore';
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select, Table } from '../forecasting/ui';
 
+import { t as tx } from '../../i18n';
 type Offer = {
   id: string; groupId: string; groupName: string; kind: 'VTO' | 'OVERTIME'; day: string; startTime: string; endTime: string; spots: number; filled: number; status: string; note: string; ordering: string;
   waveSize: number; wave: number; closesAt: string; createdBy: string; invited: number; queued: number; declined: number; total: number;
@@ -64,50 +65,50 @@ export const OffersPanel: React.FC = () => {
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
       {notice && <Banner kind="ok" onClose={() => setNotice('')}>{notice}</Banner>}
 
-      <Card title="Open an offer" sub="Time off must reach the start or the end of a shift. Extra hours must join up with a shift or fall on a day off. Only people who can take it without breaking a blocking rule are asked.">
+      <Card title={tx("a.OffersPanel.openAnOffer")} sub={tx("a.OffersPanel.timeOffMustReachThe")}>
         <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
-          <Field label="What"><Select value={form.kind} disabled={!canEdit} onChange={(e) => setForm({ ...form, kind: e.target.value as 'VTO' | 'OVERTIME' })}><option value="VTO">Time off (VTO)</option><option value="OVERTIME">Overtime</option></Select></Field>
-          <Field label="Day"><Input type="date" value={day} min={today()} onChange={(e) => setDay(e.target.value)} /></Field>
-          <Field label="From"><Input type="time" step={900} value={form.startTime} disabled={!canEdit} onChange={(e) => setForm({ ...form, startTime: e.target.value })} /></Field>
-          <Field label="To"><Input type="time" step={900} value={form.endTime} disabled={!canEdit} onChange={(e) => setForm({ ...form, endTime: e.target.value })} /></Field>
-          <Field label="Places"><Input type="number" min={1} max={500} value={form.spots} disabled={!canEdit} onChange={(e) => setForm({ ...form, spots: Math.max(1, Number(e.target.value)) })} /></Field>
-          <Field label="Who is asked first"><Select value={form.ordering} disabled={!canEdit} onChange={(e) => setForm({ ...form, ordering: e.target.value })}>{ORDERINGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+          <Field label={tx("a.OffersPanel.what")}><Select value={form.kind} disabled={!canEdit} onChange={(e) => setForm({ ...form, kind: e.target.value as 'VTO' | 'OVERTIME' })}><option value="VTO">{tx("a.OffersPanel.timeOffVto")}</option><option value="OVERTIME">{tx("a.OffersPanel.overtime")}</option></Select></Field>
+          <Field label={tx("a.OffersPanel.day")}><Input type="date" value={day} min={today()} onChange={(e) => setDay(e.target.value)} /></Field>
+          <Field label={tx("a.OffersPanel.from")}><Input type="time" step={900} value={form.startTime} disabled={!canEdit} onChange={(e) => setForm({ ...form, startTime: e.target.value })} /></Field>
+          <Field label={tx("a.OffersPanel.to")}><Input type="time" step={900} value={form.endTime} disabled={!canEdit} onChange={(e) => setForm({ ...form, endTime: e.target.value })} /></Field>
+          <Field label={tx("a.OffersPanel.places")}><Input type="number" min={1} max={500} value={form.spots} disabled={!canEdit} onChange={(e) => setForm({ ...form, spots: Math.max(1, Number(e.target.value)) })} /></Field>
+          <Field label={tx("a.OffersPanel.whoIsAskedFirst")}><Select value={form.ordering} disabled={!canEdit} onChange={(e) => setForm({ ...form, ordering: e.target.value })}>{ORDERINGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end max-w-4xl">
-          <div className="md:col-span-2"><Field label="Note for the people asked (optional)"><Input value={form.note} maxLength={200} disabled={!canEdit} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="For example: quiet afternoon, leave when you like" /></Field></div>
-          {canEdit && <div><Btn variant="primary" onClick={create} disabled={busy || !group}><Plus className="w-3.5 h-3.5" />Open offer</Btn></div>}
+          <div className="md:col-span-2"><Field label={tx("a.OffersPanel.noteForThePeopleAsked")}><Input value={form.note} maxLength={200} disabled={!canEdit} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={tx("a.OffersPanel.forExampleQuietAfternoonLeave")} /></Field></div>
+          {canEdit && <div><Btn variant="primary" onClick={create} disabled={busy || !group}><Plus className="w-3.5 h-3.5" />{tx("a.OffersPanel.openOffer")}</Btn></div>}
         </div>
         {busy && <Busy text="Checking who can take it…" />}
       </Card>
 
-      <Card title="Suggested from the forecast" sub={group ? `${group.name} on ${day}: where the published schedule has more or fewer people than ${sug.data?.reforecastApplied ? 'today is actually running' : 'the forecast needs'}.` : undefined}>
-        {sug.error ? <p className="text-[13px] text-[#6B6B6B]">{sug.error}</p> : !sug.data ? <Waiting what="the suggestions" shape="table" reload={sug.reload} /> : sug.data.vto.length + sug.data.overtime.length === 0 ? <p className="text-[13px] text-[#6B6B6B]">The schedule matches the forecast on this day. Nothing to suggest.</p> : (
+      <Card title={tx("a.OffersPanel.suggestedFromTheForecast")} sub={group ? `${group.name} on ${day}: where the published schedule has more or fewer people than ${sug.data?.reforecastApplied ? 'today is actually running' : 'the forecast needs'}.` : undefined}>
+        {sug.error ? <p className="text-[13px] text-[#6B6B6B]">{sug.error}</p> : !sug.data ? <Waiting what="the suggestions" shape="table" reload={sug.reload} /> : sug.data.vto.length + sug.data.overtime.length === 0 ? <p className="text-[13px] text-[#6B6B6B]">{tx("a.OffersPanel.theScheduleMatchesTheForecast")}</p> : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[...sug.data.vto, ...sug.data.overtime].map((s, i) => (
               <div key={i} className="p-3 border border-[#E5E5E0] rounded-lg flex items-center justify-between gap-3">
-                <div><div className="flex items-center gap-2"><Pill tone={s.kind === 'VTO' ? 'info' : 'warn'}>{kindLabel(s.kind)}</Pill><span className="font-semibold text-[13px]">{s.startTime} to {s.endTime}, {s.spots} {s.spots === 1 ? 'place' : 'places'}</span></div><div className="text-[11px] text-[#6B6B6B] mt-1">{s.reason}</div></div>
-                {canEdit && <Btn onClick={() => fromSuggestion(s)}>Use</Btn>}
+                <div><div className="flex items-center gap-2"><Pill tone={s.kind === 'VTO' ? 'info' : 'warn'}>{kindLabel(s.kind)}</Pill><span className="font-semibold text-[13px]">{tx("a.OffersPanel.to2", { startTime: s.startTime, endTime: s.endTime, spots: s.spots })}{' '}{s.spots === 1 ? 'place' : 'places'}</span></div><div className="text-[11px] text-[#6B6B6B] mt-1">{s.reason}</div></div>
+                {canEdit && <Btn onClick={() => fromSuggestion(s)}>{tx("a.OffersPanel.use")}</Btn>}
               </div>
             ))}
           </div>
         )}
       </Card>
 
-      <Card title="Offers" sub="Newest first. Click one to see who was asked and what they answered.">
+      <Card title={tx("a.OffersPanel.offers")} sub={tx("a.OffersPanel.newestFirstClickOneTo")}>
         {offers.loading && !offers.data && <Waiting what="offers" shape="table" reload={offers.reload} />}
-        {offers.data && mine.length === 0 && <Empty title="No offers yet">Open an offer above, or use a suggestion.</Empty>}
+        {offers.data && mine.length === 0 && <Empty title={tx("a.OffersPanel.noOffersYet")}>{tx("a.OffersPanel.openAnOfferAboveOr")}</Empty>}
         <div className="space-y-2">
           {mine.map((o) => {
             const st = STATUS[o.status] ?? { label: o.status, tone: 'neutral' as const };
             return (
               <div key={o.id} className="border border-[#E5E5E0] rounded-lg">
-                <button className="w-full p-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-left" onClick={() => setOpen(open === o.id ? null : o.id)}>
+                <button className="w-full p-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-start" onClick={() => setOpen(open === o.id ? null : o.id)}>
                   {open === o.id ? <ChevronDown className="w-4 h-4 text-[#6B6B6B]" /> : <ChevronRight className="w-4 h-4 text-[#6B6B6B]" />}
-                  <Pill tone={st.tone}>{st.label}</Pill>
-                  <span className="font-semibold text-[13px]">{kindLabel(o.kind)} · {o.day} · {o.startTime} to {o.endTime}</span>
-                  <span className="text-[12px] text-[#525252]">{o.filled} of {o.spots} taken</span>
-                  <span className="text-[12px] text-[#6B6B6B]">{o.total} eligible · {ORDER_LABEL[o.ordering] ?? o.ordering}{o.waveSize ? ` · waves of ${o.waveSize}` : ''}</span>
-                  {o.status === 'OPEN' && <span className="text-[12px] text-[#6B6B6B] ml-auto">closes {when(o.closesAt)}</span>}
+                  <Pill tone={st.tone}>{tx(st.label)}</Pill>
+                  <span className="font-semibold text-[13px]">{kindLabel(o.kind)}{' '}{tx("a.OffersPanel.to3", { day: o.day, startTime: o.startTime, endTime: o.endTime })}</span>
+                  <span className="text-[12px] text-[#525252]">{tx("a.OffersPanel.ofTaken", { filled: o.filled, spots: o.spots })}</span>
+                  <span className="text-[12px] text-[#6B6B6B]">{tx("a.OffersPanel.eligible", { total: o.total })}{' '}{ORDER_LABEL[o.ordering] ?? o.ordering}{o.waveSize ? tx("a.OffersPanel.wavesOf", { waveSize: o.waveSize }) : ''}</span>
+                  {o.status === 'OPEN' && <span className="text-[12px] text-[#6B6B6B] ms-auto">closes {when(o.closesAt)}</span>}
                 </button>
                 {open === o.id && (
                   <div className="p-3 border-t border-[#E5E5E0] space-y-3">
@@ -116,11 +117,11 @@ export const OffersPanel: React.FC = () => {
                       <Table head={['#', 'Person', 'Answer', 'Notes']}>
                         {detail.data.invites.map((i) => {
                           const s = INV[i.status] ?? { label: i.status, tone: 'neutral' as const };
-                          return <tr key={i.employeeId}><td className="p-2.5 font-mono text-[#6B6B6B]">{i.rank}</td><td className="p-2.5">{i.name} <span className="text-[#6B6B6B] text-[11px]">#{i.employeeNumber}</span></td><td className="p-2.5"><Pill tone={s.tone}>{s.label}</Pill></td><td className="p-2.5 text-[12px] text-[#8F6200]">{i.warnings[0] ?? ''}</td></tr>;
+                          return <tr key={i.employeeId}><td className="p-2.5 font-mono text-[#6B6B6B]">{i.rank}</td><td className="p-2.5">{tx(i.name)} <span className="text-[#6B6B6B] text-[11px]">#{i.employeeNumber}</span></td><td className="p-2.5"><Pill tone={s.tone}>{tx(s.label)}</Pill></td><td className="p-2.5 text-[12px] text-[#8F6200]">{i.warnings[0] ?? ''}</td></tr>;
                         })}
                       </Table>
                     ) : <Waiting what="this offer" shape="lines" />}
-                    {o.status === 'OPEN' && canEdit && <Btn onClick={() => cancel(o.id)}>Cancel offer</Btn>}
+                    {o.status === 'OPEN' && canEdit && <Btn onClick={() => cancel(o.id)}>{tx("a.OffersPanel.cancelOffer")}</Btn>}
                   </div>
                 )}
               </div>

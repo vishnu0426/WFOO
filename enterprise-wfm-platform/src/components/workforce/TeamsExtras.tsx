@@ -12,6 +12,7 @@ import { PersonPicker } from '../common/PersonPicker';
 import { Banner, Btn, Select } from '../forecasting/ui';
 import { Confirm } from '../configuration/groups/shared';
 
+import { t as tr } from '../../i18n';
 const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** The teams that need a lead: active ones with none. (An inactive team is not routed to.) */
@@ -40,25 +41,25 @@ export const LeadSetup: React.FC<{ teams: Team[]; canWrite: boolean; open: boole
     try { await saveLead(t, pick[t.id]); setPick((p) => { const { [t.id]: _gone, ...rest } = p; return rest; }); onDone(); } catch (e: any) { setError(e.message); } finally { setBusy(null); }
   };
   return (
-    <div ref={first} className="rounded-lg border border-[#B7791F]/30 bg-[#FFF5DD] p-3.5 space-y-3" role="region" aria-label="Teams without a lead">
+    <div ref={first} className="rounded-lg border border-[#B7791F]/30 bg-[#FFF5DD] p-3.5 space-y-3" role="region" aria-label={tr("a.TeamsExtras.teamsWithoutALead")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[13px] font-semibold text-[#171717]">{plural(missing.length, 'team has', 'teams have')} no lead.</div>
-          <div className="text-[12px] text-[#525252]">Alerts, approvals and “my team” views go to a team’s lead. Until one is set, nobody is routed to for {missing.length === 1 ? 'this team' : 'these teams'}.</div>
+          <div className="text-[13px] font-semibold text-[#171717]">{plural(missing.length, 'team has', 'teams have')}{' '}{tr("a.TeamsExtras.noLead")}</div>
+          <div className="text-[12px] text-[#525252]">{tr("a.TeamsExtras.alertsApprovalsAndMyTeam")}{' '}{missing.length === 1 ? tr("a.TeamsExtras.thisTeam") : tr("a.TeamsExtras.theseTeams")}.</div>
         </div>
-        {canWrite && <Btn variant={open ? undefined : 'primary'} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Assign leads'}</Btn>}
+        {canWrite && <Btn variant={open ? undefined : 'primary'} onClick={() => setOpen(!open)}>{open ? tr("a.TeamsExtras.hide") : tr("a.TeamsExtras.assignLeads")}</Btn>}
       </div>
       {open && canWrite && (
         <div className="space-y-2">
           {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
           {missing.map((t) => (
-            <div key={t.id} className={`grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)_auto] items-center gap-2 rounded-md bg-white border p-2.5 ${autoFocusId === t.id ? 'border-[#171717]' : 'border-[#E5E5E0]'}`}>
+            <div key={t.id} className={`grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)_auto] items-center gap-2 rounded-md bg-white border p-2.5 ${autoFocusId === t.id ? 'border-brand' : 'border-[#E5E5E0]'}`}>
               <div className="min-w-0"><div className="font-semibold truncate">{t.name}</div><div className="text-[11px] text-[#6B6B6B]">{plural(t.memberCount, 'person', 'people')}</div></div>
-              <PersonPicker ariaLabel={`Team lead for ${t.name}`} value={pick[t.id] ?? ''} statuses="ONBOARDING,ACTIVE,LEAVE" only="supervisor" placeholder="Choose the team lead" onChange={(id) => setPick((p) => ({ ...p, [t.id]: id }))} />
-              <Btn variant="primary" disabled={!pick[t.id] || busy === t.id} onClick={() => assign(t)}>{busy === t.id ? 'Saving…' : 'Assign'}</Btn>
+              <PersonPicker ariaLabel={`Team lead for ${t.name}`} value={pick[t.id] ?? ''} statuses="ONBOARDING,ACTIVE,LEAVE" only="supervisor" placeholder={tr("a.TeamsExtras.chooseTheTeamLead")} onChange={(id) => setPick((p) => ({ ...p, [t.id]: id }))} />
+              <Btn variant="primary" disabled={!pick[t.id] || busy === t.id} onClick={() => assign(t)}>{busy === t.id ? tr("a.TeamsExtras.saving") : tr("a.TeamsExtras.assign")}</Btn>
             </div>
           ))}
-          <div className="text-[11px] text-[#525252]">Only people marked as a supervisor are offered; the picker can show everyone and will offer to mark the person you choose.</div>
+          <div className="text-[11px] text-[#525252]">{tr("a.TeamsExtras.onlyPeopleMarkedAsA")}</div>
         </div>
       )}
     </div>
@@ -69,7 +70,7 @@ export const SpreadNotice: React.FC<{ teams: Team[] }> = ({ teams }) => {
   const p = spreadProblem(teams);
   if (!p) return null;
   return (
-    <Banner kind="info">{p.inIt.toLocaleString('en-US')} of the {p.total.toLocaleString('en-US')} people who are in a team are in “{p.team.name}”. A team that holds nearly everyone cannot be supervised as a team. To spread them, select people under Employees and use “Assign team”.</Banner>
+    <Banner kind="info">{p.inIt.toLocaleString('en-US')}{' '}{tr("a.TeamsExtras.ofThe")}{' '}{p.total.toLocaleString('en-US')}{' '}{tr("a.TeamsExtras.peopleWhoAreInA", { name: p.team.name })}</Banner>
   );
 };
 
@@ -86,12 +87,12 @@ export const RowMenu: React.FC<{ label: string; items: { label: string; onClick:
   }, [open]);
   if (!items.length) return null;
   return (
-    <div ref={box} className="relative inline-block text-left">
+    <div ref={box} className="relative inline-block text-start">
       <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="p-1.5 rounded text-[#6B6B6B] hover:bg-[#F5F5F2] hover:text-[#171717]"><MoreHorizontal className="w-4 h-4" aria-hidden="true" /></button>
       {open && (
-        <div role="menu" aria-label={label} className="absolute right-0 z-30 mt-1 min-w-[12rem] rounded-lg border border-[#E5E5E0] bg-white py-1 shadow-lg">
+        <div role="menu" aria-label={label} className="absolute end-0 z-30 mt-1 min-w-[12rem] rounded-lg border border-[#E5E5E0] bg-white py-1 shadow-lg">
           {items.map((i) => (
-            <button key={i.label} role="menuitem" onClick={() => { setOpen(false); i.onClick(); }} className={`block w-full text-left px-3 py-2 text-[13px] hover:bg-[#FAFAF8] ${i.danger ? 'text-[#BC3F3F]' : 'text-[#171717]'}`}>{i.label}</button>
+            <button key={i.label} role="menuitem" onClick={() => { setOpen(false); i.onClick(); }} className={`block w-full text-start px-3 py-2 text-[13px] hover:bg-[#FAFAF8] ${i.danger ? 'text-[#BC3F3F]' : 'text-[#171717]'}`}>{i.label}</button>
           ))}
         </div>
       )}
@@ -124,16 +125,15 @@ export const DeleteTeamDialog: React.FC<{ team: Team; others: Team[]; onCancel: 
     } catch (e: any) { setError(e.message); setBusy(false); }
   };
   return (
-    <Confirm title={`Delete the team “${team.name}”?`} danger reason busy={busy} disabled={!who || (total > 0 && !target)} error={error} confirmLabel={total > 0 ? `Move ${plural(total, 'person', 'people')} and delete` : 'Delete team'} onCancel={onCancel} onConfirm={go}>
-      {!who ? <p>Checking who is in it…</p> : total === 0 ? <p>Nobody is in this team. It will be removed; the history keeps a record.</p> : (
+    <Confirm title={tr("a.TeamsExtras.deleteTheTeam", { name: team.name })} danger reason busy={busy} disabled={!who || (total > 0 && !target)} error={error} confirmLabel={total > 0 ? `Move ${plural(total, 'person', 'people')} and delete` : tr("a.TeamsExtras.deleteTeam")} onCancel={onCancel} onConfirm={go}>
+      {!who ? <p>{tr("a.TeamsExtras.checkingWhoIsInIt")}</p> : total === 0 ? <p>{tr("a.TeamsExtras.nobodyIsInThisTeam")}</p> : (
         <>
-          <p><b>{plural(total, 'person is', 'people are')}</b> in this team: {who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString('en-US')} more` : ''}. A team that still has people cannot be deleted, so they are moved first. Nobody is deleted.</p>
-          {choices.length === 0 ? <Banner kind="warn">There is no other active team to move them to. Create one first.</Banner> : (
-            <label className="block text-[12px] font-semibold text-[#171717]">Move them to
-              <Select className="mt-1" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Move them to"><option value="">Choose a team…</option>{choices.map((t) => <option key={t.id} value={t.id}>{t.name}{t.managerName ? ` (lead ${t.managerName})` : ' (no lead)'}</option>)}</Select>
+          <p><b>{plural(total, 'person is', 'people are')}</b>{' '}{tr("a.TeamsExtras.inThisTeam")}{' '}{who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString('en-US')} more` : ''}. A team that still has people cannot be deleted, so they are moved first. Nobody is deleted.</p>
+          {choices.length === 0 ? <Banner kind="warn">{tr("a.TeamsExtras.thereIsNoOtherActive")}</Banner> : (
+            <label className="block text-[12px] font-semibold text-[#171717]">{tr("a.TeamsExtras.moveThemTo")}<Select className="mt-1" value={target} onChange={(e) => setTarget(e.target.value)} aria-label={tr("a.TeamsExtras.moveThemTo")}><option value="">{tr("a.TeamsExtras.chooseATeam")}</option>{choices.map((t) => <option key={t.id} value={t.id}>{t.name}{t.managerName ? tr("a.TeamsExtras.lead", { managerName: t.managerName }) : tr("a.TeamsExtras.noLead2")}</option>)}</Select>
             </label>
           )}
-          <p className="text-[12px]">Only their team changes; each person’s own reporting line is left as it is.</p>
+          <p className="text-[12px]">{tr("a.TeamsExtras.onlyTheirTeamChangesEach")}</p>
         </>
       )}
     </Confirm>

@@ -9,6 +9,7 @@ import { Search, Users, Layers, ArrowRight, X } from 'lucide-react';
 import { api } from '../../services/api';
 import { NAV_ITEMS } from '../layout/NavigationSidebar';
 
+import { t as tr } from '../../i18n';
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
@@ -84,7 +85,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-start justify-center pt-24 p-4" onClick={onClose}>
       <div
-        role="dialog" aria-modal="true" aria-label="Search"
+        role="dialog" aria-modal="true" aria-label={tr("a.CommandPalette.search")}
         className="w-full max-w-2xl bg-[#FFFFFF] rounded-lg shadow-2xl border border-[#E5E5E0] overflow-hidden flex flex-col max-h-[75vh]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -94,19 +95,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
             ref={inputRef}
             type="text"
             value={query}
-            aria-label="Search screens, people and WFM groups"
+            aria-label={tr("a.CommandPalette.searchScreensPeopleAndWfm")}
             onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
-            placeholder="Search screens, people and WFM groups..."
+            placeholder={tr("a.CommandPalette.searchScreensPeopleAndWfm2")}
             className="flex-1 bg-transparent border-none outline-none text-[14px] text-[#171717] placeholder:text-[#6B6B6B]"
           />
-          <button type="button" onClick={onClose} aria-label="Close search" className="p-1 rounded text-[#6B6B6B] hover:text-[#171717] hover:bg-[#E5E5E0]">
+          <button type="button" onClick={onClose} aria-label={tr("a.CommandPalette.closeSearch")} className="p-1 rounded text-[#6B6B6B] hover:text-[#171717] hover:bg-[#E5E5E0]">
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2 divide-y divide-[#F5F5F2]">
           {combinedItems.length === 0 ? (
-            <div className="py-12 text-center text-[#6B6B6B] text-[13px]">Nothing matches "{query}".</div>
+            <div className="py-12 text-center text-[#6B6B6B] text-[13px]">{tr("a.CommandPalette.nothingMatches", { query })}</div>
           ) : (
             combinedItems.map((item, idx) => {
               const Icon = item.icon;
@@ -138,9 +139,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
 
         <div className="p-2 border-t border-[#E5E5E0] bg-[#FAFAF8] flex items-center justify-between text-[11px] text-[#6B6B6B]">
           <div className="flex items-center gap-4">
-            <span><kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">↑</kbd> <kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">↓</kbd> to navigate</span>
-            <span><kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">Enter</kbd> to open</span>
-            <span><kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">Esc</kbd> to close</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">↑</kbd> <kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">↓</kbd>{' '}{tr("a.CommandPalette.toNavigate")}</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">Enter</kbd>{' '}{tr("a.CommandPalette.toOpen")}</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E0] font-mono text-[10px]">Esc</kbd>{' '}{tr("a.CommandPalette.toClose")}</span>
           </div>
         </div>
       </div>

@@ -964,7 +964,7 @@ export const PlatformAdminPortal: React.FC = () => {
       <div className="min-h-screen bg-[#FAFAF8] text-[#171717] flex flex-col items-center justify-center p-4 font-sans antialiased">
         <div className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded bg-[#171717] flex items-center justify-center text-white font-bold text-sm tracking-wider">
+            <div className="w-9 h-9 rounded bg-brand flex items-center justify-center text-white font-bold text-sm tracking-wider">
               <ShieldAlert className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -992,7 +992,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 placeholder="superadmin@wfm.local"
                 required
                 autoFocus
-                className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] placeholder-[#737373] focus:outline-none focus:border-[#171717]"
+                className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] placeholder-[#737373] focus:outline-none focus:border-brand"
               />
             </div>
 
@@ -1006,14 +1006,14 @@ export const PlatformAdminPortal: React.FC = () => {
                 onChange={(e) => setLoginPassword(e.target.value)}
                 placeholder="************"
                 required
-                className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] placeholder-[#737373] focus:outline-none focus:border-[#171717]"
+                className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] placeholder-[#737373] focus:outline-none focus:border-brand"
               />
             </div>
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full px-4 py-2 rounded bg-[#171717] hover:bg-[#333333] text-white text-[13px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors shadow-xs"
+              className="w-full px-4 py-2 rounded bg-brand hover:bg-brand-hover text-white text-[13px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors shadow-xs"
             >
               <Key className="w-4 h-4" />
               {busy ? 'Authenticating...' : 'Sign In as Super Admin'}
@@ -1070,7 +1070,7 @@ export const PlatformAdminPortal: React.FC = () => {
       {/* Platform Navigation Header (Clean White Theme & Fixed at top) */}
       <header className="h-14 border-b border-[#E5E5E0] bg-[#FFFFFF] px-6 flex items-center justify-between shrink-0 select-none z-30">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded bg-[#171717] flex items-center justify-center text-white">
+          <div className="w-9 h-9 rounded bg-brand flex items-center justify-center text-white">
             <ShieldAlert className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -1085,7 +1085,7 @@ export const PlatformAdminPortal: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="text-right">
+          <div className="text-end">
             <div className="text-[12px] font-medium text-[#171717]">{admin.email}</div>
             <div className="text-[10px] text-[#2F7D5A] font-mono font-semibold">STATUS: {admin.status}</div>
           </div>
@@ -1110,7 +1110,7 @@ export const PlatformAdminPortal: React.FC = () => {
       {/* 2-Column Shell: Left Side Menu Bar + Main Content Area */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Side Menu Bar: Completely Stable & Locked */}
-        <aside className="w-60 border-r border-[#E5E5E0] bg-[#FAFAF8] flex flex-col justify-between select-none shrink-0 h-full overflow-y-auto">
+        <aside className="w-60 border-e border-[#E5E5E0] bg-[#FAFAF8] flex flex-col justify-between select-none shrink-0 h-full overflow-y-auto">
           <div className="p-3 space-y-1">
             <div className="px-2 py-1.5 text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
               Platform Modules
@@ -1493,7 +1493,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     fetchAuditLogs(e.target.value, auditActionFilter, auditTenantFilter);
                   }
                 }}
-                className="px-3 py-1.5 bg-white border border-[#E5E5E0] rounded text-[13px] text-[#171717] placeholder-[#737373] w-64 focus:outline-none focus:border-[#171717]"
+                className="px-3 py-1.5 bg-white border border-[#E5E5E0] rounded text-[13px] text-[#171717] placeholder-[#737373] w-64 focus:outline-none focus:border-brand"
               />
 
               {tab === 'SECURITY' && (
@@ -1504,7 +1504,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       setAuditActionFilter(e.target.value);
                       fetchAuditLogs(search, e.target.value, auditTenantFilter);
                     }}
-                    className="px-2.5 py-1.5 bg-white border border-[#E5E5E0] rounded text-[12px] text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="px-2.5 py-1.5 bg-white border border-[#E5E5E0] rounded text-[12px] text-[#171717] focus:outline-none focus:border-brand"
                   >
                     <option value="">All Actions</option>
                     <option value="SIGN_IN">Sign In</option>
@@ -1524,7 +1524,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       setAuditTenantFilter(e.target.value);
                       fetchAuditLogs(search, auditActionFilter, e.target.value);
                     }}
-                    className="px-2.5 py-1.5 bg-white border border-[#E5E5E0] rounded text-[12px] text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="px-2.5 py-1.5 bg-white border border-[#E5E5E0] rounded text-[12px] text-[#171717] focus:outline-none focus:border-brand"
                   >
                     <option value="">All Organisations</option>
                     {organizations.map((org) => (
@@ -1566,7 +1566,7 @@ export const PlatformAdminPortal: React.FC = () => {
               </button>
               <button
                 onClick={openProvisionModal}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#171717] hover:bg-[#333333] text-white text-[12px] font-semibold transition-colors shadow-xs"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-brand hover:bg-brand-hover text-white text-[12px] font-semibold transition-colors shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" /> Provision Organisation
               </button>
@@ -1606,7 +1606,7 @@ export const PlatformAdminPortal: React.FC = () => {
             {/* Root Platform Node */}
             <div className="border border-[#E5E5E0] rounded-lg p-3.5 bg-[#FAFAF8] flex items-center justify-between shadow-xs">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded bg-[#171717] text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                <div className="w-8 h-8 rounded bg-brand text-white flex items-center justify-center font-bold text-xs shadow-xs">
                   <Server className="w-4 h-4" />
                 </div>
                 <div>
@@ -1630,7 +1630,7 @@ export const PlatformAdminPortal: React.FC = () => {
             </div>
 
             {/* Tree Branches */}
-            <div className="space-y-3 pl-3 sm:pl-4 border-l-2 border-[#E5E5E0] ml-3.5 sm:ml-4">
+            <div className="space-y-3 ps-3 sm:ps-4 border-s-2 border-[#E5E5E0] ms-3.5 sm:ms-4">
               {filteredTreeOrgs.length === 0 ? (
                 <div className="py-8 text-center text-[#737373] text-[13px] border border-dashed border-[#E5E5E0] rounded-lg bg-[#FAFAF8]">
                   No organisations match your search query.
@@ -1644,7 +1644,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   return (
                     <div key={org.id} className="space-y-2">
                       {/* Organization Node Card */}
-                      <div className="border border-[#E5E5E0] rounded-lg bg-white p-3 hover:border-[#171717]/40 transition-colors shadow-xs">
+                      <div className="border border-[#E5E5E0] rounded-lg bg-white p-3 hover:border-brand/40 transition-colors shadow-xs">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           {/* Left: Expand toggle & Org info */}
                           <div className="flex items-center gap-2.5">
@@ -1733,7 +1733,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
                       {/* Sub-tree branches when Org is expanded */}
                       {isExpanded && (
-                        <div className="space-y-3 pl-5 border-l-2 border-[#E5E5E0] ml-4 pt-1">
+                        <div className="space-y-3 ps-5 border-s-2 border-[#E5E5E0] ms-4 pt-1">
                           {/* Workspaces Sub-folder */}
                           <div className="space-y-1.5">
                             <div
@@ -1751,7 +1751,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             </div>
 
                             {isWsExpanded && (
-                              <div className="space-y-1.5 pl-4 border-l border-[#E5E5E0] ml-2">
+                              <div className="space-y-1.5 ps-4 border-s border-[#E5E5E0] ms-2">
                                 {org.workspaces.length === 0 ? (
                                   <div className="text-[11px] text-[#737373] italic py-1">
                                     No workspaces configured yet.
@@ -1760,7 +1760,7 @@ export const PlatformAdminPortal: React.FC = () => {
                                   org.workspaces.map((w) => (
                                     <div
                                       key={w.id}
-                                      className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#FAFAF8] border border-[#E5E5E0] rounded text-[12px] hover:bg-white hover:border-[#171717]/30 transition-colors"
+                                      className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#FAFAF8] border border-[#E5E5E0] rounded text-[12px] hover:bg-white hover:border-brand/30 transition-colors"
                                     >
                                       <div className="flex items-center gap-2">
                                         <div className="w-1.5 h-1.5 rounded-full bg-[#2F7D5A]" />
@@ -1810,7 +1810,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             </div>
 
                             {isAdminsExpanded && (
-                              <div className="space-y-1.5 pl-4 border-l border-[#E5E5E0] ml-2">
+                              <div className="space-y-1.5 ps-4 border-s border-[#E5E5E0] ms-2">
                                 {org.admins.length === 0 ? (
                                   <div className="text-[11px] text-[#737373] italic py-1 flex items-center justify-between">
                                     <span>No administrator assigned yet.</span>
@@ -1828,10 +1828,10 @@ export const PlatformAdminPortal: React.FC = () => {
                                   org.admins.map((u) => (
                                     <div
                                       key={u.id}
-                                      className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#FAFAF8] border border-[#E5E5E0] rounded text-[12px] hover:bg-white hover:border-[#171717]/30 transition-colors"
+                                      className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#FAFAF8] border border-[#E5E5E0] rounded text-[12px] hover:bg-white hover:border-brand/30 transition-colors"
                                     >
                                       <div className="flex items-center gap-2">
-                                        <div className="w-1.5 h-1.5 rounded-full bg-[#171717]" />
+                                        <div className="w-1.5 h-1.5 rounded-full bg-brand" />
                                         <span className="font-semibold text-[#171717]">{u.username}</span>
                                         {u.displayName && u.displayName !== u.username && (
                                           <span className="text-[11px] text-[#737373]">({u.displayName})</span>
@@ -1897,7 +1897,7 @@ export const PlatformAdminPortal: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-[13px]">
+              <table className="w-full text-start text-[13px]">
                 <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                   <tr>
                     <th className="p-3 font-semibold">Organisation</th>
@@ -1906,7 +1906,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <th className="p-3 font-semibold">Workspaces</th>
                     <th className="p-3 font-semibold">Users</th>
                     <th className="p-3 font-semibold">Created</th>
-                    <th className="p-3 font-semibold text-right">Actions</th>
+                    <th className="p-3 font-semibold text-end">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E5E0] text-[#171717]">
@@ -1946,7 +1946,7 @@ export const PlatformAdminPortal: React.FC = () => {
                           <td className="p-3 text-[#737373]">
                             {org.createdAt || org.created_at ? new Date(org.createdAt || org.created_at!).toLocaleDateString() : '-'}
                           </td>
-                          <td className="p-3 text-right">
+                          <td className="p-3 text-end">
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() => openWorkspacesModal(org)}
@@ -2125,7 +2125,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         {item.records.toLocaleString()}
                       </div>
                       <div className="w-full bg-[#E5E5E0] h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-[#171717] h-full rounded-full" style={{ width: `${Math.max(pct, 2)}%` }} />
+                        <div className="bg-brand h-full rounded-full" style={{ width: `${Math.max(pct, 2)}%` }} />
                       </div>
                       <div className="text-[10px] text-[#737373] flex justify-between">
                         <span>{item.category}</span>
@@ -2169,7 +2169,7 @@ export const PlatformAdminPortal: React.FC = () => {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[13px]">
+                <table className="w-full text-start border-collapse text-[13px]">
                   <thead>
                     <tr className="border-b border-[#E5E5E0] bg-[#FAFAF8] text-[#737373] font-semibold text-[11px] uppercase tracking-wider">
                       <th className="py-3 px-4">Organisation</th>
@@ -2181,7 +2181,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       <th className="py-3 px-3">Ingested Rows</th>
                       <th className="py-3 px-3">Last Active</th>
                       <th className="py-3 px-3">Adoption Tier</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-3 px-4 text-end">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E5E0]">
@@ -2209,7 +2209,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
                             <td className="py-3 px-3">
                               <span className="font-mono font-semibold text-[#171717]">{t.workspaceCount}</span>
-                              <span className="text-[11px] text-[#737373] ml-1">ws</span>
+                              <span className="text-[11px] text-[#737373] ms-1">ws</span>
                             </td>
 
                             <td className="py-3 px-3">
@@ -2268,13 +2268,13 @@ export const PlatformAdminPortal: React.FC = () => {
                               )}
                             </td>
 
-                            <td className="py-3 px-4 text-right">
+                            <td className="py-3 px-4 text-end">
                               <button
                                 onClick={() => {
                                   setSearch(t.code);
                                   setTab('TREE');
                                 }}
-                                className="text-[12px] text-[#171717] hover:underline font-semibold flex items-center gap-1 ml-auto"
+                                className="text-[12px] text-[#171717] hover:underline font-semibold flex items-center gap-1 ms-auto"
                               >
                                 <span>View Tree</span>
                                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -2336,7 +2336,7 @@ export const PlatformAdminPortal: React.FC = () => {
                           <span className="font-medium text-[#737373]">{audit.entityType}:</span>{' '}
                           <span className="font-semibold">{audit.entityName || '(system)'}</span>
                           {audit.diffSummary && (
-                            <span className="text-[#737373] text-[11px] ml-2">({audit.diffSummary})</span>
+                            <span className="text-[#737373] text-[11px] ms-2">({audit.diffSummary})</span>
                           )}
                         </div>
                       </div>
@@ -2387,7 +2387,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[12px]">
+                  <table className="w-full text-start text-[12px]">
                     <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="p-3 font-semibold">Target Administrator</th>
@@ -2420,7 +2420,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             <td className="p-3">
                               <span className="font-semibold text-[#171717]">{tenantName}</span>
                               {tenantCode && (
-                                <span className="ml-1.5 font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#FAFAF8] border border-[#E5E5E0] text-[#737373]">
+                                <span className="ms-1.5 font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#FAFAF8] border border-[#E5E5E0] text-[#737373]">
                                   {tenantCode}
                                 </span>
                               )}
@@ -2487,7 +2487,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
               {/* Action Filter Pills */}
               <div className="p-3 bg-white border-b border-[#E5E5E0] flex items-center gap-2 overflow-x-auto text-[11px]">
-                <span className="text-[#737373] font-semibold uppercase text-[10px] tracking-wider shrink-0 mr-1">
+                <span className="text-[#737373] font-semibold uppercase text-[10px] tracking-wider shrink-0 me-1">
                   Quick Filter:
                 </span>
                 {[
@@ -2507,7 +2507,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     }}
                     className={`px-2.5 py-1 rounded border text-[11px] font-medium transition-colors shrink-0 ${
                       auditActionFilter === f.value
-                        ? 'bg-[#171717] text-white border-[#171717]'
+                        ? 'bg-brand text-white border-brand'
                         : 'bg-white text-[#737373] hover:text-[#171717] border-[#E5E5E0] hover:bg-[#FAFAF8]'
                     }`}
                   >
@@ -2526,7 +2526,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[12px]">
+                  <table className="w-full text-start text-[12px]">
                     <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="p-3 font-semibold">Timestamp</th>
@@ -2535,7 +2535,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         <th className="p-3 font-semibold">Target Tenant</th>
                         <th className="p-3 font-semibold">Target Entity</th>
                         <th className="p-3 font-semibold">Details</th>
-                        <th className="p-3 font-semibold text-right">Status</th>
+                        <th className="p-3 font-semibold text-end">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E5E5E0]">
@@ -2633,7 +2633,7 @@ export const PlatformAdminPortal: React.FC = () => {
                               {detailSummary}
                             </td>
 
-                            <td className="p-3 text-right whitespace-nowrap">
+                            <td className="p-3 text-end whitespace-nowrap">
                               {status === 'SUCCESS' ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#2F7D5A] bg-[#EAF5EF] border border-[#2F7D5A]/30 px-2 py-0.5 rounded">
                                   <span className="w-1.5 h-1.5 rounded-full bg-[#2F7D5A]" />
@@ -2702,7 +2702,7 @@ export const PlatformAdminPortal: React.FC = () => {
                           <button
                             onClick={() => handleDecideRequest(r.id, 'APPROVE')}
                             disabled={busy}
-                            className="px-3 py-1.5 bg-[#171717] hover:bg-[#333333] text-white rounded text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                            className="px-3 py-1.5 bg-brand hover:bg-brand-hover text-white rounded text-xs font-semibold flex items-center gap-1.5 transition-colors"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 text-[#2F7D5A]" /> Approve & Grant
                           </button>
@@ -2734,14 +2734,14 @@ export const PlatformAdminPortal: React.FC = () => {
 
                 <button
                   onClick={() => openIssueLicenseModal()}
-                  className="px-3 py-1.5 bg-[#171717] hover:bg-[#333333] text-white rounded text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
+                  className="px-3 py-1.5 bg-brand hover:bg-brand-hover text-white rounded text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" /> Issue License to Organisation
                 </button>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-start text-xs">
                   <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
                     <tr>
                       <th className="py-3 px-4">Customer / Tenant</th>
@@ -2751,7 +2751,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       <th className="py-3 px-4">Named Users</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4">Valid Until</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-3 px-4 text-end">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E5E0]">
@@ -2788,7 +2788,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             </div>
                             <div className="w-full bg-[#E5E5E0] h-1.5 rounded-full overflow-hidden">
                               <div
-                                className={`h-full ${empPercent >= 100 ? 'bg-[#DC2626]' : empPercent >= 85 ? 'bg-[#F59E0B]' : 'bg-[#171717]'}`}
+                                className={`h-full ${empPercent >= 100 ? 'bg-[#DC2626]' : empPercent >= 85 ? 'bg-[#F59E0B]' : 'bg-brand'}`}
                                 style={{ width: `${Math.min(100, empPercent)}%` }}
                               />
                             </div>
@@ -2828,7 +2828,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             <div className="text-[10px]">{lic.gracePeriodDays}d grace period</div>
                           </td>
 
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 text-end">
                             <button
                               onClick={() => openEditLicenseModal(lic)}
                               className="px-2.5 py-1 text-[11px] font-semibold rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[#171717] transition-colors shadow-xs"
@@ -2900,7 +2900,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       setCreatedOrgSummary(null);
                       setShowNewOrg(false);
                     }}
-                    className="px-4 py-2 bg-[#171717] hover:bg-[#333333] text-white font-semibold text-xs rounded transition-colors"
+                    className="px-4 py-2 bg-brand hover:bg-brand-hover text-white font-semibold text-xs rounded transition-colors"
                   >
                     Done
                   </button>
@@ -2918,7 +2918,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     placeholder="e.g. Acme Corporation"
                     value={newOrgForm.name}
                     onChange={(e) => setNewOrgForm({ ...newOrgForm, name: e.target.value })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                   />
                 </div>
 
@@ -2934,7 +2934,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       placeholder="ACME"
                       value={newOrgForm.code}
                       onChange={(e) => setNewOrgForm({ ...newOrgForm, code: e.target.value.toUpperCase() })}
-                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono uppercase focus:outline-none focus:border-[#171717]"
+                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono uppercase focus:outline-none focus:border-brand"
                     />
                   </div>
                   <div>
@@ -2944,7 +2944,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       placeholder="e.g. Acme Global Inc."
                       value={newOrgForm.legalName}
                       onChange={(e) => setNewOrgForm({ ...newOrgForm, legalName: e.target.value })}
-                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                     />
                   </div>
                 </div>
@@ -2959,7 +2959,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <select
                       value={newOrgForm.currency}
                       onChange={(e) => setNewOrgForm({ ...newOrgForm, currency: e.target.value })}
-                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                     >
                       {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
@@ -2977,7 +2977,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         type="text"
                         value={newOrgForm.adminUser}
                         onChange={(e) => setNewOrgForm({ ...newOrgForm, adminUser: e.target.value })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                       />
                     </div>
                     <div>
@@ -2987,7 +2987,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         placeholder="********"
                         value={newOrgForm.adminPassword}
                         onChange={(e) => setNewOrgForm({ ...newOrgForm, adminPassword: e.target.value })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                       />
                     </div>
                   </div>
@@ -2998,7 +2998,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       placeholder="admin@organisation.com"
                       value={newOrgForm.adminEmail}
                       onChange={(e) => setNewOrgForm({ ...newOrgForm, adminEmail: e.target.value })}
-                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                      className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                     />
                   </div>
                 </div>
@@ -3014,7 +3014,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <button
                     type="submit"
                     disabled={busy || !newOrgForm.name.trim() || !newOrgForm.code.trim()}
-                    className="px-4 py-1.5 bg-[#171717] hover:bg-[#333333] text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
+                    className="px-4 py-1.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
                   >
                     {busy ? 'Provisioning...' : 'Provision Organisation'}
                   </button>
@@ -3083,7 +3083,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       setCreatedLicenseSummary(null);
                       setShowIssueLicenseModal(false);
                     }}
-                    className="px-4 py-2 bg-[#171717] hover:bg-[#333333] text-white font-semibold text-xs rounded transition-colors"
+                    className="px-4 py-2 bg-brand hover:bg-brand-hover text-white font-semibold text-xs rounded transition-colors"
                   >
                     Done
                   </button>
@@ -3102,7 +3102,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         required
                         value={issueLicenseForm.tenantId}
                         onChange={(e) => setIssueLicenseForm({ ...issueLicenseForm, tenantId: e.target.value })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-semibold focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-semibold focus:outline-none focus:border-brand"
                       >
                         <option value="" disabled>-- Select Created Organisation --</option>
                         {unlicensedOrgs.map((org) => (
@@ -3137,7 +3137,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       <div>
                         <span className="font-semibold text-[#171717]">Selected: </span>
                         <span className="text-[#525252]">{selectedOrg.name}</span>
-                        <span className="ml-1.5 font-mono px-1.5 py-0.5 rounded bg-white border border-[#E5E5E0] text-[10px]">{selectedOrg.code}</span>
+                        <span className="ms-1.5 font-mono px-1.5 py-0.5 rounded bg-white border border-[#E5E5E0] text-[10px]">{selectedOrg.code}</span>
                       </div>
                       <div className="text-[#737373]">
                         {existingLic ? (
@@ -3175,7 +3175,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             maxSites: sites,
                           }));
                         }}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                       >
                         <option value="STARTER">Starter</option>
                         <option value="PROFESSIONAL">Professional</option>
@@ -3193,7 +3193,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         required
                         value={issueLicenseForm.maxEmployees}
                         onChange={(e) => setIssueLicenseForm({ ...issueLicenseForm, maxEmployees: Number(e.target.value) })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                       />
                     </div>
                   </div>
@@ -3207,7 +3207,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         required
                         value={issueLicenseForm.maxUsers}
                         onChange={(e) => setIssueLicenseForm({ ...issueLicenseForm, maxUsers: Number(e.target.value) })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                       />
                     </div>
                     <div>
@@ -3217,7 +3217,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         min="1"
                         value={issueLicenseForm.maxSites}
                         onChange={(e) => setIssueLicenseForm({ ...issueLicenseForm, maxSites: Number(e.target.value) })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                       />
                     </div>
                     <div>
@@ -3227,7 +3227,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         min="1"
                         value={issueLicenseForm.maxWorkspaces}
                         onChange={(e) => setIssueLicenseForm({ ...issueLicenseForm, maxWorkspaces: Number(e.target.value) })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                       />
                     </div>
                   </div>
@@ -3239,7 +3239,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         type="date"
                         value={issueLicenseForm.endDate}
                         onChange={(e) => setIssueLicenseForm({ ...issueLicenseForm, endDate: e.target.value })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                       />
                     </div>
                     <div>
@@ -3249,7 +3249,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         min="0"
                         value={issueLicenseForm.gracePeriodDays}
                         onChange={(e) => setIssueLicenseForm({ ...issueLicenseForm, gracePeriodDays: Number(e.target.value) })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                       />
                     </div>
                   </div>
@@ -3305,7 +3305,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <button
                     type="submit"
                     disabled={busy || !issueLicenseForm.tenantId || unlicensedOrgs.length === 0}
-                    className="px-4 py-1.5 bg-[#171717] hover:bg-[#333333] text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
+                    className="px-4 py-1.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
                   >
                     {busy ? 'Issuing...' : 'Issue Commercial License'}
                   </button>
@@ -3337,7 +3337,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <select
                     value={editLicenseForm.planTier}
                     onChange={(e) => setEditLicenseForm({ ...editLicenseForm, planTier: e.target.value })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                   >
                     <option value="STARTER">Starter</option>
                     <option value="PROFESSIONAL">Professional</option>
@@ -3351,7 +3351,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <select
                     value={editLicenseForm.status}
                     onChange={(e) => setEditLicenseForm({ ...editLicenseForm, status: e.target.value })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                   >
                     <option value="ACTIVE">ACTIVE</option>
                     <option value="GRACE_PERIOD">GRACE_PERIOD</option>
@@ -3373,7 +3373,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     required
                     value={editLicenseForm.maxEmployees}
                     onChange={(e) => setEditLicenseForm({ ...editLicenseForm, maxEmployees: Number(e.target.value) })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                   />
                   <span className="text-[10px] text-[#737373]">Current active: {selectedLicenseForEdit.activeEmployees || 0}</span>
                 </div>
@@ -3387,7 +3387,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     required
                     value={editLicenseForm.maxUsers}
                     onChange={(e) => setEditLicenseForm({ ...editLicenseForm, maxUsers: Number(e.target.value) })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                   />
                   <span className="text-[10px] text-[#737373]">Current active: {selectedLicenseForEdit.activeUsers || 0}</span>
                 </div>
@@ -3400,7 +3400,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     type="date"
                     value={editLicenseForm.endDate}
                     onChange={(e) => setEditLicenseForm({ ...editLicenseForm, endDate: e.target.value })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                   />
                 </div>
                 <div>
@@ -3410,7 +3410,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     min="0"
                     value={editLicenseForm.gracePeriodDays}
                     onChange={(e) => setEditLicenseForm({ ...editLicenseForm, gracePeriodDays: Number(e.target.value) })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                   />
                 </div>
               </div>
@@ -3461,7 +3461,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-1.5 bg-[#171717] hover:bg-[#333333] text-white font-semibold text-xs rounded transition-colors"
+                  className="px-4 py-1.5 bg-brand hover:bg-brand-hover text-white font-semibold text-xs rounded transition-colors"
                 >
                   {busy ? 'Saving...' : 'Save License Changes'}
                 </button>
@@ -3494,7 +3494,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 {!showAddWsForm && (
                   <button
                     onClick={() => setShowAddWsForm(true)}
-                    className="flex items-center gap-1 px-2.5 py-1 bg-[#171717] hover:bg-[#333333] text-white font-semibold rounded text-[12px] transition-colors shadow-xs"
+                    className="flex items-center gap-1 px-2.5 py-1 bg-brand hover:bg-brand-hover text-white font-semibold rounded text-[12px] transition-colors shadow-xs"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Workspace
                   </button>
@@ -3522,7 +3522,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             slug: name.toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0, 30),
                           }));
                         }}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                       />
                     </div>
                     <div>
@@ -3532,7 +3532,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         required
                         value={newWsForm.code}
                         onChange={(e) => setNewWsForm({ ...newWsForm, code: e.target.value.toUpperCase() })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] font-mono focus:outline-none focus:border-brand"
                       />
                     </div>
                   </div>
@@ -3547,7 +3547,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       <select
                         value={newWsForm.currency}
                         onChange={(e) => setNewWsForm({ ...newWsForm, currency: e.target.value })}
-                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                        className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                       >
                         {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
                       </select>
@@ -3565,7 +3565,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <button
                       type="submit"
                       disabled={busy || !newWsForm.name || !newWsForm.code}
-                      className="px-3 py-1 bg-[#171717] hover:bg-[#333333] text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
+                      className="px-3 py-1 bg-brand hover:bg-brand-hover text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
                     >
                       {busy ? 'Saving...' : 'Create Workspace'}
                     </button>
@@ -3574,7 +3574,7 @@ export const PlatformAdminPortal: React.FC = () => {
               )}
 
               <div className="border border-[#E5E5E0] rounded-lg overflow-hidden">
-                <table className="w-full text-left text-[13px]">
+                <table className="w-full text-start text-[13px]">
                   <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                     <tr>
                       <th className="p-2.5 font-semibold">Workspace</th>
@@ -3652,7 +3652,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   required
                   value={newAdminForm.username}
                   onChange={(e) => setNewAdminForm({ ...newAdminForm, username: e.target.value })}
-                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                 />
               </div>
 
@@ -3665,7 +3665,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   value={newAdminForm.password}
                   onChange={(e) => setNewAdminForm({ ...newAdminForm, password: e.target.value })}
                   placeholder="********"
-                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                 />
               </div>
 
@@ -3676,7 +3676,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   value={newAdminForm.displayName}
                   onChange={(e) => setNewAdminForm({ ...newAdminForm, displayName: e.target.value })}
                   placeholder="e.g. John Doe"
-                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                 />
               </div>
 
@@ -3687,7 +3687,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   value={newAdminForm.email}
                   onChange={(e) => setNewAdminForm({ ...newAdminForm, email: e.target.value })}
                   placeholder="admin@organisation.com"
-                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                 />
               </div>
 
@@ -3702,7 +3702,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy || !newAdminForm.username || !newAdminForm.password}
-                  className="px-4 py-1.5 bg-[#171717] hover:bg-[#333333] text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
+                  className="px-4 py-1.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
                 >
                   {busy ? 'Creating...' : 'Provision Admin'}
                 </button>
@@ -3731,7 +3731,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   required
                   value={editOrgForm.displayName}
                   onChange={(e) => setEditOrgForm({ ...editOrgForm, displayName: e.target.value })}
-                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                 />
               </div>
 
@@ -3741,7 +3741,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   type="text"
                   value={editOrgForm.legalName}
                   onChange={(e) => setEditOrgForm({ ...editOrgForm, legalName: e.target.value })}
-                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                  className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                 />
               </div>
 
@@ -3755,7 +3755,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <select
                     value={editOrgForm.currency}
                     onChange={(e) => setEditOrgForm({ ...editOrgForm, currency: e.target.value })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                   >
                     {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
@@ -3769,7 +3769,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     type="text"
                     value={editOrgForm.contactName}
                     onChange={(e) => setEditOrgForm({ ...editOrgForm, contactName: e.target.value })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                   />
                 </div>
                 <div>
@@ -3778,7 +3778,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     type="email"
                     value={editOrgForm.contactEmail}
                     onChange={(e) => setEditOrgForm({ ...editOrgForm, contactEmail: e.target.value })}
-                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-[#171717]"
+                    className="w-full p-2 border border-[#E5E5E0] rounded text-[13px] bg-white text-[#171717] focus:outline-none focus:border-brand"
                   />
                 </div>
               </div>
@@ -3794,7 +3794,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-1.5 bg-[#171717] hover:bg-[#333333] text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
+                  className="px-4 py-1.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded text-[12px] disabled:opacity-50 transition-colors shadow-xs"
                 >
                   {busy ? 'Saving...' : 'Save Settings'}
                 </button>
@@ -3943,7 +3943,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       setTargetAdminForReset(null);
                       setResetResult(null);
                     }}
-                    className="px-4 py-2 bg-[#171717] hover:bg-[#333333] text-white font-semibold text-xs rounded transition-colors"
+                    className="px-4 py-2 bg-brand hover:bg-brand-hover text-white font-semibold text-xs rounded transition-colors"
                   >
                     Done
                   </button>
@@ -3988,7 +3988,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <div className="space-y-2">
                     <label className={`flex items-start gap-3 p-3 rounded border cursor-pointer transition-colors ${
                       resetMethod === 'BOTH'
-                        ? 'bg-[#FAFAF8] border-[#171717]'
+                        ? 'bg-[#FAFAF8] border-brand'
                         : 'bg-white border-[#E5E5E0] hover:bg-[#FAFAF8]'
                     }`}>
                       <input
@@ -4011,7 +4011,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
                     <label className={`flex items-start gap-3 p-3 rounded border cursor-pointer transition-colors ${
                       resetMethod === 'TEMPORARY_PASSWORD'
-                        ? 'bg-[#FAFAF8] border-[#171717]'
+                        ? 'bg-[#FAFAF8] border-brand'
                         : 'bg-white border-[#E5E5E0] hover:bg-[#FAFAF8]'
                     }`}>
                       <input
@@ -4034,7 +4034,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
                     <label className={`flex items-start gap-3 p-3 rounded border cursor-pointer transition-colors ${
                       resetMethod === 'RESET_LINK'
-                        ? 'bg-[#FAFAF8] border-[#171717]'
+                        ? 'bg-[#FAFAF8] border-brand'
                         : 'bg-white border-[#E5E5E0] hover:bg-[#FAFAF8]'
                     }`}>
                       <input

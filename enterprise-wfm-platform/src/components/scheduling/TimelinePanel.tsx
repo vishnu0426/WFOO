@@ -4,6 +4,8 @@
  */
 import { LoadState, TableSkeleton } from '../common/loading';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ZoneChip } from '../forecasting/ContextBar';
+import { ACT_CHOICES, ACT_MODES, passesActivities, type ActMode } from './actFilter';
 import { ColDef } from 'ag-grid-community';
 import { Download, MoreHorizontal, Plus, Redo2, Undo2 } from 'lucide-react';
 import { addDays, api, PublishImpact, SavedView, Verdict, dayName, dayYear, DOW, dowOfDay, dec, Employee, isNew, ScheduleShift, ScheduleVersion, SCHED_STATUS_LABEL, ShiftTemplate, Skill, slotHHMM, when, Violation } from '../../services/api';
@@ -26,6 +28,7 @@ import { buildRoster, matchRoster, sortRoster, type RosterSort, type RosterShow 
 import { gapWindows, naturalCompare, nowIn, pickOpenDay, tzLabel } from '../../services/scheduleIssues';
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Kpi, KpiRow, Pill, Seg, Select } from '../forecasting/ui';
 
+import { t as tr } from '../../i18n';
 type Coverage = { daily: { day: string; requiredHours: number; scheduledHours: number; coveragePercent: number; shifts: number; projected: boolean }[]; slots: { time: string; required: number; scheduled: number; delta: number }[]; uncoveredDays?: string[]; projectedDays?: string[]; projected?: boolean };
 const tone = (p: number) => (p >= 95 ? 'good' : p >= 85 ? 'warn' : 'bad') as 'good' | 'warn' | 'bad';
 
@@ -46,6 +49,9 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
   const policy = useApi<{ scheduling: { requireApproval?: boolean } }>('/config/scheduling-policy', []);
   const [nameQuery, setNameQuery] = useState('');
   const [skillFilter, setSkillFilter] = useState<string[]>([]);
+  const [actPick, setActPick] = useState<string[]>([]);                 // filter shifts by the activities they hold (meal, break)
+  const [actMode, setActMode] = useState<ActMode>('WITH_ANY');
+  const [shiftPick, setShiftPick] = useState<string[]>([]);              // the Shifts filter: named shifts and/or "No schedule for day", "No shift assigned", "Out of office" (any of them: OR)
   const [pending, setPending] = useState<
     | { kind: 'move'; shift: ScheduleShift; newStartTime: string }
     | { kind: 'swap'; a: ScheduleShift; b: ScheduleShift }
@@ -89,6 +95,9 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
   // Nobody downloads the whole group here: skills come from the (short) skills list, the skill filter is answered by the server with just the ids, and the person to add or open is fetched or searched on demand.
   const skills = useApi<Skill[]>(group ? '/workforce/skills' : null);
   const tpls = useApi<ShiftTemplate[]>('/scheduling/templates');
+  // people with nothing to work that day, and why: the timeline only draws shifts
+  const idle = useApi<{ day: string; total: number; shown: number; people: { id: string; name: string; employeeNumber: string; team: string | null; reason: 'OOO' | 'NO_SHIFT' | 'NO_SCHEDULE'; label: string }[] }>(
+    version && day ? `/scheduling/versions/${version.id}/day-people?day=${day}` : null, [key, day]);
 
   // the year plan can send you to a particular week
   useEffect(() => {
@@ -111,13 +120,13 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
   const badKeys = new Set(violations.map((v) => `${v.employeeId}|${v.day}`));
 
   const cols = useMemo<ColDef<any>[]>(() => [
-    { headerName: 'Employee', field: 'name', pinned: 'left', minWidth: 170, comparator: (a: string, b: string) => naturalCompare(a ?? '', b ?? '') },
+    { headerName: tr("a.TimelinePanel.employee"), field: 'name', pinned: 'left', minWidth: 170, comparator: (a: string, b: string) => naturalCompare(a ?? '', b ?? '') },
     ...days.map((d) => ({
       headerName: `${DOW[dowOfDay(d)]} ${d.slice(8)}`, field: d, width: 118, sortable: false,
       cellStyle: (p: any) => (badKeys.has(`${p.data.id}|${d}`) ? { background: '#FCEBEC', color: '#BC3F3F', fontWeight: 600 } : p.value ? { fontFamily: 'ui-monospace, monospace', fontSize: '12px' } : { color: '#A3A3A3' }),
       valueFormatter: (p: any) => p.value || '·',
     } as ColDef<any>)),
-    { headerName: 'Paid hours', field: 'hours', type: 'rightAligned', width: 90, pinned: 'right' },
+    { headerName: tr("a.TimelinePanel.paidHours"), field: 'hours', type: 'rightAligned', width: 90, pinned: 'right' },
   ], [days, violations]);
   const roster = useMemo(() => {
     const m = new Map<string, any>();
@@ -192,7 +201,7 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
     if (!pendingFocus || day !== pendingFocus.day || !shifts.data || shifts.loading) return;
     const found = shifts.data.find((x) => x.employeeId === pendingFocus.employeeId && x.day === pendingFocus.day);
     setPendingFocus(null);
-    if (!found) { setNotice({ kind: 'info', text: 'That person has no shift on that day, so there is nothing to show on the timeline.' }); return; }
+    if (!found) { setNotice({ kind: 'info', text: tr("a.TimelinePanel.thatPersonHasNoShift") }); return; }
     setSel(found); setFocusReq({ shiftId: found.id, n: ++nonce.current });
   }, [pendingFocus, day, shifts.data, shifts.loading]);          // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -215,12 +224,15 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-  if (!group) return <Empty title="No WFM group yet" />;
-  if (!version) return <Empty title={`No schedule for ${group.name} yet`}>{can('schedule:generate') ? <>Open <button className="underline" onClick={() => go('generate-schedule')}>Generate Schedule</button> to build one from the published forecast.</> : 'Someone with scheduling permission needs to generate one.'}</Empty>;
+  if (!group) return <Empty title={tr("a.TimelinePanel.noWfmGroupYet")} />;
+  if (!version) return <Empty title={tr("a.TimelinePanel.noScheduleForYet", { name: group.name })}>{can('schedule:generate') ? <>{tr("a.TimelinePanel.open")}{' '}<button className="underline" onClick={() => go('generate-schedule')}>{tr("a.TimelinePanel.generateSchedule")}</button>{' '}{tr("a.TimelinePanel.toBuildOneFromThe")}</> : tr("a.TimelinePanel.someoneWithSchedulingPermissionNeeds")}</Empty>;
 
   const stats = (full.data ?? version).stats;
   const draft = version.status === 'DRAFT';
   const canEdit = (draft || version.status === 'PUBLISHED') && can('schedule:edit');
+  const shiftNamed = shiftPick.filter((x) => !x.startsWith('__'));
+  const shiftOk = (s: ScheduleShift) => shiftPick.length === 0 || (!!s.templateId && shiftNamed.includes(s.templateId));
+  const actOk = (s: ScheduleShift) => passesActivities(new Set((s.activities ?? []).map((a) => a.type)), actPick, actMode) && shiftOk(s);
   const passesFilter = (employeeId: string, employeeName?: string) => {
     if (!nameQuery.trim() && skillFilter.length === 0) return true;
     const nameOk = !nameQuery.trim() || (employeeName ?? '').toLowerCase().includes(nameQuery.trim().toLowerCase());
@@ -231,16 +243,19 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
   const isToday = day === now.day;
   const onNow = (s: ScheduleShift) => s.startSlot <= now.slot && now.slot < s.startSlot + s.lengthSlots;
   const startsSoon = (s: ScheduleShift) => s.startSlot > now.slot && s.startSlot <= now.slot + 8;
-  const dayAll = (shifts.data ?? []).filter((s) => s.day === day && passesFilter(s.employeeId, s.employeeName));
+  const dayAll = (shifts.data ?? []).filter((s) => s.day === day && passesFilter(s.employeeId, s.employeeName) && actOk(s));
   const onNowCount = isToday ? dayAll.filter(onNow).length : 0, soonCount = isToday ? dayAll.filter(startsSoon).length : 0;
   const dayShifts = dayAll.filter((s) => !isToday || timing === 'ALL' || (timing === 'ON_NOW' ? onNow(s) : startsSoon(s)));
   const filteredRoster = roster.filter((r) => passesFilter(r.id, r.name));
-  const rosterRows = sortRoster(matchRoster(buildRoster((shifts.data ?? []).filter((x) => passesFilter(x.employeeId, x.employeeName)), badKeys), ''), rosterSort, groupTeams);
-  const filtering = !!nameQuery.trim() || skillFilter.length > 0;
+  const rosterRows = sortRoster(matchRoster(buildRoster((shifts.data ?? []).filter((x) => passesFilter(x.employeeId, x.employeeName) && actOk(x)), badKeys), ''), rosterSort, groupTeams);
+  const filtering = !!nameQuery.trim() || skillFilter.length > 0 || actPick.length > 0 || shiftPick.length > 0;
+  // the named shifts the people on screen are working today (one each), for the Shifts filter
+  const dayShiftNames = [...new Map((shifts.data ?? []).filter((x) => x.day === day && x.templateId && x.templateName).map((x) => [x.templateId!, x.templateName!] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const idleShown = (idle.data?.people ?? []).filter((r) => (shiftPick.length === 0 || shiftPick.includes('__' + r.reason)) && (!nameQuery.trim() || r.name.toLowerCase().includes(nameQuery.trim().toLowerCase())));
 
   // the roster grid's own data, reshaped for export -- same header/body a human reads on screen, just as plain rows
-  const exportHeader = ['Employee', ...days.map((d) => `${DOW[dowOfDay(d)]} ${d.slice(8)}`), 'Paid hours'];
-  const exportBody = filteredRoster.map((r) => [r.name, ...days.map((d) => r[d] ?? ''), r.hours]);
+  const exportHeader = ['Employee', ...days.map((d) => `${DOW[dowOfDay(d)]} ${d.slice(8)}`), 'Paid hours', 'Time zone'];
+  const exportBody = filteredRoster.map((r) => [r.name, ...days.map((d) => r[d] ?? ''), r.hours, group.timezone]);      // shift times are on the group's clock
   const exportFileBase = `${version.name}`.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'schedule';
   const exportCsv = () => {
     const esc = (v: string | number) => { const s = String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -291,12 +306,15 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
   }, step === 'submit' ? 'Submitted for approval.' : step === 'approve' ? 'Approved. It can be published now.' : 'Sent back to the planner.');
   const republish = () => send('republish');
   const del = () => { if (!confirm(`Delete “${version.name}”?`)) return; act(async () => { await api(`/scheduling/versions/${version.id}`, { method: 'DELETE' }); await reload(); }, 'Schedule deleted.'); };
-  const currentView = () => ({ q: nameQuery, skills: skillFilter, problem, zoom, focus, density, group: groupTeams, mode });
+  const currentView = () => ({ q: nameQuery, skills: skillFilter, acts: actPick, actMode, shifts: shiftPick, problem, zoom, focus, density, group: groupTeams, mode });
   const applyView = (id: string) => {
     setPickedView(id);
     const f = views.data?.find((x) => x.id === id)?.filters; if (!f) return;
     setNameQuery(typeof f.q === 'string' ? f.q : '');
     setSkillFilter(Array.isArray(f.skills) ? f.skills.filter((x: unknown): x is string => typeof x === 'string') : []);
+    setActPick(Array.isArray(f.acts) ? f.acts.filter((x: unknown): x is string => typeof x === 'string') : []);
+    setShiftPick(Array.isArray(f.shifts) ? f.shifts.filter((x: unknown): x is string => typeof x === 'string') : []);
+    setActMode(['WITH_ANY', 'WITH_ALL', 'WITHOUT_ANY', 'WITHOUT_ALL'].includes(f.actMode) ? f.actMode : 'WITH_ANY');
     setProblem(f.problem === 'UNDERSTAFFED' || f.problem === 'VIOLATIONS' ? f.problem : 'ALL');
     if (typeof f.zoom === 'string' && ['fit', '15', '30', '60', '120'].includes(f.zoom)) setZoom(f.zoom);
     setFocus(!!f.focus); pickDensity(f.density === 'compact' ? 'compact' : 'comfortable'); pickGroup(!!f.group); setMode(f.mode === 'week' ? 'week' : 'day');
@@ -337,7 +355,7 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
     setError(''); setAdd({ employeeId: '', templateId: tpls.data?.find((t) => t.status === 'ACTIVE')?.id ?? '', startTime: slotHHMM(from), reason: '' });
   };
   const showPerson = (employeeId: string, onDay: string) => {
-    setNameQuery(''); setSkillFilter([]); setProblem('ALL'); setFocus(false);          // a filter must not hide the person being shown
+    setNameQuery(''); setSkillFilter([]); setActPick([]); setShiftPick([]); setProblem('ALL'); setFocus(false);          // a filter must not hide the person being shown
     setView('timeline'); setMode('day'); setPendingFocus({ employeeId, day: onDay });
     if (onDay !== day) jumpTo(onDay);
   };
@@ -397,49 +415,49 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
         {/* row 1: which schedule, and what can be done with it */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Select value={version.id} onChange={(e) => select(e.target.value)} className="!w-auto max-w-[300px] !text-[15px] !font-semibold" aria-label="Schedule version">
-              {versions.map((v) => <option key={v.id} value={v.id}>{v.status === 'PUBLISHED' ? '● ' : ''}{v.name} — {SCHED_STATUS_LABEL[v.status].toLowerCase()}{isNew(v) ? ' — NEW' : ''}</option>)}
+            <Select value={version.id} onChange={(e) => select(e.target.value)} className="!w-auto max-w-[300px] !text-[15px] !font-semibold" aria-label={tr("a.TimelinePanel.scheduleVersion")}>
+              {versions.map((v) => <option key={v.id} value={v.id}>{v.status === 'PUBLISHED' ? '● ' : ''}{v.name} — {SCHED_STATUS_LABEL[v.status].toLowerCase()}{isNew(v) ? tr("a.TimelinePanel.new") : ''}</option>)}
             </Select>
-            <Pill tone={version.status === 'PUBLISHED' ? 'good' : version.status === 'DRAFT' ? 'warn' : 'neutral'} title={version.status === 'ARCHIVED' ? 'Archived: a newer schedule was published.' : version.status === 'PUBLISHED' && !version.hasChanges ? 'Published. No changes since it was last published.' : undefined}>{SCHED_STATUS_LABEL[version.status]}</Pill>
-            {version.status === 'PUBLISHED' && version.hasChanges && <Pill tone="warn" title="Unpublished edits are live for adherence. Republish to re-check the rules and re-stamp it.">Edited since published</Pill>}
-            {draft && approval.state === 'SUBMITTED' && <Pill tone="info" title={`Submitted by ${approval.submittedBy ?? 'a planner'}`}>Waiting for approval</Pill>}
-            {draft && approval.state === 'APPROVED' && <Pill tone="good" title={`Approved by ${approval.approvedBy ?? 'an approver'}`}>Approved</Pill>}
-            {draft && approval.changedSince && <Pill tone="warn" title="The schedule was edited after it was submitted or approved, so that review no longer counts.">Changed since reviewed</Pill>}
+            <Pill tone={version.status === 'PUBLISHED' ? 'good' : version.status === 'DRAFT' ? 'warn' : 'neutral'} title={version.status === 'ARCHIVED' ? tr("a.TimelinePanel.archivedANewerScheduleWas") : version.status === 'PUBLISHED' && !version.hasChanges ? tr("a.TimelinePanel.publishedNoChangesSinceIt") : undefined}>{SCHED_STATUS_LABEL[version.status]}</Pill>
+            {version.status === 'PUBLISHED' && version.hasChanges && <Pill tone="warn" title={tr("a.TimelinePanel.unpublishedEditsAreLiveFor")}>{tr("a.TimelinePanel.editedSincePublished")}</Pill>}
+            {draft && approval.state === 'SUBMITTED' && <Pill tone="info" title={`Submitted by ${approval.submittedBy ?? 'a planner'}`}>{tr("a.TimelinePanel.waitingForApproval")}</Pill>}
+            {draft && approval.state === 'APPROVED' && <Pill tone="good" title={`Approved by ${approval.approvedBy ?? 'an approver'}`}>{tr("a.TimelinePanel.approved")}</Pill>}
+            {draft && approval.changedSince && <Pill tone="warn" title={tr("a.TimelinePanel.theScheduleWasEditedAfter")}>{tr("a.TimelinePanel.changedSinceReviewed")}</Pill>}
             {isNew(version) && <Pill tone="info">NEW</Pill>}
-            <span className="hidden 2xl:inline text-[12px] text-[#6B6B6B] truncate">{dayYear(version.periodStart)} → {dayYear(version.periodEnd)} · built on {version.coverageSource === 'MANUAL' ? 'manual coverage' : (version.forecastName ?? 'a forecast')}</span>
+            <span className="hidden 2xl:inline text-[12px] text-[#6B6B6B] truncate">{dayYear(version.periodStart)} → {dayYear(version.periodEnd)}{' '}{tr("a.TimelinePanel.builtOn")}{' '}{version.coverageSource === 'MANUAL' ? tr("a.TimelinePanel.manualCoverage") : (version.forecastName ?? tr("a.TimelinePanel.aForecast"))}</span>
           </div>
           <div className="flex items-center gap-2">
             {busy && <Busy />}
-            <Popover label="Saved views" badge={views.data?.length ?? 0} align="right" width={280}>
+            <Popover label={tr("a.TimelinePanel.savedViews")} badge={views.data?.length ?? 0} align="right" width={280}>
               {(close) => (
                 <div className="space-y-2 text-[13px]">
-                  {(views.data ?? []).length === 0 && <p className="text-[12px] text-[#6B6B6B]">No saved views yet.</p>}
+                  {(views.data ?? []).length === 0 && <p className="text-[12px] text-[#6B6B6B]">{tr("a.TimelinePanel.noSavedViewsYet")}</p>}
                   {(views.data ?? []).map((v) => (
                     <div key={v.id} className="flex items-center gap-1">
-                      <button type="button" className={`flex-1 text-left px-2 py-1 rounded hover:bg-[#FAFAF8] truncate ${pickedView === v.id ? 'font-semibold' : ''}`} onClick={() => { applyView(v.id); close(); }}>{v.name}</button>
-                      <button type="button" aria-label={`Delete the view ${v.name}`} className="px-1.5 text-[#BC3F3F]" onClick={() => deleteView(v.id)}>×</button>
+                      <button type="button" className={`flex-1 text-start px-2 py-1 rounded hover:bg-[#FAFAF8] truncate ${pickedView === v.id ? 'font-semibold' : ''}`} onClick={() => { applyView(v.id); close(); }}>{v.name}</button>
+                      <button type="button" aria-label={tr("a.TimelinePanel.deleteTheView", { name: v.name })} className="px-1.5 text-[#BC3F3F]" onClick={() => deleteView(v.id)}>×</button>
                     </div>
                   ))}
                   <div className="border-t border-[#E5E5E0] pt-2 flex items-center gap-1.5">
-                    <Input value={viewName ?? ''} onChange={(e) => setViewName(e.target.value)} placeholder="Name the current view" aria-label="View name" />
-                    <Btn variant="primary" disabled={!(viewName ?? '').trim() || busy} onClick={() => { void saveView(); close(); }}>Save</Btn>
+                    <Input value={viewName ?? ''} onChange={(e) => setViewName(e.target.value)} placeholder={tr("a.TimelinePanel.nameTheCurrentView")} aria-label={tr("a.TimelinePanel.viewName")} />
+                    <Btn variant="primary" disabled={!(viewName ?? '').trim() || busy} onClick={() => { void saveView(); close(); }}>{tr("a.TimelinePanel.save")}</Btn>
                   </div>
                 </div>
               )}
             </Popover>
-            {canEdit && <Btn onClick={() => { setError(''); setAdd({ employeeId: '', templateId: tpls.data?.find((t) => t.status === 'ACTIVE')?.id ?? '', startTime: '09:00', reason: '' }); }}><Plus className="w-3.5 h-3.5" />Add shift</Btn>}
-            {draft && can('schedule:read') && <Btn disabled={busy} onClick={check} title="An independent check of every rule, made separately from the scheduler">Check rules</Btn>}
-            {draft && (needsApproval || approval.state !== 'NONE') && approval.state === 'NONE' && can('schedule:edit') && <Btn disabled={busy || violations.length > 0} onClick={() => setReview({ kind: 'submit', note: '' })} title={violations.length ? 'Fix the rule violations first' : 'Ask an approver to review this schedule'}>Submit for approval</Btn>}
-            {draft && approval.state === 'SUBMITTED' && can('schedule:approve') && <Btn variant="success" disabled={busy} onClick={() => review1('approve')}>Approve</Btn>}
-            {draft && approval.state === 'SUBMITTED' && (can('schedule:approve') || can('schedule:edit')) && <Btn disabled={busy} onClick={() => setReview({ kind: 'reject', note: '' })}>Send back</Btn>}
-            {draft && can('schedule:publish') && <Btn variant="success" disabled={busy || violations.length > 0 || (needsApproval && approval.state !== 'APPROVED')} onClick={publish} title={violations.length ? 'Fix the rule violations first' : needsApproval && approval.state !== 'APPROVED' ? 'This schedule has to be approved first' : ''}>Publish</Btn>}
-            {version.status === 'PUBLISHED' && version.hasChanges && can('schedule:publish') && <Btn variant="success" disabled={busy || violations.length > 0} onClick={republish} title={violations.length ? 'Fix the rule violations first' : 'Re-check the rules and re-stamp this schedule'}>Republish</Btn>}
+            {canEdit && <Btn onClick={() => { setError(''); setAdd({ employeeId: '', templateId: tpls.data?.find((t) => t.status === 'ACTIVE')?.id ?? '', startTime: '09:00', reason: '' }); }}><Plus className="w-3.5 h-3.5" />{tr("a.TimelinePanel.addShift")}</Btn>}
+            {draft && can('schedule:read') && <Btn disabled={busy} onClick={check} title={tr("a.TimelinePanel.anIndependentCheckOfEvery")}>{tr("a.TimelinePanel.checkRules")}</Btn>}
+            {draft && (needsApproval || approval.state !== 'NONE') && approval.state === 'NONE' && can('schedule:edit') && <Btn disabled={busy || violations.length > 0} onClick={() => setReview({ kind: 'submit', note: '' })} title={violations.length ? tr("a.TimelinePanel.fixTheRuleViolationsFirst") : tr("a.TimelinePanel.askAnApproverToReview")}>{tr("a.TimelinePanel.submitForApproval")}</Btn>}
+            {draft && approval.state === 'SUBMITTED' && can('schedule:approve') && <Btn variant="success" disabled={busy} onClick={() => review1('approve')}>{tr("a.TimelinePanel.approve")}</Btn>}
+            {draft && approval.state === 'SUBMITTED' && (can('schedule:approve') || can('schedule:edit')) && <Btn disabled={busy} onClick={() => setReview({ kind: 'reject', note: '' })}>{tr("a.TimelinePanel.sendBack")}</Btn>}
+            {draft && can('schedule:publish') && <Btn variant="success" disabled={busy || violations.length > 0 || (needsApproval && approval.state !== 'APPROVED')} onClick={publish} title={violations.length ? tr("a.TimelinePanel.fixTheRuleViolationsFirst") : needsApproval && approval.state !== 'APPROVED' ? tr("a.TimelinePanel.thisScheduleHasToBe") : ''}>{tr("a.TimelinePanel.publish")}</Btn>}
+            {version.status === 'PUBLISHED' && version.hasChanges && can('schedule:publish') && <Btn variant="success" disabled={busy || violations.length > 0} onClick={republish} title={violations.length ? tr("a.TimelinePanel.fixTheRuleViolationsFirst") : tr("a.TimelinePanel.reCheckTheRulesAnd")}>{tr("a.TimelinePanel.republish")}</Btn>}
             {(can('schedule:generate')) && (
               <Popover iconOnly ariaLabel="More actions" label={<MoreHorizontal className="w-4 h-4" />} align="right" width={190}>
                 {(close) => (
                   <div className="-m-1.5 text-[13px]">
-                    <button type="button" className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]" onClick={() => { close(); go('generate-schedule'); }}>New schedule…</button>
-                    {version.status !== 'PUBLISHED' && <button type="button" className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[#FAFAF8] text-[#BC3F3F]" onClick={() => { close(); del(); }}>Delete this schedule</button>}
+                    <button type="button" className="w-full text-start px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]" onClick={() => { close(); go('generate-schedule'); }}>{tr("a.TimelinePanel.newSchedule")}</button>
+                    {version.status !== 'PUBLISHED' && <button type="button" className="w-full text-start px-2.5 py-1.5 rounded hover:bg-[#FAFAF8] text-[#BC3F3F]" onClick={() => { close(); del(); }}>{tr("a.TimelinePanel.deleteThisSchedule")}</button>}
                   </div>
                 )}
               </Popover>
@@ -449,19 +467,19 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
 
         {/* row 2: where you are, and how you are looking at it */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div role="tablist" aria-label="Schedule view" className="inline-flex h-9 rounded-md border border-[#E5E5E0] bg-white p-0.5">
-            {([['timeline', 'Timeline'], ['roster', 'Roster']] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={view === id} data-view={id} onClick={() => setView(id)} className={`rounded px-3 text-[13px] font-medium ${view === id ? 'bg-[#171717] text-white' : 'text-[#525252] hover:bg-[#FAFAF8]'}`}>{label}</button>
+          <div role="tablist" aria-label={tr("a.TimelinePanel.scheduleView")} className="inline-flex h-9 rounded-md border border-[#E5E5E0] bg-white p-0.5">
+            {([['timeline', tr("a.TimelinePanel.timeline")], ['roster', tr("a.TimelinePanel.roster")]] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={view === id} data-view={id} onClick={() => setView(id)} className={`rounded px-3 text-[13px] font-medium ${view === id ? 'bg-brand text-white' : 'text-[#525252] hover:bg-[#FAFAF8]'}`}>{label}</button>
             ))}
           </div>
-          {view === 'timeline' && <Seg options={[{ id: 'day', label: 'Day' }, { id: 'week', label: 'Week' }]} value={mode} onChange={(v) => setMode(v === 'week' ? 'week' : 'day')} />}
+          {view === 'timeline' && <Seg options={[{ id: 'day', label: tr("a.TimelinePanel.day") }, { id: 'week', label: tr("a.TimelinePanel.week") }]} value={mode} onChange={(v) => setMode(v === 'week' ? 'week' : 'day')} />}
           {view === 'timeline' && <div className="flex items-center gap-1.5">
-            <button type="button" aria-label="Previous week" title="Previous week" disabled={weekIdx <= 0} onClick={() => jumpTo(allDays[Math.max(0, weekIdx - 7) + (dayIdx - weekIdx >= 0 ? Math.min(dayIdx - weekIdx, 6) : 0)] ?? allDays[Math.max(0, weekIdx - 7)])} className="w-8 h-8 rounded-md border border-[#E5E5E0] text-[16px] leading-none hover:bg-[#FAFAF8] disabled:opacity-35 disabled:cursor-not-allowed">‹</button>
+            <button type="button" aria-label={tr("a.TimelinePanel.previousWeek")} title={tr("a.TimelinePanel.previousWeek")} disabled={weekIdx <= 0} onClick={() => jumpTo(allDays[Math.max(0, weekIdx - 7) + (dayIdx - weekIdx >= 0 ? Math.min(dayIdx - weekIdx, 6) : 0)] ?? allDays[Math.max(0, weekIdx - 7)])} className="w-8 h-8 rounded-md border border-[#E5E5E0] text-[16px] leading-none hover:bg-[#FAFAF8] disabled:opacity-35 disabled:cursor-not-allowed">‹</button>
             {mode === 'day' ? (
-              <div role="group" aria-label="Days of this week" className="flex items-stretch gap-1">
+              <div role="group" aria-label={tr("a.TimelinePanel.daysOfThisWeek")} className="flex items-stretch gap-1">
                 {weekDays.map((d) => {
                   const pct = dayPercent.get(d), on = d === day;
-                  const tint = on ? 'bg-[#171717] text-white border-[#171717]' : pct === undefined ? 'bg-white border-[#E5E5E0] hover:bg-[#FAFAF8]' : pct >= 95 ? 'bg-[#EAF5EE] border-[#CFE6D8] hover:bg-[#DDEFE3]' : pct >= 85 ? 'bg-[#FBF3DF] border-[#EBDDB6] hover:bg-[#F7EACB]' : 'bg-[#FCEBEC] border-[#F1C9CB] hover:bg-[#F8DADB]';
+                  const tint = on ? 'bg-brand text-white border-brand' : pct === undefined ? 'bg-white border-[#E5E5E0] hover:bg-[#FAFAF8]' : pct >= 95 ? 'bg-[#EAF5EE] border-[#CFE6D8] hover:bg-[#DDEFE3]' : pct >= 85 ? 'bg-[#FBF3DF] border-[#EBDDB6] hover:bg-[#F7EACB]' : 'bg-[#FCEBEC] border-[#F1C9CB] hover:bg-[#F8DADB]';
                   return (
                     <button key={d} type="button" aria-pressed={on} onClick={() => jumpTo(d)} title={`${dayName(d)}${pct !== undefined ? ` · ${dec(pct, 0)}% covered` : ''}`} className={`h-9 min-w-[52px] rounded-md border px-2 text-center leading-tight ${tint}`}>
                       <div className="text-[11px] font-semibold">{DOW[dowOfDay(d)]} {d.slice(8)}</div>
@@ -470,19 +488,19 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
                   );
                 })}
               </div>
-            ) : <span className="min-w-[128px] text-center text-[12px] font-semibold text-[#171717]">Week {Math.floor(Math.max(0, weekIdx) / 7) + 1} of {Math.ceil(allDays.length / 7)}</span>}
-            <button type="button" aria-label="Next week" title="Next week" disabled={weekIdx < 0 || weekIdx + 7 >= allDays.length} onClick={() => jumpTo(allDays[Math.min(allDays.length - 1, weekIdx + 7 + Math.min(Math.max(dayIdx - weekIdx, 0), 6))] ?? allDays[allDays.length - 1])} className="w-8 h-8 rounded-md border border-[#E5E5E0] text-[16px] leading-none hover:bg-[#FAFAF8] disabled:opacity-35 disabled:cursor-not-allowed">›</button>
+            ) : <span className="min-w-[128px] text-center text-[12px] font-semibold text-[#171717]">{tr("a.TimelinePanel.week")}{' '}{Math.floor(Math.max(0, weekIdx) / 7) + 1} of {Math.ceil(allDays.length / 7)}</span>}
+            <button type="button" aria-label={tr("a.TimelinePanel.nextWeek")} title={tr("a.TimelinePanel.nextWeek")} disabled={weekIdx < 0 || weekIdx + 7 >= allDays.length} onClick={() => jumpTo(allDays[Math.min(allDays.length - 1, weekIdx + 7 + Math.min(Math.max(dayIdx - weekIdx, 0), 6))] ?? allDays[allDays.length - 1])} className="w-8 h-8 rounded-md border border-[#E5E5E0] text-[16px] leading-none hover:bg-[#FAFAF8] disabled:opacity-35 disabled:cursor-not-allowed">›</button>
           </div>}
-          {view === 'timeline' && <input type="date" value={day} min={allDays[0]} max={allDays[allDays.length - 1]} onChange={(e) => jumpTo(e.target.value)} className="px-2 py-1.5 rounded-md border border-[#E5E5E0] text-[12px]" aria-label="Jump to date" />}
+          {view === 'timeline' && <input type="date" value={day} min={allDays[0]} max={allDays[allDays.length - 1]} onChange={(e) => jumpTo(e.target.value)} className="px-2 py-1.5 rounded-md border border-[#E5E5E0] text-[12px]" aria-label={tr("a.TimelinePanel.jumpToDate")} />}
 
 
-          <div className="ml-auto flex items-center gap-2">
-            <Popover label="View" align="right" width={250}>
+          <div className="ms-auto flex items-center gap-2">
+            <Popover label={tr("a.TimelinePanel.view")} align="right" width={250}>
               {() => (
                 <div className="space-y-3 text-[12px]">
-                  <div><div className="font-semibold mb-1">Row height</div><Seg options={[{ id: 'comfortable', label: 'Roomy' }, { id: 'compact', label: 'Compact' }]} value={density} onChange={pickDensity} /></div>
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={groupTeams} onChange={(e) => pickGroup(e.target.checked)} />Group by team</label>
-                  {mode === 'day' && <label className="flex items-center gap-2" title="Only people who are on shift while the schedule is short"><input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} />Focus on understaffed times</label>}
+                  <div><div className="font-semibold mb-1">{tr("a.TimelinePanel.rowHeight")}</div><Seg options={[{ id: 'comfortable', label: tr("a.TimelinePanel.roomy") }, { id: 'compact', label: tr("a.TimelinePanel.compact") }]} value={density} onChange={pickDensity} /></div>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={groupTeams} onChange={(e) => pickGroup(e.target.checked)} />{tr("a.TimelinePanel.groupByTeam")}</label>
+                  {mode === 'day' && <label className="flex items-center gap-2" title={tr("a.TimelinePanel.onlyPeopleWhoAreOn")}><input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} />{tr("a.TimelinePanel.focusOnUnderstaffedTimes")}</label>}
                 </div>
               )}
             </Popover>
@@ -490,32 +508,32 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
         </div>
       </div>
       <StaleBanner version={version} reload={reload} go={go} showQualityLink compact />
-      {draft && approval.note && approval.state === 'NONE' && !approval.changedSince && <Banner kind="warn"><span className="font-semibold">Sent back:</span> {approval.note}</Banner>}
+      {draft && approval.note && approval.state === 'NONE' && !approval.changedSince && <Banner kind="warn"><span className="font-semibold">{tr("a.TimelinePanel.sentBack")}</span> {approval.note}</Banner>}
       {verdict && (
         <Banner kind={verdict.valid ? (verdict.softWarnings || verdict.coverageStatus === 'UNDERSTAFFED' ? 'warn' : 'ok') : 'err'}>
-          <div className="font-semibold">{verdict.valid ? 'Every rule is met.' : `${verdict.hardViolations} rule${verdict.hardViolations === 1 ? ' is' : 's are'} broken: this schedule cannot be published.`}{' '}{verdict.coverageStatus === 'UNDERSTAFFED' ? `It is understaffed: ${verdict.underHours} person-hours short (${dec(verdict.coveragePercent, 1)}% covered).` : 'Cover meets the requirement.'}</div>
-          <ul className="mt-1 text-[12px] list-disc pl-5">{verdict.findings.filter((f) => f.severity === 'HARD').slice(0, 6).map((f, i) => <li key={`h${i}`}>{f.message}</li>)}{verdict.findings.filter((f) => f.severity === 'SOFT').slice(0, 4).map((f, i) => <li key={`s${i}`} className="text-[#6B6B6B]">{f.message}</li>)}</ul>
-          <div className="mt-1.5"><Btn onClick={() => setVerdict(null)}>Close</Btn></div>
+          <div className="font-semibold">{verdict.valid ? tr("a.TimelinePanel.everyRuleIsMet") : `${verdict.hardViolations} rule${verdict.hardViolations === 1 ? ' is' : 's are'} broken: this schedule cannot be published.`}{' '}{verdict.coverageStatus === 'UNDERSTAFFED' ? `It is understaffed: ${verdict.underHours} person-hours short (${dec(verdict.coveragePercent, 1)}% covered).` : tr("a.TimelinePanel.coverMeetsTheRequirement")}</div>
+          <ul className="mt-1 text-[12px] list-disc ps-5">{verdict.findings.filter((f) => f.severity === 'HARD').slice(0, 6).map((f, i) => <li key={`h${i}`}>{f.message}</li>)}{verdict.findings.filter((f) => f.severity === 'SOFT').slice(0, 4).map((f, i) => <li key={`s${i}`} className="text-[#6B6B6B]">{f.message}</li>)}</ul>
+          <div className="mt-1.5"><Btn onClick={() => setVerdict(null)}>{tr("a.TimelinePanel.close")}</Btn></div>
         </Banner>
       )}
       {review && (
         <Banner kind="info">
-          <div className="font-semibold">{review.kind === 'submit' ? 'Submit this schedule for approval' : 'Send this schedule back'}</div>
+          <div className="font-semibold">{review.kind === 'submit' ? tr("a.TimelinePanel.submitThisScheduleForApproval") : tr("a.TimelinePanel.sendThisScheduleBack")}</div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <Input className="!w-96" value={review.note} onChange={(e) => setReview({ ...review, note: e.target.value })} placeholder={review.kind === 'submit' ? 'A note for the approver (optional)' : 'Why is it sent back? The planner sees this.'} />
-            <Btn variant="success" disabled={busy || (review.kind === 'reject' && review.note.trim().length < 3)} onClick={() => review1(review.kind, review.note.trim())}>{review.kind === 'submit' ? 'Submit' : 'Send back'}</Btn>
-            <Btn onClick={() => setReview(null)}>Cancel</Btn>
+            <Input className="!w-96" value={review.note} onChange={(e) => setReview({ ...review, note: e.target.value })} placeholder={review.kind === 'submit' ? tr("a.TimelinePanel.aNoteForTheApprover") : tr("a.TimelinePanel.whyIsItSentBack")} />
+            <Btn variant="success" disabled={busy || (review.kind === 'reject' && review.note.trim().length < 3)} onClick={() => review1(review.kind, review.note.trim())}>{review.kind === 'submit' ? tr("a.TimelinePanel.submit") : tr("a.TimelinePanel.sendBack")}</Btn>
+            <Btn onClick={() => setReview(null)}>{tr("a.TimelinePanel.cancel")}</Btn>
           </div>
         </Banner>
       )}
       {impact && (
         <Banner kind={impact.totals.shortNotice ? 'warn' : 'info'}>
-          <div className="font-semibold">Publishing replaces {impact.previous.map((x) => x.name).join(', ')}: {impact.totals.people} {impact.totals.people === 1 ? 'person' : 'people'} {impact.totals.people === 1 ? 'has' : 'have'} changed shifts ({impact.totals.added} added, {impact.totals.removed} removed, {impact.totals.changed} moved; {impact.totals.hoursDelta >= 0 ? '+' : ''}{impact.totals.hoursDelta} h in all).</div>
-          {impact.totals.shortNotice > 0 && <div className="mt-0.5">{impact.totals.shortNotice} of the changes come with less than {impact.noticeHours} hours’ notice.</div>}
-          <ul className="mt-1 text-[12px] list-disc pl-5">{impact.people.slice(0, 5).map((p) => <li key={p.employeeId}>{p.name}: {p.changes.slice(0, 2).map((c) => `${dayName(c.day)} ${c.kind === 'ADDED' ? `new ${c.to!.start}-${c.to!.end}` : c.kind === 'REMOVED' ? `${c.from!.start}-${c.from!.end} removed` : `${c.from!.start}-${c.from!.end} → ${c.to!.start}-${c.to!.end}`}${c.shortNotice ? ' (short notice)' : ''}`).join('; ')}{p.changes.length > 2 ? ` and ${p.changes.length - 2} more` : ''}</li>)}{impact.people.length > 5 && <li>and {impact.people.length - 5} more</li>}</ul>
+          <div className="font-semibold">{tr("a.TimelinePanel.publishingReplaces")}{' '}{impact.previous.map((x) => x.name).join(', ')}: {impact.totals.people} {impact.totals.people === 1 ? 'person' : 'people'} {impact.totals.people === 1 ? 'has' : 'have'}{' '}{tr("a.TimelinePanel.changedShiftsAddedRemovedMoved", { added: impact.totals.added, removed: impact.totals.removed, changed: impact.totals.changed })}{' '}{impact.totals.hoursDelta >= 0 ? '+' : ''}{tr("a.TimelinePanel.hInAll", { hoursDelta: impact.totals.hoursDelta })}</div>
+          {impact.totals.shortNotice > 0 && <div className="mt-0.5">{tr("a.TimelinePanel.ofTheChangesComeWith", { shortNotice: impact.totals.shortNotice, noticeHours: impact.noticeHours })}</div>}
+          <ul className="mt-1 text-[12px] list-disc ps-5">{impact.people.slice(0, 5).map((p) => <li key={p.employeeId}>{p.name}: {p.changes.slice(0, 2).map((c) => `${dayName(c.day)} ${c.kind === 'ADDED' ? `new ${c.to!.start}-${c.to!.end}` : c.kind === 'REMOVED' ? `${c.from!.start}-${c.from!.end} removed` : `${c.from!.start}-${c.from!.end} → ${c.to!.start}-${c.to!.end}`}${c.shortNotice ? ' (short notice)' : ''}`).join('; ')}{p.changes.length > 2 ? ` and ${p.changes.length - 2} more` : ''}</li>)}{impact.people.length > 5 && <li>and {impact.people.length - 5} more</li>}</ul>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <Btn variant="success" disabled={busy} onClick={() => send('publish')}>Publish and tell {impact.totals.people} {impact.totals.people === 1 ? 'person' : 'people'}</Btn>
-            <Btn onClick={() => setImpact(null)}>Cancel</Btn>
+            <Btn variant="success" disabled={busy} onClick={() => send('publish')}>{tr("a.TimelinePanel.publishAndTell", { people: impact.totals.people })}{' '}{impact.totals.people === 1 ? 'person' : 'people'}</Btn>
+            <Btn onClick={() => setImpact(null)}>{tr("a.TimelinePanel.cancel")}</Btn>
           </div>
         </Banner>
       )}
@@ -523,9 +541,9 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
         <Banner kind="warn">
           <div className="font-semibold">{ack.message.replace(' Give a reason to publish anyway.', '')}</div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <Input className="!w-80" value={ack.reason} onChange={(e) => setAck({ ...ack, reason: e.target.value })} placeholder="Why are you publishing it anyway? This is kept with the schedule." />
-            <Btn variant="success" disabled={busy || ack.reason.trim().length < 3} onClick={() => send(ack.path, ack.reason.trim())}>{ack.path === 'publish' ? 'Publish anyway' : 'Republish anyway'}</Btn>
-            <Btn onClick={() => setAck(null)}>Cancel</Btn>
+            <Input className="!w-80" value={ack.reason} onChange={(e) => setAck({ ...ack, reason: e.target.value })} placeholder={tr("a.TimelinePanel.whyAreYouPublishingIt")} />
+            <Btn variant="success" disabled={busy || ack.reason.trim().length < 3} onClick={() => send(ack.path, ack.reason.trim())}>{ack.path === 'publish' ? tr("a.TimelinePanel.publishAnyway") : tr("a.TimelinePanel.republishAnyway")}</Btn>
+            <Btn onClick={() => setAck(null)}>{tr("a.TimelinePanel.cancel")}</Btn>
           </div>
         </Banner>
       )}
@@ -535,61 +553,77 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
       <div ref={wsRef} data-testid="workspace" className="flex gap-3" style={{ height: wsH }}>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h2 className="text-[15px] font-semibold" title={view === 'roster' ? 'Every person and every day of the period. Click a cell to open that day on the timeline.' : mode === 'week' ? 'Click a cell to open that day.' : canEdit ? 'Drag a bar to move it, or drop it on another person to swap. Click a name for their week.' : 'Click a name for their week.'}>{view === 'roster' ? `Roster (${rosterRows.length}${filtering ? ` of ${roster.length}` : ''})` : mode === 'week' ? `Week of ${dayName(weekDays[0] ?? day)}` : dayName(day)}</h2>
+            <h2 className="text-[15px] font-semibold" title={view === 'roster' ? tr("a.TimelinePanel.everyPersonAndEveryDay") : mode === 'week' ? tr("a.TimelinePanel.clickACellToOpen") : canEdit ? tr("a.TimelinePanel.dragABarToMove") : tr("a.TimelinePanel.clickANameForTheir")}>{view === 'roster' ? `Roster (${rosterRows.length}${filtering ? ` of ${roster.length}` : ''})` : mode === 'week' ? `Week of ${dayName(weekDays[0] ?? day)}` : dayName(day)}</h2>
             {now.day >= version.periodStart && now.day <= version.periodEnd && (
-              <button type="button" data-testid="now-button" onClick={() => { setView('timeline'); setMode('day'); if (day !== now.day) jumpTo(now.day); setFocusReq({ now: true, n: ++nonce.current }); }} className="h-7 rounded-md border border-[#E5E5E0] bg-white px-2.5 text-[12px] font-medium hover:bg-[#FAFAF8]" title="Go to today and the current time on the group's clock">Now</button>
+              <button type="button" data-testid="now-button" onClick={() => { setView('timeline'); setMode('day'); if (day !== now.day) jumpTo(now.day); setFocusReq({ now: true, n: ++nonce.current }); }} className="h-7 rounded-md border border-[#E5E5E0] bg-white px-2.5 text-[12px] font-medium hover:bg-[#FAFAF8]" title={tr("a.TimelinePanel.goToTodayAndThe")}>{tr("a.TimelinePanel.now")}</button>
             )}
             {view === 'timeline' && mode === 'day' && canEdit && dayShifts.length > 0 && (
-              <button type="button" className="text-[12px] text-[#525252] underline" onClick={() => setChecked(checked.size === dayShifts.length ? new Set() : new Set(dayShifts.map((x) => x.id)))}>{checked.size === dayShifts.length ? 'Clear selection' : `Select all (${dayShifts.length})`}</button>
+              <button type="button" className="text-[12px] text-[#525252] underline" onClick={() => setChecked(checked.size === dayShifts.length ? new Set() : new Set(dayShifts.map((x) => x.id)))}>{checked.size === dayShifts.length ? tr("a.TimelinePanel.clearSelection") : tr("a.TimelinePanel.selectAll", { length: dayShifts.length })}</button>
             )}
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="ms-auto flex flex-wrap items-center gap-2">
               {view === 'roster' && (
                 <>
-                  <label className="flex items-center gap-1.5 text-[12px] text-[#525252]"><span className="sr-only">Sort</span>
-                    <select value={rosterSort} onChange={(e) => setRosterSort(e.target.value as RosterSort)} aria-label="Sort the roster" className="h-8 rounded-md border border-[#E5E5E0] bg-white px-1.5 text-[12px]">
-                      <option value="name">Name</option><option value="hours">Paid hours</option><option value="violations">Most issues first</option>
+                  <label className="flex items-center gap-1.5 text-[12px] text-[#525252]"><span className="sr-only">{tr("a.TimelinePanel.sort")}</span>
+                    <select value={rosterSort} onChange={(e) => setRosterSort(e.target.value as RosterSort)} aria-label={tr("a.TimelinePanel.sortTheRoster")} className="h-8 rounded-md border border-[#E5E5E0] bg-white px-1.5 text-[12px]">
+                      <option value="name">{tr("a.TimelinePanel.name")}</option><option value="hours">{tr("a.TimelinePanel.paidHours")}</option><option value="violations">{tr("a.TimelinePanel.mostIssuesFirst")}</option>
                     </select>
                   </label>
-                  <Seg options={[{ id: 'times', label: 'Times' }, { id: 'hours', label: 'Hours' }]} value={rosterShow} onChange={(v) => setRosterShow(v === 'hours' ? 'hours' : 'times')} />
+                  <Seg options={[{ id: 'times', label: tr("a.TimelinePanel.times") }, { id: 'hours', label: tr("a.TimelinePanel.hours") }]} value={rosterShow} onChange={(v) => setRosterShow(v === 'hours' ? 'hours' : 'times')} />
                   <details className="relative">
-                    <summary className="list-none cursor-pointer flex h-8 items-center gap-1.5 rounded-md border border-[#E5E5E0] px-2.5 text-[12px] font-medium hover:bg-[#FAFAF8]"><Download className="w-3.5 h-3.5" />Export</summary>
-                    <div className="absolute right-0 z-30 mt-1 w-44 rounded-md border border-[#E5E5E0] bg-white p-1 shadow-lg text-[12px]">
-                      <button onClick={exportCsv} className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]">CSV</button>
-                      <button onClick={exportXlsx} className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]">Excel (.xlsx)</button>
-                      <button onClick={exportPdf} className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]">PDF (print)</button>
+                    <summary className="list-none cursor-pointer flex h-8 items-center gap-1.5 rounded-md border border-[#E5E5E0] px-2.5 text-[12px] font-medium hover:bg-[#FAFAF8]"><Download className="w-3.5 h-3.5" />{tr("a.TimelinePanel.export")}</summary>
+                    <div className="absolute end-0 z-30 mt-1 w-44 rounded-md border border-[#E5E5E0] bg-white p-1 shadow-lg text-[12px]">
+                      <button onClick={exportCsv} className="w-full text-start px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]">CSV</button>
+                      <button onClick={exportXlsx} className="w-full text-start px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]">{tr("a.TimelinePanel.excelXlsx")}</button>
+                      <button onClick={exportPdf} className="w-full text-start px-2.5 py-1.5 rounded hover:bg-[#FAFAF8]">{tr("a.TimelinePanel.pdfPrint")}</button>
                     </div>
                   </details>
                 </>
               )}
-              {view === 'timeline' && mode === 'day' && <Seg options={[{ id: 'fit', label: 'Fit' }, { id: '15', label: '15m' }, { id: '30', label: '30m' }, { id: '60', label: '1h' }, { id: '120', label: '2h' }]} value={zoom} onChange={setZoom} />}
-              {!panelOpen && <button type="button" onClick={togglePanel} className="h-8 rounded-md border border-[#E5E5E0] px-2.5 text-[12px] font-medium hover:bg-[#FAFAF8]" title="Show the issues and details panel">Show issues</button>}
-          <div className="w-44"><Input value={nameQuery} onChange={(e) => setNameQuery(e.target.value)} placeholder="Search agent name or ID" aria-label="Search agent" /></div>
-          <Popover align="right" label="Filters" badge={(skillFilter.length ? 1 : 0) + (problem !== 'ALL' ? 1 : 0) + (isToday && timing !== 'ALL' ? 1 : 0)} width={270}>
+              {view === 'timeline' && mode === 'day' && <Seg options={[{ id: 'fit', label: tr("a.TimelinePanel.fit") }, { id: '15', label: '15m' }, { id: '30', label: '30m' }, { id: '60', label: '1h' }, { id: '120', label: '2h' }]} value={zoom} onChange={setZoom} />}
+              {!panelOpen && <button type="button" onClick={togglePanel} className="h-8 rounded-md border border-[#E5E5E0] px-2.5 text-[12px] font-medium hover:bg-[#FAFAF8]" title={tr("a.TimelinePanel.showTheIssuesAndDetails")}>{tr("a.TimelinePanel.showIssues")}</button>}
+          <ZoneChip zone={group.timezone} />
+          <div className="w-44"><Input value={nameQuery} onChange={(e) => setNameQuery(e.target.value)} placeholder={tr("a.TimelinePanel.searchAgentNameOrId")} aria-label={tr("a.TimelinePanel.searchAgent")} /></div>
+          <Popover align="right" label={tr("a.TimelinePanel.filters")} badge={(skillFilter.length ? 1 : 0) + (actPick.length ? 1 : 0) + (shiftPick.length ? 1 : 0) + (problem !== 'ALL' ? 1 : 0) + (isToday && timing !== 'ALL' ? 1 : 0)} width={270}>
             {() => (
               <div className="space-y-3 text-[12px]">
-                <div><div className="font-semibold mb-1">When</div>
-                  <Select value={isToday ? timing : 'ALL'} disabled={!isToday} onChange={(e) => setTiming(e.target.value as 'ALL' | 'ON_NOW' | 'SOON')} aria-label="Shift timing filter">
-                    <option value="ALL">Everyone on shift this day ({dayAll.length})</option>
-                    <option value="ON_NOW">On shift now ({onNowCount})</option>
-                    <option value="SOON">Starting in the next 2 hours ({soonCount})</option>
+                <div><div className="font-semibold mb-1">{tr("a.TimelinePanel.when")}</div>
+                  <Select value={isToday ? timing : 'ALL'} disabled={!isToday} onChange={(e) => setTiming(e.target.value as 'ALL' | 'ON_NOW' | 'SOON')} aria-label={tr("a.TimelinePanel.shiftTimingFilter")}>
+                    <option value="ALL">{tr("a.TimelinePanel.everyoneOnShiftThisDay", { length: dayAll.length })}</option>
+                    <option value="ON_NOW">{tr("a.TimelinePanel.onShiftNow", { onNowCount })}</option>
+                    <option value="SOON">{tr("a.TimelinePanel.startingInTheNext2", { soonCount })}</option>
                   </Select>
-                  {!isToday && <div className="mt-1 text-[#6B6B6B]">Available when you are looking at today.</div>}
+                  {!isToday && <div className="mt-1 text-[#6B6B6B]">{tr("a.TimelinePanel.availableWhenYouAreLooking")}</div>}
                 </div>
-                <div><div className="font-semibold mb-1">Show</div>
-                  <Select value={problem} onChange={(e) => setProblem(e.target.value as 'ALL' | 'UNDERSTAFFED' | 'VIOLATIONS')} aria-label="Problem filter">
-                    <option value="ALL">Everyone on shift this day ({dayShifts.length})</option>
-                    <option value="UNDERSTAFFED">Understaffed window</option>
-                    <option value="VIOLATIONS">With rule violations</option>
+                <div><div className="font-semibold mb-1">{tr("a.TimelinePanel.show")}</div>
+                  <Select value={problem} onChange={(e) => setProblem(e.target.value as 'ALL' | 'UNDERSTAFFED' | 'VIOLATIONS')} aria-label={tr("a.TimelinePanel.problemFilter")}>
+                    <option value="ALL">{tr("a.TimelinePanel.everyoneOnShiftThisDay", { length: dayShifts.length })}</option>
+                    <option value="UNDERSTAFFED">{tr("a.TimelinePanel.understaffedWindow")}</option>
+                    <option value="VIOLATIONS">{tr("a.TimelinePanel.withRuleViolations")}</option>
                   </Select>
                 </div>
                 {allSkills.length > 0 && (
-                  <div><div className="font-semibold mb-1">Skills{skillFilter.length ? ` (${skillFilter.length})` : ''}</div>
+                  <div><div className="font-semibold mb-1">{tr("a.TimelinePanel.skills")}{skillFilter.length ? ` (${skillFilter.length})` : ''}</div>
                     <div className="max-h-44 overflow-auto space-y-1.5">
                       {allSkills.map(([id, name]) => <label key={id} className="flex items-center gap-2"><input type="checkbox" checked={skillFilter.includes(id)} onChange={(e) => setSkillFilter(e.target.checked ? [...skillFilter, id] : skillFilter.filter((x) => x !== id))} />{name}</label>)}
                     </div>
                   </div>
                 )}
-                {(filtering || problem !== 'ALL' || timing !== 'ALL') && <button type="button" className="underline text-[#6B6B6B]" onClick={() => { setNameQuery(''); setSkillFilter([]); setProblem('ALL'); setTiming('ALL'); }}>Clear all filters</button>}
+                <div data-testid="shifts-filter"><div className="font-semibold mb-1">{tr("a.TimelinePanel.shifts")}{shiftPick.length ? ` (${shiftPick.length})` : ''}</div>
+                  <div className="max-h-40 overflow-auto space-y-1.5">
+                    {[...dayShiftNames.map(([id, name]) => [id, name] as const), ['__NO_SCHEDULE', 'No schedule for day'] as const, ['__NO_SHIFT', 'No shift assigned'] as const, ['__OOO', 'Out of office'] as const].map(([id, name]) => (
+                      <label key={id} className="flex items-center gap-2"><input type="checkbox" checked={shiftPick.includes(id)} onChange={(e) => setShiftPick(e.target.checked ? [...shiftPick, id] : shiftPick.filter((x) => x !== id))} />{name}</label>))}
+                  </div>
+                  <div className="mt-1 text-[#6B6B6B]">{tr("a.TimelinePanel.aPersonAppearsOnceIf")}</div>
+                </div>
+                <div data-testid="activity-filter"><div className="font-semibold mb-1">{tr("a.TimelinePanel.activitiesInTheShift")}{actPick.length ? ` (${actPick.length})` : ''}</div>
+                  <Select value={actMode} onChange={(e) => setActMode(e.target.value as ActMode)} aria-label={tr("a.TimelinePanel.activityFilterMode")}>
+                    {ACT_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </Select>
+                  <div className="mt-1.5 flex gap-3">
+                    {ACT_CHOICES.map((a) => <label key={a.id} className="flex items-center gap-1.5"><input type="checkbox" checked={actPick.includes(a.id)} onChange={(e) => setActPick(e.target.checked ? [...actPick, a.id] : actPick.filter((x) => x !== a.id))} />{a.label}</label>)}
+                  </div>
+                </div>
+                {(filtering || problem !== 'ALL' || timing !== 'ALL') && <button type="button" className="underline text-[#6B6B6B]" onClick={() => { setNameQuery(''); setSkillFilter([]); setActPick([]); setShiftPick([]); setProblem('ALL'); setTiming('ALL'); }}>{tr("a.TimelinePanel.clearAllFilters")}</button>}
               </div>
             )}
           </Popover>
@@ -598,26 +632,26 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
           <div className="shrink-0 space-y-2">
         {add && (
           <div id="timeline-add" className="mb-4 border border-[#E5E5E0] rounded-lg p-4 grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
-            <Field label="Person">
-              <PersonPicker ariaLabel="Person" value={add.employeeId} groupId={group.id} status="ACTIVE" placeholder="Choose: type a name or number" onChange={(id, emp) => {
+            <Field label={tr("a.TimelinePanel.person")}>
+              <PersonPicker ariaLabel="Person" value={add.employeeId} groupId={group.id} status="ACTIVE" placeholder={tr("a.TimelinePanel.chooseTypeANameOr")} onChange={(id, emp) => {
                 setAdded(emp);
                 const preferred = emp?.preferredTemplateId && tpls.data?.find((t) => t.id === emp.preferredTemplateId && t.status === 'ACTIVE') ? emp.preferredTemplateId : add.templateId;
                 setAdd({ ...add, employeeId: id, templateId: preferred });
               }} />
             </Field>
-            <Field label="Template"><Select value={add.templateId} onChange={(e) => setAdd({ ...add, templateId: e.target.value })}>{tpls.data?.filter((t) => t.status === 'ACTIVE').map((t) => <option key={t.id} value={t.id}>{templateLabel(t)}</option>)}</Select></Field>
-            <Field label="Starts"><Input type="time" step={900} value={add.startTime} onChange={(e) => setAdd({ ...add, startTime: e.target.value })} /></Field>
-            <Field label="Reason (required)"><Input value={add.reason} onChange={(e) => setAdd({ ...add, reason: e.target.value })} /></Field>
-            <div className="flex gap-2"><Btn variant="primary" disabled={!add.employeeId || !add.templateId || add.reason.trim().length < 3 || busy} onClick={addShift}>Add</Btn><Btn onClick={() => setAdd(null)}>Cancel</Btn></div>
+            <Field label={tr("a.TimelinePanel.template")}><Select value={add.templateId} onChange={(e) => setAdd({ ...add, templateId: e.target.value })}>{tpls.data?.filter((t) => t.status === 'ACTIVE').map((t) => <option key={t.id} value={t.id}>{templateLabel(t)}</option>)}</Select></Field>
+            <Field label={tr("a.TimelinePanel.starts")}><Input type="time" step={900} value={add.startTime} onChange={(e) => setAdd({ ...add, startTime: e.target.value })} /></Field>
+            <Field label={tr("a.TimelinePanel.reasonRequired")}><Input value={add.reason} onChange={(e) => setAdd({ ...add, reason: e.target.value })} /></Field>
+            <div className="flex gap-2"><Btn variant="primary" disabled={!add.employeeId || !add.templateId || add.reason.trim().length < 3 || busy} onClick={addShift}>{tr("a.TimelinePanel.add")}</Btn><Btn onClick={() => setAdd(null)}>{tr("a.TimelinePanel.cancel")}</Btn></div>
           </div>
         )}
         {pending && (
           <div className="mb-4 border border-[#E9D9B4] rounded-lg p-4 bg-[#FFF5DD] space-y-2.5">
             <div className="text-[13px] font-medium text-[#171717]">{pendingPrompt}</div>
             <div className="flex flex-wrap items-center gap-2">
-              <Input autoFocus value={pendingReason} onChange={(e) => setPendingReason(e.target.value)} placeholder="Reason (required)" className="max-w-sm" />
-              <Btn variant="primary" disabled={pendingReason.trim().length < 3 || busy} onClick={confirmPending}>Confirm</Btn>
-              <Btn onClick={() => setPending(null)}>Cancel</Btn>
+              <Input autoFocus value={pendingReason} onChange={(e) => setPendingReason(e.target.value)} placeholder={tr("a.TimelinePanel.reasonRequired")} className="max-w-sm" />
+              <Btn variant="primary" disabled={pendingReason.trim().length < 3 || busy} onClick={confirmPending}>{tr("a.TimelinePanel.confirm")}</Btn>
+              <Btn onClick={() => setPending(null)}>{tr("a.TimelinePanel.cancel")}</Btn>
             </div>
           </div>
         )}
@@ -625,19 +659,19 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
           <div className="mb-3 space-y-2">
             {checked.size > 0 && (
               <div className="border border-[#E5E5E0] rounded-lg bg-[#FAFAF8] p-3 flex flex-wrap items-center gap-2 text-[12px]">
-                <b className="mr-1">{checked.size} selected</b>
-                <Select value={bulk.delta} onChange={(e) => setBulk({ ...bulk, delta: e.target.value })} className="!w-auto" aria-label="Move starts by">
-                  <option value="">Move start by…</option>
-                  {[-60, -30, -15, 15, 30, 60].map((m) => <option key={m} value={m}>{m < 0 ? `${-m} min earlier` : `${m} min later`}</option>)}
+                <b className="me-1">{checked.size} selected</b>
+                <Select value={bulk.delta} onChange={(e) => setBulk({ ...bulk, delta: e.target.value })} className="!w-auto" aria-label={tr("a.TimelinePanel.moveStartsBy")}>
+                  <option value="">{tr("a.TimelinePanel.moveStartBy")}</option>
+                  {[-60, -30, -15, 15, 30, 60].map((m) => <option key={m} value={m}>{m < 0 ? `${-m} min earlier` : tr("a.TimelinePanel.minLater", { m })}</option>)}
                 </Select>
-                <Btn disabled={busy || !bulk.delta || bulk.reason.trim().length < 3} onClick={() => bulkRun('shift')}>Move</Btn>
-                <Select value={bulk.templateId} onChange={(e) => setBulk({ ...bulk, templateId: e.target.value })} className="!w-auto" aria-label="Change shift to">
-                  <option value="">Change shift to…</option>
+                <Btn disabled={busy || !bulk.delta || bulk.reason.trim().length < 3} onClick={() => bulkRun('shift')}>{tr("a.TimelinePanel.move")}</Btn>
+                <Select value={bulk.templateId} onChange={(e) => setBulk({ ...bulk, templateId: e.target.value })} className="!w-auto" aria-label={tr("a.TimelinePanel.changeShiftTo")}>
+                  <option value="">{tr("a.TimelinePanel.changeShiftTo2")}</option>
                   {tpls.data?.filter((t) => t.status === 'ACTIVE').map((t) => <option key={t.id} value={t.id}>{templateLabel(t)}</option>)}
                 </Select>
-                <Btn disabled={busy || !bulk.templateId || bulk.reason.trim().length < 3} onClick={() => bulkRun('template')}>Change</Btn>
-                <Btn disabled={busy || bulk.reason.trim().length < 3} onClick={() => { if (confirm(`Remove ${checked.size} shift${checked.size === 1 ? '' : 's'} on ${day}?`)) bulkRun('remove'); }}>Remove</Btn>
-                <Input className="!w-56" value={bulk.reason} onChange={(e) => setBulk({ ...bulk, reason: e.target.value })} placeholder="Reason (required)" aria-label="Reason for the change" />
+                <Btn disabled={busy || !bulk.templateId || bulk.reason.trim().length < 3} onClick={() => bulkRun('template')}>{tr("a.TimelinePanel.change")}</Btn>
+                <Btn disabled={busy || bulk.reason.trim().length < 3} onClick={() => { if (confirm(`Remove ${checked.size} shift${checked.size === 1 ? '' : 's'} on ${day}?`)) bulkRun('remove'); }}>{tr("a.TimelinePanel.remove")}</Btn>
+                <Input className="!w-56" value={bulk.reason} onChange={(e) => setBulk({ ...bulk, reason: e.target.value })} placeholder={tr("a.TimelinePanel.reasonRequired")} aria-label={tr("a.TimelinePanel.reasonForTheChange")} />
               </div>
             )}
           </div>
@@ -653,7 +687,7 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
           ? <WeekLanes shifts={(shifts.data ?? []).filter((x) => passesFilter(x.employeeId, x.employeeName))} days={weekDays} bad={badKeys} groupBy={groupTeams} compact={density === 'compact'} dayPercent={dayPercent}
               onPickDay={(d) => { jumpTo(d); setMode('day'); }} onOpen={(id) => setOpenEmp(id)} />
           : dayShifts.length === 0 && problem === 'ALL' && !focus
-          ? <p className="text-[12px] text-[#6B6B6B]">{filtering ? 'No one matches the current filters on this day.' : 'Nobody is scheduled on this day.'}</p>
+          ? <p className="text-[12px] text-[#6B6B6B]">{filtering ? tr("a.TimelinePanel.noOneMatchesTheCurrent") : tr("a.TimelinePanel.nobodyIsScheduledOnThis")}</p>
           : <DayTimeline fill focusReq={focusReq} now={now} clockLabel={tzLabel(group.timezone)} shifts={dayShifts} bad={badKeys} coverage={cov15.data?.slots ?? []} people={noPeople} zoom={zoom} focus={focus} problem={problem}
               canEdit={canEdit} density={density} groupBy={groupTeams} day={day} checked={checked} onFillGap={fillGap} onCheck={(id, on) => setChecked((c) => { const n = new Set(c); if (on) n.add(id); else n.delete(id); return n; })} selected={sel?.id ?? null} onSelect={(s) => setSel(s.id === sel?.id ? null : s)} onOpen={(id) => setOpenEmp(id)}
               onMoveShift={async (shift, newStartSlot, why) => {
@@ -673,7 +707,7 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
                   await reload(version!.id);
                 });
                 if (probs.length) setNotice({ kind: 'err', text: `Swapped, but it breaks a rule: ${probs[0].message}` });
-                else setNotice({ kind: 'ok', text: `${a.employeeName} and ${b.employeeName} swapped shifts.` });
+                else setNotice({ kind: 'ok', text: tr("a.TimelinePanel.andSwappedShifts", { employeeName: a.employeeName, employeeName2: b.employeeName }) });
               }}
               onSaveActivities={async (shift, acts: Act[], why) => {
                 await tracked(`Changed the activities for ${shift.employeeName} on ${shift.day}`, [{ employeeId: shift.employeeId, day: shift.day }], async () => {
@@ -688,6 +722,18 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
           onRemove={removeShift} onOpenWeek={(id) => setOpenEmp(id)} onClearSelection={() => setSel(null)} onHide={togglePanel} />}
       </div>
 
+      {idle.data && idle.data.total > 0 && (
+        <div className="rounded-lg border border-[#E5E5E0] bg-white" data-testid="not-working">
+          <div className="px-3 py-2 text-[13px] font-semibold border-b border-[#E5E5E0]">{tr("a.TimelinePanel.notWorkingOnThisDay", { total: idle.data.total })}{idleShown.length !== idle.data.shown ? tr("a.TimelinePanel.shown", { length: idleShown.length }) : ''})</div>
+          <ul className="max-h-56 overflow-auto divide-y divide-[#F0F0EB] text-[13px]">
+            {idleShown.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 px-3 py-1.5">
+                <span className="font-medium min-w-[10rem]">{r.name}</span><span className="text-[#6B6B6B] min-w-[6rem]">{r.team ?? ''}</span>
+                <span className={r.reason === 'OOO' ? 'text-[#7A5210]' : 'text-[#6B6B6B]'}>{r.label}</span>
+              </li>))}
+          </ul>
+          {idle.data.total > idle.data.shown && <div className="px-3 py-1.5 text-[12px] text-[#6B6B6B]">{tr("a.TimelinePanel.theFirstOfSearchBy", { shown: idle.data.shown, total: idle.data.total })}</div>}
+        </div>)}
       {version && <CoverageView version={version} versions={versions} day={day} days={days} setDay={jumpTo} refreshKey={key} />}
       {openEmp && <EmployeeDrawer employee={opened.data ?? null} currentVersionId={version.id} periodStart={version.periodStart} periodEnd={version.periodEnd} day={day} onClose={() => setOpenEmp(null)} />}
     </div>
