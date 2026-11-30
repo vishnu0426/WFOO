@@ -2,7 +2,7 @@
  "_meta": {
   "machine": true,
   "engine": "argos-translate",
-  "generated": "2026-11-26"
+  "generated": "2026-11-30"
  },
  "strings": {
   "a.AccuracyHeadline.notRunningHighOrLow": "No correr alto o bajo en general.",
@@ -7659,6 +7659,9 @@
   "x.On your clock": "En tu reloj",
   "x.Planned in": "Planificado en",
   "x.Starts the day before on your clock": "Empieza el día anterior en tu reloj",
-  "x.Starts the next day on your clock": "Empieza el día siguiente en tu reloj"
+  "x.Starts the next day on your clock": "Empieza el día siguiente en tu reloj",
+  "a.AvailabilityGrid.theirClock": "Su reloj: {timezone}",
+  "a.AvailabilityGrid.thisPersonSAvailabilityIs": "La disponibilidad de esta persona está escrita en su propio reloj. El programador lo mueve al reloj del grupo.",
+  "a.BulkEdit.nightWorkConsentDoesNot": "El consentimiento en el trabajo nocturno no permite por sí mismo cambios que pasan por la medianoche. Enciende \"Los turnos de noche\" arriba también, o a esas personas todavía no se les puede dar un turno de noche. Horarios ya construidos estancia como lo son hasta que usted los genere de nuevo."
  }
 }

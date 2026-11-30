@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shiftOnClock, splitOvernightWindow } from '../src/modules/shiftZone.ts';
+import { clockGapSlots, shiftOnClock, splitOvernightWindow, windowsOnGroupClock } from '../src/modules/shiftZone.ts';
 
 // Nairobi is UTC+3 all year; Kolkata is UTC+5:30 all year, so the gap is always 2h30.
 test('a Nairobi day shift read in India: 2h30 later on the clock', () => {
@@ -35,4 +35,34 @@ test('a window through midnight becomes tonight plus tomorrow morning', () => {
   assert.deepEqual(splitOvernightWindow(2, 22 * 4, 0), [{ dayOfWeek: 2, startSlot: 88, endSlot: 96 }], '22:00 to midnight is one piece');
   assert.deepEqual(splitOvernightWindow(2, 36, 68), [{ dayOfWeek: 2, startSlot: 36, endSlot: 68 }], 'an ordinary window is unchanged');
   assert.deepEqual(splitOvernightWindow(2, 36, 36), []);
+});
+
+const plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+test('the gap between two clocks is whole slots, signed, and zero for the same or an unknown zone', () => {
+  assert.equal(clockGapSlots('Africa/Nairobi', 'Asia/Kolkata', '2026-03-02'), 10);         // +2h30
+  assert.equal(clockGapSlots('Asia/Kolkata', 'Africa/Nairobi', '2026-03-02'), -10);
+  assert.equal(clockGapSlots('Africa/Nairobi', 'Africa/Nairobi', '2026-03-02'), 0);
+  assert.equal(clockGapSlots('Africa/Nairobi', null, '2026-03-02'), 0);
+  // daylight saving: London is one hour behind Nairobi's... two hours in winter, one hour in summer
+  assert.equal(clockGapSlots('Africa/Nairobi', 'Europe/London', '2026-01-15'), -12);
+  assert.equal(clockGapSlots('Africa/Nairobi', 'Europe/London', '2026-07-15'), -8);
+});
+test("a person's 08:00-16:00 in India is 05:30-13:30 on a Nairobi group's clock", () => {
+  const local = (_d: string) => [{ startSlot: 32, endSlot: 64, kind: 'AVAILABLE' }];
+  assert.deepEqual(windowsOnGroupClock('2026-03-02', 10, local, plus).map((w) => [w.startSlot, w.endSlot]), [[22, 54]]);
+});
+test("a window that runs to the person's midnight lands on the next group day too", () => {
+  // a person in Nairobi (2h30 behind India's clock, so the gap is -10) free 20:00-24:00 their evening: that is 22:30 Kolkata... on the group's (Kolkata) clock it is 22:30-24:00 and then 00:00-02:30 the next day
+  const local = (d: string) => (d === '2026-03-02' ? [{ startSlot: 80, endSlot: 96, kind: 'AVAILABLE' }] : []);
+  assert.deepEqual(windowsOnGroupClock('2026-03-02', -10, local, plus).map((w) => [w.startSlot, w.endSlot]), [[90, 96]]);
+  assert.deepEqual(windowsOnGroupClock('2026-03-03', -10, local, plus).map((w) => [w.startSlot, w.endSlot]), [[0, 10]]);
+});
+test("an all-day window on the person's clock is one all-day window on the group's, not two halves", () => {
+  const local = (_d: string) => [{ startSlot: 0, endSlot: 96, kind: 'AVAILABLE' }];
+  assert.deepEqual(windowsOnGroupClock('2026-03-02', 10, local, plus).map((w) => [w.startSlot, w.endSlot]), [[0, 96]]);
+});
+test('availability kinds stay apart when they are joined', () => {
+  const local = (_d: string) => [{ startSlot: 0, endSlot: 40, kind: 'AVAILABLE' }, { startSlot: 40, endSlot: 96, kind: 'UNAVAILABLE' }];
+  const w = windowsOnGroupClock('2026-03-02', 0, local, plus);
+  assert.equal(w.filter((x) => x.kind === 'AVAILABLE').length, 1); assert.equal(w.filter((x) => x.kind === 'UNAVAILABLE').length, 1);
 });

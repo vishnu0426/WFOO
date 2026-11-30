@@ -5571,5 +5571,8 @@
  "a.TimeOffPanel.reasonRequired": "Reason (required)",
  "a.EmployeesPanel.ownTimeZone": "Own time zone",
  "a.EmployeesPanel.whereThisPersonLivesTheir": "Where this person lives. Their shift stays planned on the group's clock; they see it on this clock too. Leave blank to use the group's zone.",
- "a.EmployeesPanel.useTheGroupS": "Use the group's"
+ "a.EmployeesPanel.useTheGroupS": "Use the group's",
+ "a.AvailabilityGrid.theirClock": "Their clock: {timezone}",
+ "a.AvailabilityGrid.thisPersonSAvailabilityIs": "This person's availability is written on their own clock. The scheduler moves it onto the group's clock.",
+ "a.BulkEdit.nightWorkConsentDoesNot": "Night-work consent does not by itself allow shifts that run past midnight. Switch on \"Overnight shifts\" above as well, or those people still cannot be given an overnight shift. Schedules already built stay as they are until you generate them again."
 }

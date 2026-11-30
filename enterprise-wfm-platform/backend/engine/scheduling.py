@@ -1205,6 +1205,7 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
     option_of = {(o.employee, o.day, o.template, o.start_slot, o.length_slots): o for o in req.options}
     used, attempts = [], []
     spill_in = []                               # people the window before already has on shift in the first hours of this window (its last night's shifts running past midnight), per slot
+    spill_skill = {}                            # the same, counted against the skill each of those people covers: skill id -> per slot
     for w, (d0, n) in enumerate(bounds):
         if cancel is not None and cancel.is_set():
             raise backends.Cancelled()
@@ -1237,6 +1238,9 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
         for si, sk in enumerate(sub.skill_requirements):   # each skill's demand for this window's days, like the total: not the first window's, which the copy still holds
             full = list(sk.required)
             mine = full[d0 * SPD:(d0 + n) * SPD]
+            for k, v in enumerate(spill_skill.get(sk.id, [])):          # skill demand the window before already covers with the people it has on its last night
+                if k < len(mine):
+                    mine[k] = max(0, mine[k] - v)
             if look:
                 t = full[(d0 + n) * SPD:(d0 + n) * SPD + reach]
                 mine = mine + t + [0] * (SPD - len(t))
@@ -1300,9 +1304,29 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
                         in_gap = src is not None and src.gap_slots > 0 and a.day * SPD + src.gap_start_slot <= sl < a.day * SPD + src.gap_start_slot + src.gap_slots
                         if not in_gap:
                             spill_next[sl - n * SPD] += 1
+            # each of those people counts against ONE skill they hold: the one still most short at that quarter-hour in the next window
+            nxt = {sk.id: list(req.skill_requirements[i].required)[(d0 + n) * SPD:(d0 + n + 1) * SPD] for i, sk in enumerate(req.skill_requirements)}
+            spill_sk = {sid: [0] * SPD for sid in nxt}
+            if nxt:
+                for a in r.assignments:
+                    end_abs = a.day * SPD + a.start_slot + a.length_slots
+                    if end_abs <= n * SPD:
+                        continue
+                    src = option_of.get((a.employee, a.day + d0, a.template, a.start_slot, a.length_slots))
+                    mine_skills = [sid for sid in emps[a.employee].skill_ids if sid in nxt]
+                    for sl in range(n * SPD, min(end_abs, (n + 1) * SPD)):
+                        if src is not None and src.gap_slots > 0 and a.day * SPD + src.gap_start_slot <= sl < a.day * SPD + src.gap_start_slot + src.gap_slots:
+                            continue
+                        k = sl - n * SPD
+                        best = max(mine_skills, key=lambda sid: (nxt[sid][k] if k < len(nxt[sid]) else 0) - spill_sk[sid][k], default=None)
+                        if best is not None and (nxt[best][k] if k < len(nxt[best]) else 0) - spill_sk[best][k] > 0:
+                            spill_sk[best][k] += 1
+            spill_skill = spill_sk if nxt else {}
             r_tail_short = sum(max(0, tail_need[k] - spill_next[k]) for k in range(SPD))     # demand of the look-ahead day nobody here could take: not this window's shortfall
             r.under_slots = max(0, r.under_slots - r_tail_short)
         spill_in = spill_next if look else []
+        if not look:
+            spill_skill = {}
         worked = defaultdict(dict)
         shapes = defaultdict(lambda: defaultdict(int))             # employee -> {(start, end): shifts this week}
         for a in r.assignments:

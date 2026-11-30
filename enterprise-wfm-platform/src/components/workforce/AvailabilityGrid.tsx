@@ -13,7 +13,7 @@ import { Banner, Btn, Pill, Select } from '../forecasting/ui';
 import { applyBrush, brushProblem, copyWeek, DAY_NAMES, daySummary, describeBrush, rectangle, sameWeek, type Brush, type DayState, type Win } from './availabilityRules';
 
 import { t as tx } from '../../i18n';
-type Person = { id: string; name: string; employeeNumber: string; teamName: string | null; windows: (Win & { id?: string })[]; dated: number };
+type Person = { id: string; name: string; employeeNumber: string; teamName: string | null; timezone?: string | null; windows: (Win & { id?: string })[]; dated: number };
 type Grid = { total: number; people: Person[] };
 const PAGE = 100;
 
@@ -175,7 +175,7 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
                 return (
                   <tr key={p.id} className="border-t border-[#F0F0EC]">
                     {canWrite && <td className="p-2"><input type="checkbox" aria-label={tx("a.AvailabilityGrid.tick", { name: p.name })} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} /></td>}
-                    <td className="p-2"><div className="font-semibold leading-tight">{p.name}{edited && <span className="ms-1.5 text-[11px] font-semibold text-[#8F6200]">edited</span>}</div><div className="text-[11px] text-[#6B6B6B]">{p.employeeNumber}{p.dated > 0 && <span title={tx("a.AvailabilityGrid.rulesThatApplyOnlyBetween")}>{' '}{tx("a.AvailabilityGrid.dated", { dated: p.dated })}{' '}{p.dated === 1 ? 'rule' : 'rules'}</span>}</div></td>
+                    <td className="p-2"><div className="font-semibold leading-tight">{p.name}{edited && <span className="ms-1.5 text-[11px] font-semibold text-[#8F6200]">edited</span>}</div><div className="text-[11px] text-[#6B6B6B]">{p.employeeNumber}{p.dated > 0 && <span title={tx("a.AvailabilityGrid.rulesThatApplyOnlyBetween")}>{' '}{tx("a.AvailabilityGrid.dated", { dated: p.dated })}{' '}{p.dated === 1 ? 'rule' : 'rules'}</span>}</div>{p.timezone && <div className="text-[11px] text-[#6B6B6B]" title={tx("a.AvailabilityGrid.thisPersonSAvailabilityIs")}>{tx("a.AvailabilityGrid.theirClock", { timezone: p.timezone })}</div>}</td>
                     {DAY_NAMES.map((d, day) => {
                       const s = daySummary(wk, day), k = key(row, day), on = sel.has(k) || hover.has(k);
                       return (

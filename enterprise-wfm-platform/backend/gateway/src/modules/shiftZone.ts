@@ -25,6 +25,40 @@ export function instantToWall(zone: string, ms: number): { day: string; minutes:
   return { day: w.toISOString().slice(0, 10), minutes: w.getUTCHours() * 60 + w.getUTCMinutes() };
 }
 
+/**
+ * How many 15-minute slots ahead of the group's clock the person's clock is on the group's `day` (negative when behind), daylight saving included. Measured at midday on the group's day,
+ * so a change that happens in the small hours counts for the whole day. 0 when either zone is blank/unknown or they are the same.
+ */
+export function clockGapSlots(groupZone: string | null | undefined, personZone: string | null | undefined, day: string): number {
+  if (!groupZone || !personZone || groupZone === personZone) return 0;
+  const noon = new Date(wallToInstant(groupZone, day, 12 * 60));
+  return Math.round((offsetMinutes(personZone, noon) - offsetMinutes(groupZone, noon)) / 15);
+}
+
+export interface Window { startSlot: number; endSlot: number; kind: string; [k: string]: any }
+/**
+ * A person's weekly availability is written on THEIR clock (a person in Nairobi saying "08:00 to 16:00" means their morning). This turns the windows of the days around `day` into windows on the
+ * group's clock for the group's `day`: a window can land on the day before or after, and one that straddles the person's midnight is joined back into one. `windowsOn(localDay)` returns the
+ * windows that apply on that local calendar day.
+ */
+export function windowsOnGroupClock(day: string, gap: number, windowsOn: (localDay: string) => Window[], addDays: (d: string, n: number) => string): Window[] {
+  const out: Window[] = [];
+  for (const k of [-1, 0, 1]) {
+    for (const a of windowsOn(addDays(day, k))) {
+      const s = Math.max(0, a.startSlot + k * 96 - gap), e = Math.min(96, a.endSlot + k * 96 - gap);
+      if (e > s) out.push({ ...a, startSlot: s, endSlot: e });
+    }
+  }
+  out.sort((x, y) => x.kind.localeCompare(y.kind) || x.startSlot - y.startSlot);
+  const joined: Window[] = [];
+  for (const w of out) {          // 22:00-24:00 and 00:00-06:00 of the person's clock are one stretch of availability
+    const last = joined[joined.length - 1];
+    if (last && last.kind === w.kind && w.startSlot <= last.endSlot) last.endSlot = Math.max(last.endSlot, w.endSlot);
+    else joined.push({ ...w });
+  }
+  return joined;
+}
+
 export interface LocalShift { zone: string; day: string; startTime: string; endTime: string; endDay: string; startsEarlier: boolean; startsLater: boolean; endsNextDay: boolean }
 const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 

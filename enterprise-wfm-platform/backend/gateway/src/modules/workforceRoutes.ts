@@ -778,7 +778,7 @@ workforce.get('/availability/grid', requires('workforce:read'), async (req, res)
   const out = await withTenant(p.tenantId, async (tx) => {
     const lim = await teamLimit(tx, p);
     const rows = await tx.q<any>(
-      `SELECT e.id, e.first_name || ' ' || e.last_name AS name, e.employee_number, t.name AS team_name, count(*) OVER ()::int AS total
+      `SELECT e.id, e.first_name || ' ' || e.last_name AS name, e.employee_number, t.name AS team_name, e.timezone, count(*) OVER ()::int AS total
        FROM employees e LEFT JOIN teams t ON t.id = e.team_id
        WHERE e.tenant_id = :t AND e.status IN ('ACTIVE','ONBOARDING','LEAVE') AND ($1::uuid IS NULL OR e.team_id = $1) AND ($2::uuid IS NULL OR e.eligible_group_ids @> ARRAY[$2::uuid])
          AND ($3::text IS NULL OR concat_ws(' ', e.first_name, e.last_name, e.employee_number) ILIKE '%' || $3 || '%') AND ($4::uuid[] IS NULL OR e.team_id = ANY($4::uuid[]) OR e.id = $5::uuid)
@@ -792,7 +792,7 @@ workforce.get('/availability/grid', requires('workforce:read'), async (req, res)
       total: rows[0]?.total ?? 0,
       people: rows.map((e) => {
         const mine = by.get(e.id) ?? [];
-        return { id: e.id, name: e.name, employeeNumber: e.employeeNumber, teamName: e.teamName ?? null, windows: mine.filter((w) => !w.effectiveFrom && !w.effectiveTo).map(availDto), dated: mine.filter((w) => w.effectiveFrom || w.effectiveTo).length };
+        return { id: e.id, name: e.name, employeeNumber: e.employeeNumber, teamName: e.teamName ?? null, timezone: e.timezone ?? null, windows: mine.filter((w) => !w.effectiveFrom && !w.effectiveTo).map(availDto), dated: mine.filter((w) => w.effectiveFrom || w.effectiveTo).length };
       }),
     };
   });

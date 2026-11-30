@@ -55,3 +55,29 @@ def test_the_window_before_does_not_double_cover_them():
     cov = coverage(res)
     over = sum(max(0, cov[s] - (NEED + 3)) for s in range(7 * SPD, 7 * SPD + 24))
     assert over == 0, f"{over} quarter-hours with far more people than needed at the start of the second window"
+
+
+def test_skills_are_carried_across_the_boundary_too():
+    """With two skills each needing one person all the time, the people the week before already has on its last night count against THEIR skill, so the next week does not add the same skill again."""
+    req = build(n_emp=40)
+    for e in req.employees:
+        e.skill_ids.append(1 if e.id % 2 == 0 else 2)
+    for sid in (1, 2):
+        sk = req.skill_requirements.add(id=sid)
+        sk.required.extend([1] * (DAYS * SPD))
+    del req.required[:]
+    req.required.extend([2] * (DAYS * SPD))
+    res = scheduling.solve_period(req)
+    assert res.status in ("OPTIMAL", "FEASIBLE")
+    holds = {e.id: (1 if e.id % 2 == 0 else 2) for e in req.employees}
+    for sid in (1, 2):
+        cov = defaultdict(int)
+        for a in res.assignments:
+            if holds[a.employee] == sid:
+                for k in range(a.length_slots):
+                    cov[a.day * SPD + a.start_slot + k] += 1
+        first = range(7 * SPD, 7 * SPD + 24)
+        empty = [s - 7 * SPD for s in first if cov[s] == 0]
+        assert not empty, f"skill {sid}: nobody with it on shift in {len(empty)} of the first 24 quarter-hours of the second week"
+        over = sum(max(0, cov[s] - 3) for s in first)
+        assert over == 0, f"skill {sid}: {over} quarter-hours with far more than needed at the start of the second week"

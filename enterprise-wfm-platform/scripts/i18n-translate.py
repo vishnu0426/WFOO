@@ -55,6 +55,28 @@ def restore(text: str, names: list[str], style: int) -> str | None:
     return out
 
 
+def translate_around(translator, text: str) -> str | None:
+    """Last resort for a text whose {placeholders} the engine mangles: translate the words between the placeholders one piece at a time and put the placeholders back as they were.
+    The word order around a placeholder is the English one, so this reads stiffer than a whole-sentence translation, but it is correct and never shows a broken placeholder."""
+    pieces = re.split(r"(\{\w+\})", text)
+    out = []
+    for piece in pieces:
+        if HOLE.fullmatch(piece) or not re.search(r"[A-Za-z]{2}", piece):
+            out.append(piece)
+            continue
+        lead = piece[: len(piece) - len(piece.lstrip())]
+        trail = piece[len(piece.rstrip()):]
+        try:
+            done = translator.translate(piece.strip())
+        except Exception:
+            return None
+        if not done or not done.strip() or HOLE.search(done):
+            return None
+        out.append(lead + done.strip() + trail)
+    back = "".join(out)
+    return back if holes(back) == holes(text) else None
+
+
 def worth_translating(text: str) -> bool:
     return bool(re.search(r"[A-Za-z]{2}", text)) and len(text) <= 600 and not re.match(r"^(https?://|/|#)", text)
 
@@ -94,6 +116,8 @@ def translate_language(code: str, english: dict[str, str]) -> None:
                 if back and holes(back) == holes(text) and back.strip():
                     result = back
                     break
+            if result is None and holes(text):
+                result = translate_around(translator, text)
             cache[text] = result
         if cache[text] is None:
             skipped += 1

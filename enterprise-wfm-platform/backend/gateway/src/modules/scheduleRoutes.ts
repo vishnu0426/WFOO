@@ -40,6 +40,7 @@ import { pickRepresentatives, type Representatives } from './representatives.ts'
 import { checkTemplate, lengthsOf, offeredLengths, paidSlots, rulesFor, startsFor, unpaidMeal, whyNotOffered, type DayWindow, type LengthRule } from './templateRules.ts';
 import { addShiftCoverage, mealOffset } from './shiftCoverage.ts';
 import { holidayDays } from './holidayDays.ts';
+import { clockGapSlots, windowsOnGroupClock } from './shiftZone.ts';
 
 export const scheduling = Router();
 /** Seconds a plan is expected to take: each window's search time plus preparing its model, which grows with the crew. A rough guide, not a promise. */
@@ -292,12 +293,13 @@ export const eligible = (e: any, groupId: string, skillBased = false) => e.statu
  * The context's lists grouped by person, built once per context. The candidate-shift loop asks "is this person blocked then?" millions of times; scanning every
  * person's time off, availability and shifts in other groups for each ask made a build's cost grow with the size of the whole company's published schedules.
  */
-interface CtxIndex { timeOff: Map<string, any[]>; avail: Map<string, Map<number, any[]>>; others: Map<string, Map<string, Ctx['others']>> }
+interface CtxIndex { timeOff: Map<string, any[]>; avail: Map<string, Map<number, any[]>>; others: Map<string, Map<string, Ctx['others']>>; zone: Map<string, string>; gap: Map<string, number> }
 const indexes = new WeakMap<Ctx, CtxIndex>();
 function indexOf(ctx: Ctx): CtxIndex {
   let ix = indexes.get(ctx);
   if (ix) return ix;
-  ix = { timeOff: new Map(), avail: new Map(), others: new Map() };
+  ix = { timeOff: new Map(), avail: new Map(), others: new Map(), zone: new Map(), gap: new Map() };
+  for (const e of ctx.employees ?? []) if (e.timezone && ctx.tz && e.timezone !== ctx.tz) ix.zone.set(e.id, e.timezone);       // only people who live on another clock than their group's
   for (const o of ctx.timeOff) { const l = ix.timeOff.get(o.employeeId); if (l) l.push(o); else ix.timeOff.set(o.employeeId, [o]); }
   for (const a of ctx.avail) {
     const byDow = ix.avail.get(a.employeeId) ?? new Map<number, any[]>(); ix.avail.set(a.employeeId, byDow);
@@ -318,8 +320,21 @@ export function hasTimeOff(ctx: Ctx, employeeId: string, day: string): boolean {
 export function blockedByLoan(ctx: Ctx, employeeId: string, day: string): boolean {
   return !!indexOf(ctx).timeOff.get(employeeId)?.some((o) => o.loan && o.startDay <= day && o.endDay >= day);
 }
-const availOn = (ctx: Ctx, employeeId: string, dow: number, day: string) =>
-  (indexOf(ctx).avail.get(employeeId)?.get(dow) ?? []).filter((a) => (!a.effectiveFrom || a.effectiveFrom <= day) && (!a.effectiveTo || a.effectiveTo >= day));
+const inEffect = (a: any, day: string) => (!a.effectiveFrom || a.effectiveFrom <= day) && (!a.effectiveTo || a.effectiveTo >= day);
+/**
+ * The person's availability on the group's `day`, as windows on the GROUP's clock. Availability is written on the person's own clock (blank own zone = the group's), so for someone in another
+ * time zone the windows of the days around `day` are moved by the gap between the two clocks on that date (daylight saving included).
+ */
+function availOn(ctx: Ctx, employeeId: string, dow: number, day: string): any[] {
+  const ix = indexOf(ctx);
+  const mine = ix.avail.get(employeeId);
+  if (!mine) return [];
+  const zone = ix.zone.get(employeeId);
+  const gapKey = zone ? `${zone}|${day}` : '';
+  const gap = zone ? (ix.gap.get(gapKey) ?? ix.gap.set(gapKey, clockGapSlots(ctx.tz, zone, day)).get(gapKey)!) : 0;
+  if (!gap) return (mine.get(dow) ?? []).filter((a) => inEffect(a, day));
+  return windowsOnGroupClock(day, gap, (local) => (mine.get(dowOf(local)) ?? []).filter((a) => inEffect(a, local)), addDays);
+}
 
 /** Why a person cannot work a shift starting at `start` (slot) for `len` slots on `day`, or null when they can. */
 export function blockedReason(ctx: Ctx, e: any, day: string, start: number, len: number): string | null {

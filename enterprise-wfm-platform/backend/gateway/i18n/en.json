@@ -1,7 +1,7 @@
 {
  "_meta": {
-  "generated": "2026-11-26",
-  "keys": 7700
+  "generated": "2026-11-30",
+  "keys": 7703
  },
  "strings": {
   "a.AccuracyHeadline.notRunningHighOrLow": "Not running high or low overall.",
@@ -873,6 +873,8 @@
   "a.AvailabilityGrid.stopCopying": "Stop copying",
   "a.AvailabilityGrid.sWeek": "’s week:",
   "a.AvailabilityGrid.team": "Team",
+  "a.AvailabilityGrid.theirClock": "Their clock: {timezone}",
+  "a.AvailabilityGrid.thisPersonSAvailabilityIs": "This person's availability is written on their own clock. The scheduler moves it onto the group's clock.",
   "a.AvailabilityGrid.tick": "Tick {name}",
   "a.AvailabilityGrid.tickEveryoneShown": "Tick everyone shown",
   "a.AvailabilityGrid.to": "To",
@@ -1051,6 +1053,7 @@
   "a.BulkEdit.maximumHoursWeek": "Maximum hours / week",
   "a.BulkEdit.mayVaryDayToDay": "May vary day to day",
   "a.BulkEdit.nightWorkConsent": "Night work consent",
+  "a.BulkEdit.nightWorkConsentDoesNot": "Night-work consent does not by itself allow shifts that run past midnight. Switch on \"Overnight shifts\" above as well, or those people still cannot be given an overnight shift. Schedules already built stay as they are until you generate them again.",
   "a.BulkEdit.no": "No",
   "a.BulkEdit.noMatch": "No match.",
   "a.BulkEdit.none": "None",
