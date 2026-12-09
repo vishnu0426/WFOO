@@ -10,3 +10,5 @@ how much memory a model needs, or remove a parameter the engine sets.
 4. Run `pip-audit -r requirements.lock --disable-pip --require-hashes`, rebuild the bill of materials with `python tools/sbom.py`, and commit the pin, both lock files and the SBOM together with what you compared.
 
 If `grpcio-tools` or `protobuf` change, regenerate the bindings (`python -m grpc_tools.protoc -I ../proto --python_out=. --grpc_python_out=. ../proto/wfm.proto`) and commit them.
+
+When you change the `grpcio-tools` pin, regenerate `wfm_pb2.py` and `wfm_pb2_grpc.py` in the same commit, and check that pip can still resolve protobuf alongside OR-Tools (`pip install --dry-run -r requirements.txt`). OR-Tools 9.15 needs protobuf below 6.34, and grpcio-tools 1.84 needs 7.35 or newer, so 1.81.2 is the newest that fits.
