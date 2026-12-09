@@ -125,7 +125,7 @@ async function change(req: Request, res: Response, p: Principal, patch: boolean)
     }
     const emp = b.employeeNumber !== undefined ? await employeeId(tx, b.employeeNumber) : null;
     const u = await tx.one<any>(
-      `UPDATE users SET username = coalesce($2, username), display_name = coalesce($3, display_name), email = CASE WHEN $4::boolean THEN $5 ELSE email END, role = coalesce($6, role),
+      `UPDATE users SET username = coalesce($2, username), display_name = coalesce($3, display_name), email = CASE WHEN $4::boolean THEN $5 ELSE email END, role = coalesce($6, role), custom_role = CASE WHEN $6::text IS NULL OR $6 = role THEN custom_role ELSE NULL END,
               status = CASE WHEN $7::boolean IS NULL THEN status WHEN $7::boolean THEN 'ACTIVE' ELSE 'DISABLED' END, employee_id = CASE WHEN $8::boolean THEN $9::uuid ELSE employee_id END WHERE tenant_id = :t AND id = $1 RETURNING *`,
       [cur.id, patch ? null : b.userName ?? null, b.displayName ?? null, b.email !== null || !patch, b.email, b.role, b.active ?? null, b.employeeNumber !== undefined, emp]);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'USER', entityId: cur.id, entityName: cur.username, before: { role: cur.role, status: cur.status }, after: { role: u.role, status: u.status }, diffSummary: `${patch ? 'Patched' : 'Replaced'} by SCIM` });

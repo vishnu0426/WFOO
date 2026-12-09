@@ -2,24 +2,26 @@
  * Special events on a month calendar: what is already recorded, on which days, and a way to pick the days of a new one by clicking (first click the first day, second click the last).
  * Days in an event's ramp (the build-up before it and the tail after) are shown lighter.
  */
+import { orgToday } from '../../services/orgDay';
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { eventsOnDay, monthWeeks, type EventSpan } from '../../services/forecastForm';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const KIND: Record<string, string> = {
   campaign: 'bg-[#EDF3F8] text-[#34546F] border-[#4F6F8F]/40', holiday: 'bg-[#EAF5EF] text-[#2A7553] border-[#2F7D5A]/40',
   outage: 'bg-[#FCEBEC] text-[#9B2F2F] border-[#C84A4A]/40', other: 'bg-[#F4F4F1] text-[#525252] border-[#B5B5AE]',
 };
-const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(loc('en'), { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const EventsCalendar: React.FC<{ events: (EventSpan & { queueName?: string | null })[]; range: { start: string; end: string } | null; onPick?: (day: string) => void }> = ({ events, range, onPick }) => {
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const weeks = useMemo(() => monthWeeks(ym.y, ym.m), [ym]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = orgToday();
   const step = (n: number) => setYm((v) => { const d = new Date(v.y, v.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
   const inRange = (d: string) => !!range && d >= range.start && d <= range.end;
   return (

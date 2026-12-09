@@ -4,6 +4,7 @@
  * anything. Activity blocks can be dragged to move and dragged at their right edge to resize, in 15-minute steps, and each
  * change asks for a reason before it is saved.
  */
+import { barLabelAt } from './barLabel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fitPx, gapWindows, labelEvery, layoutRows, naturalCompare, nowRowIndex, windowOf } from '../../services/scheduleIssues';
 import { Activity, Employee, ScheduleShift, SchedulingPolicy, slotHHMM } from '../../services/api';
@@ -82,7 +83,9 @@ export const DayTimeline: React.FC<{
   now?: { day: string; slot: number };
   /** whose clock the axis is on, for its heading ("UTC+5:30") */
   clockLabel?: string;
-}> = ({ shifts, bad, coverage, people, zoom, focus, problem, canEdit, density = 'comfortable', groupBy = false, day, selected, onSelect, onOpen, onSaveActivities, onMoveShift, onSwap, checked, onCheck, onFillGap, fill, focusReq, now, clockLabel }) => {
+  /** the group's time zone, named over the time column ("Kolkata · UTC+5:30") */
+  zoneName?: string;
+}> = ({ shifts, bad, coverage, people, zoom, focus, problem, canEdit, density = 'comfortable', groupBy = false, day, selected, onSelect, onOpen, onSaveActivities, onMoveShift, onSwap, checked, onCheck, onFillGap, fill, focusReq, now, clockLabel, zoneName }) => {
   const ROW_H = density === 'compact' ? ROW_COMPACT : ROW_COMFORTABLE;
   const barTop = (ROW_H - BAR_H) / 2;
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -309,7 +312,7 @@ export const DayTimeline: React.FC<{
                       onPointerUp={() => { if (drag && drag.shiftId === s.id && drag.mode === 'shift') finishShiftDrag(s); }}
                       onMouseEnter={show(`${s.employeeName} · ${s.startTime}–${s.endTime}`, [s.templateName ?? 'Shift', s.source === 'MANUAL' ? 'Added by hand' : 'From the solver', `${paid}h paid`, flagged ? 'Breaks a rule' : ''])}
                       onMouseLeave={hide}>
-                      {s.startTime}–{s.endTime}
+                      {(() => { const at = barLabelAt(s.startSlot, s.lengthSlots, acts, px); return at === null ? null : <span className="pointer-events-none" style={{ marginInlineStart: at }}>{s.startTime}–{s.endTime}</span>; })()}
                     </div>
 
                     {/* meal, breaks, training, coaching: drag to move, drag the right edge to resize, click to change */}
@@ -380,12 +383,12 @@ export const DayTimeline: React.FC<{
             {showNow && <div aria-hidden="true" data-testid="now-line" data-now-slot={Math.floor(nowSlot)} title={tr("a.DayTimeline.now")} className="absolute top-0 bottom-0 w-px bg-[#C84A4A] z-[15] pointer-events-none" style={{ left: LEFT + x(nowSlot) }}><span className="absolute -top-0 -translate-x-1/2 rounded-b bg-[#C84A4A] text-white text-[9px] px-1">now</span></div>}
             <div className="flex sticky top-0 z-20 bg-[#FAFAF8] border-b border-[#E5E5E0] h-7">
               <div className="sticky start-0 z-30 bg-[#FAFAF8] shrink-0 shadow-[4px_0_6px_-6px_rgba(23,23,23,0.25)] border-e-2 border-[#D6D6D0] px-3 flex items-center text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]" style={{ width: LEFT }}>
-                <span>{tr("a.DayTimeline.time")}{clockLabel ?? 'local'})</span>
+                <span data-testid="time-column-zone" title={zoneName ? `All times are in ${zoneName} (${clockLabel})` : undefined}>{zoneName ? `${zoneName.split('/').pop()?.replace(/_/g, ' ')} · ${clockLabel}` : <>{tr("a.DayTimeline.time")}{clockLabel ?? 'local'})</>}</span>
                 <button type="button" aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)} className="ms-auto rounded border border-[#E5E5E0] bg-white px-1.5 py-0.5 text-[11px] font-medium normal-case tracking-normal text-[#525252] hover:bg-[#F3F6FB]">{tr("a.DayTimeline.key")}</button>
                 {keyOpen && <div role="dialog" aria-label={tr("a.DayTimeline.key")} className="absolute start-2 top-8 z-50 flex w-56 flex-col gap-1.5 rounded-lg border border-[#E5E5E0] bg-white p-3 text-[11px] font-normal normal-case tracking-normal text-[#525252] shadow-lg">{legend}</div>}
               </div>
               <div className="relative h-full" style={{ width: track }}>
-                {ticks.map((q) => <span key={q} className="absolute top-1.5 text-[11px] font-mono text-[#525252] -translate-x-1/2" style={{ left: x(q) }}>{hm(q)}</span>)}
+                {ticks.map((q) => <span key={q} className={`absolute top-1.5 text-[11px] font-mono text-[#525252] ${x(q) < 18 ? 'translate-x-0.5' : track - x(q) < 18 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: x(q) }}>{hm(q)}</span>)}
               </div>
             </div>
 

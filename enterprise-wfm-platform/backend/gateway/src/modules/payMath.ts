@@ -40,3 +40,14 @@ export function splitPay(days: DayHours[], weeklyLimit: number, dailyLimit: numb
 }
 export const roundHours = (h: number, mode: 'NONE' | 'TENTH' | 'QUARTER') => (mode === 'QUARTER' ? Math.round(h * 4) / 4 : mode === 'TENTH' ? Math.round(h * 10) / 10 : r2(h));
 
+// ---------------------------------------------------------------- money
+
+export interface Rate { from: string; rate: number }
+/** The hourly rate that applies on a day: the person's latest rate that has started, else the organisation's default, else none. `rates` in any order. */
+export function rateOn(rates: Rate[], fallback: number | null, day: string): number | null {
+  let best: Rate | null = null;
+  for (const r of rates) if (r.from <= day && (!best || r.from > best.from)) best = r;
+  return best ? best.rate : fallback;
+}
+/** What hours are worth. A supplement sits on top of regular pay, so only the part of the multiplier above 1 is paid again. */
+export const amountOf = (hours: number, rate: number, multiplier: number, supplement = false) => r2(hours * rate * (supplement ? Math.max(0, multiplier - 1) : multiplier));

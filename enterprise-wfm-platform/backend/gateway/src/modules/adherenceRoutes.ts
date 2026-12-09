@@ -162,7 +162,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 const FILL_PER_REQUEST = 8;
 
 /** Past days that have not been judged and kept yet are judged now, a few at a time, so a long range builds up over a few requests. */
-async function fillHistory(tenantId: string, groupId: string, from: string, to: string): Promise<number> {
+export async function fillHistory(tenantId: string, groupId: string, from: string, to: string): Promise<number> {
   const today = await withTenant(tenantId, async (tx) => todayIn((await loadGroup(tx, groupId)).timezone));
   const last = to < addDays(today, -1) ? to : addDays(today, -1);
   const days: string[] = [];
@@ -246,9 +246,9 @@ intraday.put('/adherence/alert-settings', requires('intraday:act'), async (req, 
   const p = me(req), b = parse(Settings, req.body);
   await withTenant(p.tenantId, async (tx) => {
     const before = await tx.one<any>('SELECT alert_after_min, enabled FROM adherence_settings WHERE tenant_id = :t');
-    await tx.exec(
-      `INSERT INTO adherence_settings (tenant_id, alert_after_min, enabled, updated_by) VALUES (:t, $1, $2, $3)
-       ON CONFLICT (tenant_id) DO UPDATE SET alert_after_min = $1, enabled = $2, updated_by = $3, updated_at = now()`, [b.alertAfterMin, b.enabled, p.name]);
+    const set = [b.alertAfterMin, b.enabled, p.name];      // change then add: the table's key includes the workspace on some databases
+    if (!await tx.exec('UPDATE adherence_settings SET alert_after_min = $1, enabled = $2, updated_by = $3, updated_at = now() WHERE tenant_id = :t', set))
+      await tx.exec('INSERT INTO adherence_settings (tenant_id, alert_after_min, enabled, updated_by) VALUES (:t, $1, $2, $3)', set);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'ADHERENCE_ALERTS', entityId: p.tenantId, entityName: 'Adherence alerts', before: before ?? { alertAfterMin: DEFAULT_ALERT_MIN, enabled: true }, after: b });
   });
   res.json(b);

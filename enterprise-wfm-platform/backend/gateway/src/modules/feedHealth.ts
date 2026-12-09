@@ -51,7 +51,7 @@ export type SourceKind = 'PUSH' | 'DATABASE' | 'DATABASE_RELAY' | 'API' | 'FILES
 
 /** What sort of source a connector preset is, in the words the Data Feeds page uses. Anything not listed is pushed to us (a relay or the phone system). */
 export function sourceKind(presetId: string): SourceKind {
-  if (presetId === 'DATABASE_POSTGRES_PULL') return 'DATABASE';
+  if (presetId === 'DATABASE_POSTGRES_PULL' || presetId === 'DATABASE_SQLSERVER_PULL' || presetId === 'DATABASE_ORACLE_PULL') return 'DATABASE';
   if (presetId === 'GENERIC_DATABASE') return 'DATABASE_RELAY';
   if (presetId === 'GENERIC_ACD_API') return 'API';
   if (presetId === 'GENERIC_SFTP') return 'FILES';

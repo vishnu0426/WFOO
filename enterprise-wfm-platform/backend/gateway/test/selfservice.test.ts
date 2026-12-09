@@ -240,7 +240,7 @@ describe('self-service', () => {
     const sug = await call(admin, 'GET', `/scheduling/offers/suggestions?groupId=${ctx.group.id}&day=${day}`);
     assert.equal(sug.status, 200, sug.text);
     assert.ok(Array.isArray(sug.json.vto) && Array.isArray(sug.json.overtime));
-    assert.equal((await call(admin, 'GET', `/scheduling/offers/suggestions?groupId=${ctx.group.id}&day=2020-01-01`)).status, 400);        // no schedule that day
+    { const none = await call(admin, 'GET', `/scheduling/offers/suggestions?groupId=${ctx.group.id}&day=2020-01-01`); assert.equal(none.status, 200); assert.equal(none.json.ready, false); assert.deepEqual(none.json.vto, []); }        // no schedule that day
   });
 
   it('offers time off to the people whose shift can give it, in the chosen order, and the first to accept gets it', async () => {

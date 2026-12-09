@@ -7,7 +7,7 @@ import React, { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { api, CHANNEL_LABEL, download, isNew, MODEL_LABEL, STATUS_LABEL, type VersionMeta, type VersionStatus, when } from "../../services/api";
 import { useForecast } from "../../services/forecastStore";
-import { COLUMNS_KEY, OPTIONAL_COLUMNS, defaultBase, deletable, groupFamilies, horizonLabel, originOf, readColumns, rowActions, shortWhen, type Family, type OptionalColumn, type RowAction } from "../../services/forecastLineage";
+import { COLUMNS_KEY, OPTIONAL_COLUMNS, attentionOf, defaultBase, deletable, groupFamilies, horizonLabel, originOf, readColumns, rowActions, shortWhen, sortFamilies, type Attention, type Family, type FamilySort, type OptionalColumn, type RowAction } from "../../services/forecastLineage";
 import { OTHER_MEASURES } from "../../services/accuracyTerms";
 import { publishLines } from "../../services/liveForecasts";
 import { UsageNote, type Usage } from "./UsageNote";
@@ -25,7 +25,9 @@ const modelName = (m?: string | null) => (m ? (m === "mixed" ? "Mixed by queue" 
 const customName = (n: string) => !/^(Short|Long)-term v\d+/.test(n);
 const isAuto = (n: string) => / · auto refresh$/.test(n);
 
-type Pending = { kind: "publish" | "archive" | "return" | "delete" | "withdraw"; v: VersionMeta };
+type Pending = { kind: "publish" | "archive" | "unarchive" | "return" | "delete" | "withdraw"; v: VersionMeta };
+const PAGE = 25;
+const TONE: Record<Attention["tone"], string> = { critical: "border-critical text-critical", warning: "border-warning text-warning", info: "text-info" };
 
 export function ForecastsSection() {
   const { groups, group, setGroupId, setVersionId, go, can, reload, setNotice } = useForecast();
@@ -34,6 +36,10 @@ export function ForecastsSection() {
   const [groupFilter, setGroupFilter] = useState("");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [type, setType] = useState<"" | "SHORT" | "LONG">("");
+  const [needsOnly, setNeedsOnly] = useState(false);
+  const [sort, setSort] = useState<FamilySort>("default");
+  const [page, setPage] = useState(0);
   const [cols, setCols] = useState(() => readColumns(localStorage.getItem(COLUMNS_KEY)));
   const [showCols, setShowCols] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -50,14 +56,20 @@ export function ForecastsSection() {
   const channels = (id: string) => [...new Set(groups.find((g) => g.id === id)?.queues.map((q) => CHANNEL_LABEL[q.channel] ?? q.channel) ?? [])].join(", ") || "–";
   const byId = useMemo(() => new Map((all.data ?? []).map((v) => [v.id, v])), [all.data]);
 
-  const families = useMemo(() => groupFamilies(all.data ?? [], { status: status as VersionStatus | "", groupId: groupFilter, query, groupName: gname }),
+  const today = new Date().toLocaleDateString("en-CA");                          // YYYY-MM-DD on this computer
+  const matched = useMemo(() => groupFamilies(all.data ?? [], { status: status as VersionStatus | "", groupId: groupFilter, query, groupName: gname }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [all.data, status, groupFilter, query, groups]);
+  const ofType = matched.filter((f) => !type || f.kind === type);
+  const needing = ofType.filter((f) => attentionOf(f, today).length > 0).length;
+  const families = sortFamilies(ofType.filter((f) => !needsOnly || attentionOf(f, today).length > 0), sort, { today, name: (f) => `${gname(f.groupId)} ${f.kind}` });
+  const pages = Math.max(1, Math.ceil(families.length / PAGE)), at = Math.min(page, pages - 1);
+  const shownFamilies = families.slice(at * PAGE, (at + 1) * PAGE);
   const filtering = !!(status || groupFilter || query.trim());
   const isOpen = (f: Family) => filtering || open.has(f.key);                 // with a filter on, the versions that matched are shown
   const toggle = (k: string) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const setCol = (c: OptionalColumn, on: boolean) => setCols((cur) => { const n = { ...cur, [c]: on }; localStorage.setItem(COLUMNS_KEY, JSON.stringify(n)); return n; });
-  const live = families.filter((f) => f.live), rest = families.filter((f) => !f.live);
+  const live = sort === "default" ? shownFamilies.filter((f) => f.live) : [], rest = sort === "default" ? shownFamilies.filter((f) => !f.live) : shownFamilies;
   const versionCount = families.reduce((n, f) => n + f.versions.length, 0);
   const extra = OPTIONAL_COLUMNS.filter((c) => cols[c.id]);
 
@@ -79,7 +91,7 @@ export function ForecastsSection() {
       else if (a === "approve") await post(v, "approve", {}, `Approved v${v.seq}. Publish it to drive the schedule.`);
       else if (a === "clone") { setBusy(true); const c = await api<VersionMeta>(`/forecast/versions/${v.id}/clone`, { method: "POST" }); setNotice({ kind: "ok", text: tx("a.ForecastsSection.createdAdjustItThenSubmit", { name: c.name }) }); await refresh(); setOpen((o) => new Set(o).add(`${v.wfmGroupId}|${v.kind}`)); setBusy(false); }
       else if (a === "export") await download(`/forecast/versions/${v.id}/export.csv`, `forecast-v${v.seq}.csv`);
-      else { setError(""); setPending({ kind: a === "publish" ? "publish" : a === "return" ? "return" : a === "archive" ? "archive" : a === "withdraw" ? "withdraw" : "delete", v }); }
+      else { setError(""); setPending({ kind: a === "publish" ? "publish" : a === "return" ? "return" : a === "archive" ? "archive" : a === "unarchive" ? "unarchive" : a === "withdraw" ? "withdraw" : "delete", v }); }
     } catch (e: any) { setBusy(false); setNotice({ kind: "err", text: e.message }); }
   };
   const confirm = async (reason: string) => {
@@ -87,6 +99,7 @@ export function ForecastsSection() {
     if (kind === "publish") await post(v, "publish", {}, `Published v${v.seq}. Staffing coverage and the auto-scheduler now use it for ${horizonLabel(v.fromDay, v.toDay)}.${v.kind === "SHORT" && publishLines(v, all.data ?? []).replaces.length ? " The live version for the same period is archived." : ""}`);
     else if (kind === "return") await post(v, "reject", { reason }, `Returned v${v.seq} to draft.`);
     else if (kind === "archive") await post(v, "archive", { reason }, `Archived v${v.seq}. Clone it to work on it again.`);
+    else if (kind === "unarchive") await post(v, "unarchive", { reason }, `Restored v${v.seq} as a draft.`);
     else if (kind === "withdraw") await post(v, "withdraw", { reason }, `Withdrew v${v.seq}. It is archived and kept: you can clone it, or delete it from its menu.`);
     else {
       setBusy(true); setError("");
@@ -96,10 +109,10 @@ export function ForecastsSection() {
 
   const LABEL: Record<RowAction, (v: VersionMeta) => string> = {
     open: () => "Open", compare: () => "Compare…", submit: () => "Submit for approval", approve: () => "Approve", publish: () => "Publish…", return: () => "Return to draft…",
-    clone: () => "Clone to edit", withdraw: () => "Withdraw…", export: () => "Export CSV", archive: () => "Archive…", delete: () => "Delete…",
+    clone: () => "Clone to edit", withdraw: () => "Withdraw…", export: () => "Export CSV", archive: () => "Archive…", unarchive: () => "Restore as draft…", delete: () => "Delete…",
   };
   const menu = (v: VersionMeta, members: VersionMeta[], who: string, family = false) => (
-    <RowMenu label={tx("a.ForecastsSection.actionsFor", { who })} items={[...rowActions(v.status, can, { comparable: members.length > 1 }).map((a) => ({ label: LABEL[a](v), onClick: () => void run(v, members, a), danger: a === "delete" })), ...(family && can("forecast:delete") && deletable(members).length > 0 ? [{ label: `Clear out ${deletable(members).length} not live…`, onClick: () => { setCleanTicked(new Set(deletable(members).map((x) => x.id))); setCleanup({ members: deletable(members), name: who }); }, danger: true }] : []), ...(family ? [{ label: tx("a.ForecastsSection.autoRefresh"), onClick: () => setRefreshFor({ groupId: v.wfmGroupId, kind: v.kind as "SHORT" | "LONG" }), danger: false }] : [])]} />
+    <RowMenu label={tx("a.ForecastsSection.actionsFor", { who })} items={[...rowActions(v.status, can, { comparable: members.length > 1, everLive: !!v.publishedAt }).map((a) => ({ label: LABEL[a](v), onClick: () => void run(v, members, a), danger: a === "delete" })), ...(family && can("forecast:delete") && deletable(members).length > 0 ? [{ label: `Clear out ${deletable(members).length} not live…`, onClick: () => { setCleanTicked(new Set(deletable(members).map((x) => x.id))); setCleanup({ members: deletable(members), name: who }); }, danger: true }] : []), ...(family ? [{ label: tx("a.ForecastsSection.autoRefresh"), onClick: () => setRefreshFor({ groupId: v.wfmGroupId, kind: v.kind as "SHORT" | "LONG" }), danger: false }] : [])]} />
   );
 
   const cell = "px-3 py-2.5 align-middle whitespace-nowrap overflow-hidden text-ellipsis";
@@ -135,6 +148,8 @@ export function ForecastsSection() {
           </td>
           <td className={cell} title={title}>
             <button className="font-medium hover:underline" onClick={() => openVersion(h)}>{title}</button>
+            <span className="ms-2 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground">{f.kind === "SHORT" ? "Short" : "Long"}</span>
+            {attentionOf(f, today).map((a) => <span key={a.code} data-attention={a.code} className={`ms-1 rounded-full border px-1.5 py-0.5 text-[11px] font-medium ${TONE[a.tone]}`}>{a.label}</span>)}
             <div className="text-[12px] text-subtle-foreground">{f.live ? `Live: ${f.liveAll.map((x) => `v${x.seq}`).join(", ")}${f.liveAll.length > 1 ? ` (${f.liveAll.length} periods)` : ""}` : tx("a.ForecastsSection.nothingLive")}{schedOf(f.groupId, f.kind) && <button type="button" data-testid="refresh-chip" onClick={() => setRefreshFor({ groupId: f.groupId, kind: f.kind as "SHORT" | "LONG" })} className="ms-2 rounded-full border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface" title={tx("a.ForecastsSection.openTheAutoRefreshSchedule")}>{tx("a.ForecastsSection.autoRefresh2")}{' '}{schedOf(f.groupId, f.kind)!.description.replace(/^every /, "")}</button>}{isNew(h) && <>{" "}<span className="ms-1 rounded-full bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info">NEW</span></>}</div>
           </td>
           <td className={cell}><StatusPill status={h.status} /></td>
@@ -200,6 +215,9 @@ export function ForecastsSection() {
         </label>
         <Select label={tx("a.ForecastsSection.status")} value={status} onChange={setStatus} options={[{ id: "", label: tx("a.ForecastsSection.allStatuses") }, ...(Object.keys(STATUS_LABEL) as VersionStatus[]).map((s) => ({ id: s, label: STATUS_LABEL[s] }))]} />
         <Select label={tx("a.ForecastsSection.group")} value={groupFilter} onChange={setGroupFilter} options={[{ id: "", label: tx("a.ForecastsSection.allGroups") }, ...groups.map((g) => ({ id: g.id, label: g.name }))]} />
+        <Select label="Type" value={type} onChange={(v) => { setType(v as "" | "SHORT" | "LONG"); setPage(0); }} options={[{ id: "", label: "All types" }, { id: "SHORT", label: "Short-term" }, { id: "LONG", label: "Long-term" }]} />
+        <Select label="Sort" value={sort} onChange={(v) => { setSort(v as FamilySort); setPage(0); }} options={[{ id: "default", label: "Live first" }, { id: "updated", label: "Recently changed" }, { id: "ending", label: "Ending soonest" }, { id: "name", label: "Name" }]} />
+        <button type="button" aria-pressed={needsOnly} onClick={() => { setNeedsOnly((n) => !n); setPage(0); }} disabled={!needsOnly && needing === 0} className={`h-9 rounded-lg border px-3 disabled:opacity-50 ${needsOnly ? "bg-foreground text-background" : "bg-background hover:bg-surface"}`}>Needs attention ({needing})</button>
         <div className="relative">
           <button type="button" aria-haspopup="true" aria-expanded={showCols} onClick={() => setShowCols((s) => !s)} className="flex h-9 items-center gap-2 rounded-lg border bg-background px-3 hover:bg-surface"><SlidersHorizontal className="size-3.5 text-subtle-foreground" />{tx("a.ForecastsSection.columns")}{extra.length > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] text-background">+{extra.length}</span>}</button>
           {showCols && (
@@ -209,7 +227,7 @@ export function ForecastsSection() {
               <button type="button" className="text-[12px] underline text-muted-foreground" onClick={() => setShowCols(false)}>{tx("a.ForecastsSection.done")}</button>
             </div>)}
         </div>
-        <button type="button" onClick={() => setOpen(open.size ? new Set() : new Set(families.map((f) => f.key)))} disabled={filtering} className="h-9 rounded-lg border bg-background px-3 hover:bg-surface disabled:opacity-50">{open.size ? tx("a.ForecastsSection.collapseAll") : tx("a.ForecastsSection.expandAll")}</button>
+        <button type="button" onClick={() => setOpen(open.size ? new Set() : new Set(shownFamilies.map((f) => f.key)))} disabled={filtering} className="h-9 rounded-lg border bg-background px-3 hover:bg-surface disabled:opacity-50">{open.size ? tx("a.ForecastsSection.collapseAll") : tx("a.ForecastsSection.expandAll")}</button>
         <span className="num ms-auto text-subtle-foreground" role="status">{families.length} forecast{families.length === 1 ? "" : "s"}{' '}{tx("a.ForecastsSection.version", { versionCount })}{versionCount === 1 ? "" : "s"}</span>
       </Toolbar>
 
@@ -229,6 +247,12 @@ export function ForecastsSection() {
           </table>
         </div>
       )}
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-3 px-6 py-2 text-[13px] text-subtle-foreground">
+          <span>{at * PAGE + 1}–{Math.min(families.length, (at + 1) * PAGE)} of {families.length}</span>
+          <button type="button" className="rounded-md border bg-background px-3 py-1 disabled:opacity-50" disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</button>
+          <button type="button" className="rounded-md border bg-background px-3 py-1 disabled:opacity-50" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next</button>
+        </div>)}
 
       {refreshFor && (
         <RefreshPanel groupId={refreshFor.groupId} groupName={gname(refreshFor.groupId)} kind={refreshFor.kind} canEdit={can("forecast:create")} onClose={() => setRefreshFor(null)} onChanged={() => { sched.reload(); all.reload(); }}
@@ -249,6 +273,10 @@ export function ForecastsSection() {
       {pending?.kind === "archive" && (
         <Confirm title={tx("a.ForecastsSection.archiveV", { seq: pending.v.seq })} confirmLabel={tx("a.ForecastsSection.archive")} reason busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
           <p>{tx("a.ForecastsSection.itLeavesTheWorkingList")}</p>
+        </Confirm>)}
+      {pending?.kind === "unarchive" && (
+        <Confirm title={`Restore v${pending.v.seq} as a draft`} confirmLabel="Restore" reason busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>
+          <p>It comes back to the working list as a draft. It needs to be submitted and approved again before it can be published.</p>
         </Confirm>)}
       {pending?.kind === "withdraw" && (
         <Confirm title={tx("a.ForecastsSection.withdrawV", { seq: pending.v.seq })} confirmLabel={tx("a.ForecastsSection.withdraw")} reason danger busy={busy} error={error} onCancel={() => setPending(null)} onConfirm={(r) => void confirm(r)}>

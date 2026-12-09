@@ -8,14 +8,15 @@ import { ApprovalOff, ApprovalSwap, ApprovalTimeOff, Approvals as ApprovalsDto }
 import { useLoad, Banner, Btn, Busy, Card, Empty, Pill, Textarea, hm } from '../ui';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 const nice = (t: string) => { const s = t.replace(/_/g, ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
-const fmt = (iso: string, year = true) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}) });
+const fmt = (iso: string, year = true) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-GB'), { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}) });
 const range = (a: string, b: string) => (a === b ? fmt(a) : `${fmt(a, false)} – ${fmt(b)}`);
 const waited = (iso: string) => {
   const h = Math.floor((Date.now() - new Date(iso).getTime()) / 3.6e6);
   return h < 1 ? 'Just now' : h < 24 ? `Waiting ${h} h` : `Waiting ${Math.floor(h / 24)} ${Math.floor(h / 24) === 1 ? 'day' : 'days'}`;
 };
-const dayFull = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayFull = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-GB'), { weekday: 'short', day: 'numeric', month: 'short' });
 
 type Target = { kind: 'timeoff' | 'swap' | 'off'; id: string; who: string; what: string };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -150,7 +151,7 @@ export const Approvals: React.FC<{ onChanged?: () => void }> = ({ onChanged }) =
       </Card>
 
       {declining && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => busy !== declining.id && setDeclining(null)}>
+        <div className="fixed inset-0 z-50 !m-0 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => busy !== declining.id && setDeclining(null)}>
           <div className="bg-white rounded-lg shadow-lg max-w-sm w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="text-[15px] font-semibold text-[#171717]">{tr("p.Approvals.declineThisRequest")}</div>
             <div className="text-[13px] text-[#525252]">{tr("p.Approvals.tellThemWhyTheyWill", { who: declining.who, what: declining.what })}</div>

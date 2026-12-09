@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { withTenant, type Tx } from '../db.ts';
 import { me, requires, type Principal } from '../auth.ts';
 import { audit } from '../audit.ts';
+import { notify } from '../notify.ts';
 import { HttpError, bad, conflict, notFound, parse } from '../http.ts';
 import { dropCache, publish } from '../infra.ts';
 import { learnFromNewData } from './forecast/learning.ts';
@@ -22,7 +23,7 @@ import { presetById } from './integrations/presets.ts';
 import { pullSupport } from './integrations/pullRules.ts';
 import { feedState, isOpenAt, nextStep, sourceKind, openMinutesBetween, type FeedState, type Window } from './feedHealth.ts';
 import { TEMPLATE_CSV, detectFormat, normalise, parseCsv, type ChannelNote, type DateFormat, type QueueRef } from './csv.ts';
-import { validZone } from './zoneShift.ts';
+import { slotMover, trailingOffset, validZone } from './zoneShift.ts';
 
 export const ingestion = Router();
 
@@ -40,6 +41,8 @@ export const Upload = z.object({
   timeZone: z.string().min(1).max(64).optional(),
   /** What to do with an interval that already has data: true replaces it, false leaves it. Left out = replace (how files from connectors have always behaved); the upload screen always sends it. */
   overwrite: z.boolean().optional(),
+  /** Answer straight away and check the file after: the job shows in the history list and the person is told when it is ready. */
+  background: z.boolean().optional(),
 });
 
 const jobDto = (j: any) => ({
@@ -56,11 +59,16 @@ const tenantTz = (tx: Tx) => tx.one<{ timezone: string }>('SELECT timezone FROM 
 /** The staging half of ingestion (stage -> diff -> quality audit), factored out so a connector's historical backfill
  * (Integration Station) can stage a pull exactly like a human's CSV upload, review included, instead of writing
  * interval_history directly. `p`/`req` carry through to the audit log same as the HTTP path. */
-export async function stageImport(p: Principal, req: import('express').Request | null, b: z.infer<typeof Upload>) {
+function precheck(b: z.infer<typeof Upload>): number {
   if (!(INTERVAL_TYPES as readonly string[]).includes(b.dataType)) throw new HttpError(501, 'NOT_IMPLEMENTED', `${b.dataType} imports arrive with the workforce module. Interval history (HISTORICAL_VOLUME, HISTORICAL_AHT, ACTUALS) is available now.`);
   const bytes = Buffer.byteLength(b.csv);
   if (bytes > MAX_IMPORT_BYTES) throw new HttpError(413, 'TOO_LARGE', 'File exceeds 50MB; split it into several files');
   if (b.timeZone !== undefined && !validZone(b.timeZone)) throw bad(`'${b.timeZone}' is not a time zone we know. Pick one from the list (for example Africa/Nairobi).`);
+  return bytes;
+}
+
+export async function stageImport(p: Principal, req: import('express').Request | null, b: z.infer<typeof Upload>, existingId?: string) {
+  const bytes = precheck(b);
   const matrix = parseCsv(b.csv);
   if (matrix.length < 2) throw bad('The file has a header but no data rows');
   if (matrix.length > 1_000_001) throw bad('More than 1,000,000 rows; split the file');
@@ -70,10 +78,14 @@ export async function stageImport(p: Principal, req: import('express').Request |
     const queues = await tx.q<QueueRef>('SELECT id, name, code, aht_default, aliases, channel FROM queues WHERE tenant_id = :t');
     const orgZone = await tenantTz(tx);
     const norm = normalise(matrix, { queue: b.queueId, intervalMin: b.intervalMinutes, dateFormat: b.dateFormat as DateFormat, queues, fileZone: b.timeZone ?? null, targetZone: orgZone });
-    const j = await tx.one<any>(
-      `INSERT INTO import_jobs (tenant_id, data_type, file_name, file_size_kb, status, total_records, options, created_by)
-       VALUES (:t, $1, $2, $3, 'VALIDATING', $4, $5, $6) RETURNING id`,
-      [b.dataType, b.fileName, Math.ceil(bytes / 1024), norm.rowsRead, JSON.stringify({ queueId: b.queueId, intervalMinutes: b.intervalMinutes, dateFormat: b.dateFormat, timeZone: b.timeZone ?? null, orgZone, overwrite: b.overwrite }), p.name]);
+    const options = JSON.stringify({ queueId: b.queueId, intervalMinutes: b.intervalMinutes, dateFormat: b.dateFormat, timeZone: b.timeZone ?? null, orgZone, overwrite: b.overwrite, background: !!existingId || undefined });
+    const j = existingId
+      ? await tx.one<any>(`UPDATE import_jobs SET total_records = $2, options = $3 WHERE tenant_id = :t AND id = $1 AND status = 'VALIDATING' RETURNING id`, [existingId, norm.rowsRead, options])
+      : await tx.one<any>(
+        `INSERT INTO import_jobs (tenant_id, data_type, file_name, file_size_kb, status, total_records, options, created_by)
+         VALUES (:t, $1, $2, $3, 'VALIDATING', $4, $5, $6) RETURNING id`,
+        [b.dataType, b.fileName, Math.ceil(bytes / 1024), norm.rowsRead, options, p.name]);
+    if (!j) throw conflict('This import was discarded while it was being checked.');
     const id = j!.id as string;
 
     // stage rows: valid rows, then the (capped) error rows so the planner can see exactly what was rejected
@@ -96,7 +108,7 @@ export async function stageImport(p: Principal, req: import('express').Request |
     // and a self-join with a LEFT JOIN can then choose a plan that never finishes on a large file)
     await tx.exec(`UPDATE import_rows SET action = 'NEW' WHERE job_id = $1 AND row_status <> 'ERROR'`, [id]);
     await tx.exec(
-      `UPDATE import_rows r SET action = CASE WHEN h.volume = r.volume AND h.aht_sec = r.aht_sec AND h.abandoned = r.abandoned THEN 'UNCHANGED' ELSE 'UPDATE' END
+      `UPDATE import_rows r SET action = CASE WHEN h.volume = r.volume AND h.aht_sec = r.aht_sec AND (r.abandoned IS NULL OR h.abandoned IS NOT DISTINCT FROM r.abandoned) THEN 'UNCHANGED' ELSE 'UPDATE' END
        FROM interval_history h WHERE r.job_id = $1 AND r.row_status <> 'ERROR' AND h.queue_id = r.queue_id AND h.day = r.day AND h.slot = r.slot`, [id]);
 
     const quality = await qualityAudit(tx, id, queues, norm.channelNotes, b.timeZone && b.timeZone !== orgZone ? { from: b.timeZone, to: orgZone } : null);
@@ -119,9 +131,33 @@ export async function stageImport(p: Principal, req: import('express').Request |
   return jobDto(job);
 }
 
+const plainError = (e: unknown) => (e instanceof HttpError ? e.message : 'Something went wrong while processing the file. Try again, or split it into smaller files.');
+async function tell(p: Principal, title: string, body: string, jobId: string) {
+  if (!p.userId) return;
+  await withTenant(p.tenantId, (tx) => notify(tx, [p.userId], { kind: 'INFO', title, body, data: { jobId } })).catch((e) => console.error('[import] could not notify', e));
+}
+/** Checks the file after the answer has gone back. The staging is one transaction: it either all happens or the job says why not. */
+async function stageInBackground(p: Principal, req: import('express').Request, b: z.infer<typeof Upload>, id: string) {
+  try {
+    const job = await stageImport(p, req, b, id);
+    await tell(p, job.status === 'READY' ? 'Your file is ready to review' : 'Your file could not be imported', `${b.fileName}: ${job.validRecords + job.warningRecords} rows can be saved, ${job.errorRecords} rejected.`, id);
+  } catch (e) {
+    console.error('[import] staging failed', e);
+    const empty = { columns: [], diff: { new: 0, updated: 0, unchanged: 0 }, perQueue: [], quality: { score: 0, issues: [] }, error: plainError(e) };
+    await withTenant(p.tenantId, (tx) => tx.exec(`UPDATE import_jobs SET status = 'FAILED', summary = $2 WHERE tenant_id = :t AND id = $1`, [id, JSON.stringify(empty)])).catch(() => undefined);
+    await tell(p, 'Your file could not be imported', `${b.fileName}: ${plainError(e)}`, id);
+  }
+}
+
 ingestion.post('/imports', requires('data:import'), async (req, res) => {
   const p = me(req), b = parse(Upload, req.body);
-  res.status(201).json(await stageImport(p, req, b));
+  if (!b.background) return void res.status(201).json(await stageImport(p, req, b));
+  const bytes = precheck(b);
+  const job = await withTenant(p.tenantId, (tx) => tx.one<any>(
+    `INSERT INTO import_jobs (tenant_id, data_type, file_name, file_size_kb, status, total_records, options, created_by)
+     VALUES (:t, $1, $2, $3, 'VALIDATING', 0, $4, $5) RETURNING *`, [b.dataType, b.fileName, Math.ceil(bytes / 1024), JSON.stringify({ background: true, startedAt: new Date().toISOString() }), p.name]));
+  res.status(202).json(jobDto(job));
+  setImmediate(() => void stageInBackground(p, req, b, job!.id));
 });
 
 /** Reads the start of a file and says what its settings probably are, so the upload screen can pre-fill them. Writes nothing. */
@@ -194,7 +230,15 @@ async function qualityAudit(tx: Tx, jobId: string, queues: QueueRef[], channelNo
 
 // ---------------------------------------------------------------- review
 
+/** A background job cut off by a restart would otherwise show as working for ever. Its transaction rolled back, so live data is untouched. */
+async function releaseStalled(tx: Tx) {
+  await tx.exec(`UPDATE import_jobs SET status = 'FAILED', summary = coalesce(summary, '{}'::jsonb) || '{"error":"The check was interrupted. Upload the file again."}'::jsonb
+                  WHERE tenant_id = :t AND status = 'VALIDATING' AND options->>'background' = 'true' AND (options->>'startedAt')::timestamptz < now() - interval '30 minutes'`);
+  await tx.exec(`UPDATE import_jobs SET status = 'READY' WHERE tenant_id = :t AND status = 'IMPORTING' AND (options->>'commitStartedAt')::timestamptz < now() - interval '30 minutes'`);
+}
+
 ingestion.get('/imports', requires('data:read'), async (req, res) => {
+  await withTenant(me(req).tenantId, releaseStalled);
   res.json((await withTenant(me(req).tenantId, (tx) => tx.q<any>('SELECT * FROM import_jobs WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 100'))).map(jobDto));
 });
 
@@ -228,15 +272,14 @@ ingestion.delete('/imports/:id', requires('data:import'), async (req, res) => {
 
 // ---------------------------------------------------------------- 4: atomic commit
 
-const Commit = z.object({ overwrite: z.boolean().optional() });
+const Commit = z.object({ overwrite: z.boolean().optional(), background: z.boolean().optional() });
 
-ingestion.post('/imports/:id/commit', requires('data:import'), async (req, res) => {
-  const p = me(req), id = String(req.params.id), cb = parse(Commit, req.body ?? {});
+export async function commitImport(p: Principal, req: import('express').Request | null, id: string, cb: z.infer<typeof Commit>, expected: 'READY' | 'IMPORTING') {
   const out = await withTenant(p.tenantId, async (tx) => {
     await tx.exec("SET LOCAL statement_timeout = '240s'");
     const j = await tx.one<any>('SELECT * FROM import_jobs WHERE tenant_id = :t AND id = $1 FOR UPDATE', [id]);
     if (!j) throw notFound('Import job');
-    if (j.status !== 'READY') throw conflict(`Only a job that passed validation can be committed (this one is ${j.status}).`);
+    if (j.status !== expected) throw conflict(`Only a job that passed validation can be committed (this one is ${j.status}).`);
     await tx.exec(`UPDATE import_jobs SET status = 'IMPORTING' WHERE tenant_id = :t AND id = $1`, [id]);
     // what to do with intervals that already have data: the choice made now, else the one made at upload, else replace (how it always was)
     const overwrite = cb.overwrite ?? (typeof j.options?.overwrite === 'boolean' ? j.options.overwrite : true);
@@ -257,7 +300,7 @@ ingestion.post('/imports/:id/commit', requires('data:import'), async (req, res) 
       `INSERT INTO interval_history (tenant_id, queue_id, day, slot, starts_at, volume, aht_sec, abandoned, source, import_job_id)
        SELECT :t, r.queue_id, r.day, r.slot, ((r.day::timestamp + make_interval(mins => r.slot * 15)) AT TIME ZONE $2), r.volume, r.aht_sec, r.abandoned, 'IMPORT', $1
        FROM import_rows r WHERE r.job_id = $1 AND r.row_status <> 'ERROR' AND r.action IN ('NEW','UPDATE')
-       ON CONFLICT (queue_id, day, slot) DO UPDATE SET volume = EXCLUDED.volume, aht_sec = EXCLUDED.aht_sec, abandoned = EXCLUDED.abandoned,
+       ON CONFLICT (queue_id, day, slot) DO UPDATE SET volume = EXCLUDED.volume, aht_sec = EXCLUDED.aht_sec, abandoned = coalesce(EXCLUDED.abandoned, interval_history.abandoned),
               starts_at = EXCLUDED.starts_at, source = 'IMPORT', import_job_id = EXCLUDED.import_job_id`, [id, tz]);
     const [c] = await tx.q<any>(
       `SELECT count(*) FILTER (WHERE action = 'NEW')::int AS created, count(*) FILTER (WHERE action = 'UPDATE')::int AS updated,
@@ -272,7 +315,24 @@ ingestion.post('/imports/:id/commit', requires('data:import'), async (req, res) 
   await dropCache(p.tenantId, 'holdout:*'); await dropCache(p.tenantId, 'aht:*');
   publish(p.tenantId, ['data', 'imported'], { jobId: id, by: p.name });
   learnFromNewData(p.tenantId);
-  res.json(jobDto(out));
+  return jobDto(out);
+}
+
+ingestion.post('/imports/:id/commit', requires('data:import'), async (req, res) => {
+  const p = me(req), id = String(req.params.id), cb = parse(Commit, req.body ?? {});
+  if (!cb.background) return void res.json(await commitImport(p, req, id, cb, 'READY'));
+  const job = await withTenant(p.tenantId, (tx) => tx.one<any>(
+    `UPDATE import_jobs SET status = 'IMPORTING', options = (coalesce(options, '{}'::jsonb) - 'commitError') || jsonb_build_object('commitStartedAt', now())
+      WHERE tenant_id = :t AND id = $1 AND status = 'READY' RETURNING *`, [id]));
+  if (!job) throw conflict('Only a job that passed validation can be committed.');
+  res.status(202).json(jobDto(job));
+  setImmediate(() => void commitImport(p, req, id, cb, 'IMPORTING')
+    .then((done) => tell(p, 'Your import is saved', `${done.fileName}: ${done.createdRecords} intervals added, ${done.updatedRecords} replaced.`, id))
+    .catch(async (e) => {
+      console.error('[import] commit failed', e);
+      await withTenant(p.tenantId, (tx) => tx.exec(`UPDATE import_jobs SET status = 'READY', options = coalesce(options, '{}'::jsonb) || jsonb_build_object('commitError', $2::text) WHERE tenant_id = :t AND id = $1 AND status = 'IMPORTING'`, [id, plainError(e)])).catch(() => undefined);
+      await tell(p, 'Your import was not saved', `${job.fileName}: ${plainError(e)}`, id);
+    }));
 });
 
 // ---------------------------------------------------------------- 5: rollback
@@ -345,26 +405,35 @@ ingestion.get('/import-template', (_req, res) => {
 const LiveRow = z.object({
   queue: z.string().optional(), queueId: z.string().optional(), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   slot: z.number().int().min(0).max(95).optional(), time: z.string().optional(),
-  volume: z.number().int().min(0), ahtSec: z.number().positive().optional(), abandoned: z.number().int().min(0).optional(),
+  volume: z.number().int().min(0), ahtSec: z.number().positive().optional(), abandoned: z.number().int().min(0).nullish(),
+  timeZone: z.string().min(1).max(64).optional(),
 });
-export const LiveRows = z.object({ rows: z.array(LiveRow).min(1).max(5000) });
+// timeZone: the zone the sender's days and times are in (for one row, or for the whole message). Without it, and without an offset on the time, they are taken as the organisation's own.
+export const LiveRows = z.object({ rows: z.array(LiveRow).min(1).max(5000), timeZone: z.string().min(1).max(64).optional() });
 
 export type FeedSource = 'API' | 'NATS';
 
 /** `record: false` is for connectors, which keep their own run history instead of counting as the direct feed.
  * `dryRun` checks the rows exactly as a real message would be checked, but saves nothing and leaves no receipt (the "send a test row" button). */
-export async function ingestLive(tenantId: string, input: z.infer<typeof LiveRows>['rows'], opts: { source?: FeedSource; dryRun?: boolean; record?: boolean } = {}): Promise<{ accepted: number; errors: { index: number; message: string }[] }> {
+export async function ingestLive(tenantId: string, input: z.infer<typeof LiveRows>['rows'], opts: { source?: FeedSource; dryRun?: boolean; record?: boolean; timeZone?: string } = {}): Promise<{ accepted: number; errors: { index: number; message: string }[] }> {
   return withTenant(tenantId, async (tx) => {
     const queues = await tx.q<QueueRef>('SELECT id, name, code, aht_default FROM queues WHERE tenant_id = :t');
     const errors: { index: number; message: string }[] = [];
-    const rows: { queueId: string; day: string; slot: number; volume: number; aht: number; ab: number }[] = [];
+    const rows: { queueId: string; day: string; slot: number; volume: number; aht: number; ab: number | null }[] = [];
+    const orgZone = await tenantTz(tx);
+    const movers = new Map<string, ReturnType<typeof slotMover>>();
+    const moverFor = (zone: string | null) => movers.get(zone ?? '') ?? movers.set(zone ?? '', slotMover(zone, orgZone)).get(zone ?? '')!;
     input.forEach((r, index) => {
       const ref = r.queueId ? queues.find((q) => q.id === r.queueId) : queues.find((q) => q.name.toLowerCase() === (r.queue ?? '').toLowerCase() || q.code.toLowerCase() === (r.queue ?? '').toLowerCase());
       if (!ref) return errors.push({ index, message: `Unknown queue '${r.queue ?? r.queueId}'` });
       let slot = r.slot;
       if (slot === undefined && r.time) { const m = /^(\d{1,2}):(\d{2})/.exec(r.time); if (m) slot = Math.floor((+m[1] * 60 + +m[2]) / 15); }
       if (slot === undefined || slot < 0 || slot > 95) return errors.push({ index, message: 'Give a slot (0-95) or a time like 09:15' });
-      rows.push({ queueId: ref.id, day: r.day, slot, volume: r.volume, aht: Math.round(r.ahtSec ?? ref.ahtDefault), ab: r.abandoned ?? 0 });
+      const zone = r.timeZone ?? opts.timeZone ?? null;
+      if (zone && !validZone(zone)) return errors.push({ index, message: `'${zone}' is not a time zone we know. Use a name such as UTC or Asia/Kolkata.` });
+      const offset = r.slot === undefined && r.time ? trailingOffset(r.time) : null;      // "09:15+05:30" or "09:15Z" says its own
+      const at = offset !== null ? moverFor(null).moveFromOffset(r.day, slot * 15, offset) : moverFor(zone).move(r.day, slot * 15);
+      rows.push({ queueId: ref.id, day: at.day, slot: at.slot, volume: r.volume, aht: Math.round(r.ahtSec ?? ref.ahtDefault), ab: r.abandoned ?? null });
     });
     if (!opts.dryRun && opts.record !== false) {
       await tx.exec(
@@ -373,13 +442,14 @@ export async function ingestLive(tenantId: string, input: z.infer<typeof LiveRow
       await tx.exec(`DELETE FROM feed_receipts WHERE tenant_id = :t AND received_at < now() - interval '30 days'`);
     }
     if (rows.length && !opts.dryRun) {
-      const tz = await tenantTz(tx);
+      // the last row for an interval wins (one statement cannot update the same row twice)
+      const last = [...new Map(rows.map((r) => [`${r.queueId}|${r.day}|${r.slot}`, r])).values()];
       await tx.exec(
         `INSERT INTO interval_history (tenant_id, queue_id, day, slot, starts_at, volume, aht_sec, abandoned, source)
          SELECT :t, x.q, x.d, x.s, ((x.d::timestamp + make_interval(mins => x.s * 15)) AT TIME ZONE $1), x.v, x.a, x.b, 'LIVE'
          FROM unnest($2::uuid[], $3::date[], $4::int[], $5::int[], $6::int[], $7::int[]) AS x(q, d, s, v, a, b)
-         ON CONFLICT (queue_id, day, slot) DO UPDATE SET volume = EXCLUDED.volume, aht_sec = EXCLUDED.aht_sec, abandoned = EXCLUDED.abandoned, source = 'LIVE'`,
-        [tz, rows.map((r) => r.queueId), rows.map((r) => r.day), rows.map((r) => r.slot), rows.map((r) => r.volume), rows.map((r) => r.aht), rows.map((r) => r.ab)]);
+         ON CONFLICT (queue_id, day, slot) DO UPDATE SET volume = EXCLUDED.volume, aht_sec = EXCLUDED.aht_sec, abandoned = coalesce(EXCLUDED.abandoned, interval_history.abandoned), source = 'LIVE'`,
+        [orgZone, last.map((r) => r.queueId), last.map((r) => r.day), last.map((r) => r.slot), last.map((r) => r.volume), last.map((r) => r.aht), last.map((r) => r.ab)]);
     }
     return { accepted: rows.length, errors };
   });
@@ -394,7 +464,7 @@ export async function recordFeedRejection(tenantId: string, source: FeedSource, 
 
 ingestion.post('/ingest', requires('data:import'), async (req, res) => {
   const p = me(req), b = parse(LiveRows, req.body);
-  const r = await ingestLive(p.tenantId, b.rows, { source: 'API' });
+  const r = await ingestLive(p.tenantId, b.rows, { source: 'API', timeZone: b.timeZone });
   if (r.accepted) { await dropCache(p.tenantId, 'holdout:*'); publish(p.tenantId, ['data', 'actuals'], { accepted: r.accepted }); learnFromNewData(p.tenantId); }
   res.json(r);
 });
@@ -404,15 +474,17 @@ ingestion.post('/ingest', requires('data:import'), async (req, res) => {
 /** Checks a message the way the live feed would, without saving anything. Lets whoever sets up the phone system confirm their message is right. */
 ingestion.post('/ingest/check', requires('data:import'), async (req, res) => {
   const p = me(req), b = parse(LiveRows, req.body);
-  res.json(await ingestLive(p.tenantId, b.rows, { dryRun: true }));
+  res.json(await ingestLive(p.tenantId, b.rows, { dryRun: true, timeZone: b.timeZone }));
 });
 
 const FeedSettings = z.object({ lateAfterMin: z.number().int().min(5).max(1440) });
 ingestion.put('/ingest/settings', requires('data:import'), async (req, res) => {
   const p = me(req), b = parse(FeedSettings, req.body);
-  await withTenant(p.tenantId, (tx) => tx.exec(
-    `INSERT INTO feed_settings (tenant_id, late_after_min, updated_by) VALUES (:t, $1, $2)
-     ON CONFLICT (tenant_id) DO UPDATE SET late_after_min = $1, updated_by = $2, updated_at = now()`, [b.lateAfterMin, p.name]));
+  await withTenant(p.tenantId, async (tx) => {
+    const set = [b.lateAfterMin, p.name];
+    if (!await tx.exec('UPDATE feed_settings SET late_after_min = $1, updated_by = $2, updated_at = now() WHERE tenant_id = :t', set))
+      await tx.exec('INSERT INTO feed_settings (tenant_id, late_after_min, updated_by) VALUES (:t, $1, $2)', set);
+  });
   res.json({ lateAfterMin: b.lateAfterMin });
 });
 

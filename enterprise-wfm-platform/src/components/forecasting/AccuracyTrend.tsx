@@ -13,6 +13,7 @@ import { CHART, LineChart } from './charts';
 import { Banner, Busy, Card, Pill, Seg, Table } from './ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Week = { weekStart: string; days: number; actual: number; forecast: number; wapeDaily: number; wape15: number; bias: number };
 type Trend = { queueId: string; name: string; weeks: Week[]; latest: Week | null; direction: 'IMPROVING' | 'STEADY' | 'WORSENING'; status: 'GOOD' | 'CHECK' | 'POOR' | 'NO_DATA'; consistentBias: 'HIGH' | 'LOW' | null; message: string };
 type Resp = { weekStart: number; weeks: number; limits: { good: number; poor: number; bias: number }; total: Trend; queues: Trend[] };
@@ -43,7 +44,7 @@ export const AccuracyTrend: React.FC = () => {
               { name: `Good below ${Math.round(t.limits.good * 100)}%`, color: CHART.success, kind: 'dashed', values: t.total.weeks.map(() => t.limits.good * 100) },
               { name: `Poor from ${Math.round(t.limits.poor * 100)}%`, color: CHART.bad, kind: 'dashed', values: t.total.weeks.map(() => t.limits.poor * 100) },
             ]}
-            tooltip={(i) => { const w = t.total.weeks[i]; return <div className="text-[#525252]">{tx("a.AccuracyTrend.weekOf")}{' '}{dayYear(w.weekStart)}{tx("a.AccuracyTrend.forecast")}{' '}<b className="font-mono text-[#171717]">{w.forecast.toLocaleString()}</b>{tx("a.AccuracyTrend.actual")}{' '}<b className="font-mono text-[#171717]">{w.actual.toLocaleString()}</b> ({lean(w.bias)})</div>; }}
+            tooltip={(i) => { const w = t.total.weeks[i]; return <div className="text-[#525252]">{tx("a.AccuracyTrend.weekOf")}{' '}{dayYear(w.weekStart)}{tx("a.AccuracyTrend.forecast")}{' '}<b className="font-mono text-[#171717]">{w.forecast.toLocaleString(loc())}</b>{tx("a.AccuracyTrend.actual")}{' '}<b className="font-mono text-[#171717]">{w.actual.toLocaleString(loc())}</b> ({lean(w.bias)})</div>; }}
           />}
           <Table head={['Queue', 'Latest week', 'Daily miss, latest week', '15-min miss, latest week', 'Over / under', 'Trend', 'State']} right={[2, 3, 4]}>
             {[t.total, ...t.queues].map((q) => (

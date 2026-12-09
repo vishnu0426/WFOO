@@ -13,6 +13,7 @@ import { Banner, Btn, Pill, Select } from '../forecasting/ui';
 import { applyBrush, brushProblem, copyWeek, DAY_NAMES, daySummary, describeBrush, rectangle, sameWeek, type Brush, type DayState, type Win } from './availabilityRules';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Person = { id: string; name: string; employeeNumber: string; teamName: string | null; timezone?: string | null; windows: (Win & { id?: string })[]; dated: number };
 type Grid = { total: number; people: Person[] };
 const PAGE = 100;
@@ -102,8 +103,8 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-[12px] font-semibold w-56">{tx("a.AvailabilityGrid.team")}<Select aria-label={tx("a.AvailabilityGrid.team")} disabled={dirty > 0} value={teamId ?? ''} onChange={(e) => { setTeamId(e.target.value); setOffset(0); }}><option value="">{tx("a.AvailabilityGrid.everyone")}</option>{teams.data?.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.memberCount})</option>)}</Select></label>
         {Array.isArray(groups) && groups.length > 0 && <label className="text-[12px] font-semibold w-52">{tx("a.AvailabilityGrid.wfmGroup")}<Select aria-label={tx("a.AvailabilityGrid.wfmGroup")} disabled={dirty > 0} value={groupId} onChange={(e) => { setGroupId(e.target.value); setOffset(0); }}><option value="">{tx("a.AvailabilityGrid.anyGroup")}</option>{groups.map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></label>}
-        <label className="text-[12px] font-semibold w-52">{tx("a.AvailabilityGrid.findAPerson")}<input aria-label={tx("a.AvailabilityGrid.findAPerson")} disabled={dirty > 0} className="mt-1 block w-full rounded-md border border-[#E5E5E0] px-2.5 py-2 text-[13px] font-normal" placeholder={tx("a.AvailabilityGrid.nameOrNumber")} value={find} onChange={(e) => { setFind(e.target.value); setOffset(0); }} /></label>
-        <div className="ms-auto text-[12px] text-[#6B6B6B]">{grid.data ? `${grid.data.total.toLocaleString('en-US')} ${grid.data.total === 1 ? 'person' : 'people'}` : ''}{grid.data && people.length ? ` · ${people.length - empty} of ${people.length} shown have availability entered` : ''}</div>
+        <label className="text-[12px] font-semibold w-52">{tx("a.AvailabilityGrid.findAPerson")}<input aria-label={tx("a.AvailabilityGrid.findAPerson")} disabled={dirty > 0} className="block w-full h-9 rounded-md border border-[#E5E5E0] px-2.5 text-[13px] font-normal" placeholder={tx("a.AvailabilityGrid.nameOrNumber")} value={find} onChange={(e) => { setFind(e.target.value); setOffset(0); }} /></label>
+        <div className="ms-auto text-[12px] text-[#6B6B6B]">{grid.data ? `${grid.data.total.toLocaleString(loc('en-US'))} ${grid.data.total === 1 ? 'person' : 'people'}` : ''}{grid.data && people.length ? ` · ${people.length - empty} of ${people.length} shown have availability entered` : ''}</div>
       </div>
 
       {canWrite && (
@@ -203,7 +204,7 @@ export const AvailabilityGrid: React.FC<{ onOpenDetail: (employeeId: string) => 
         {([['ANY', tx("a.AvailabilityGrid.anyTime")], ['AVAILABLE', tx("a.AvailabilityGrid.onlyTheseHours")], ['PREFERRED', tx("a.AvailabilityGrid.prefers")], ['OFF', tx("a.AvailabilityGrid.off")], ['BLOCKED', tx("a.AvailabilityGrid.notTheseHours")], ['MIXED', tx("a.AvailabilityGrid.severalRules")]] as [DayState, string][]).map(([s, l]) => <span key={s} className="flex items-center gap-1.5"><span className={`inline-block w-4 h-4 rounded border border-[#E5E5E0] ${CELL[s].split(' ').filter((c) => c.startsWith('bg-')).join(' ')}`} />{l}</span>)}
       </div>
       {(grid.data?.total ?? 0) > PAGE && (
-        <div className="flex items-center gap-2 text-[12px]"><Btn disabled={offset === 0 || dirty > 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{tx("a.AvailabilityGrid.previous", { PAGE })}</Btn><Btn disabled={offset + PAGE >= (grid.data?.total ?? 0) || dirty > 0} onClick={() => setOffset(offset + PAGE)}>{tx("a.AvailabilityGrid.next", { PAGE })}</Btn><span className="text-[#6B6B6B]">{offset + 1}–{Math.min(offset + PAGE, grid.data!.total)} of {grid.data!.total.toLocaleString('en-US')}</span></div>
+        <div className="flex items-center gap-2 text-[12px]"><Btn disabled={offset === 0 || dirty > 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{tx("a.AvailabilityGrid.previous", { PAGE })}</Btn><Btn disabled={offset + PAGE >= (grid.data?.total ?? 0) || dirty > 0} onClick={() => setOffset(offset + PAGE)}>{tx("a.AvailabilityGrid.next", { PAGE })}</Btn><span className="text-[#6B6B6B]">{offset + 1}–{Math.min(offset + PAGE, grid.data!.total)} of {grid.data!.total.toLocaleString(loc('en-US'))}</span></div>
       )}
       <Pill tone="neutral">{tx("a.AvailabilityGrid.windowsThatApplyOnlyBetween")}</Pill>
     </div>

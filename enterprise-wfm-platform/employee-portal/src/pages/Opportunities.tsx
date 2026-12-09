@@ -5,8 +5,9 @@ import { Bid, BidPattern, Offer } from '../types';
 import { useLoad, Banner, Btn, Busy, Card, Empty, Pill, hm, dayLabel } from '../ui';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 const OFFER_STATUS: Record<string, string> = { INVITED: 'Waiting for your answer', QUEUED: 'On the waiting list', ACCEPTED: 'You accepted', DECLINED: 'You declined' };
-const dayFull = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayFull = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-GB'), { weekday: 'short', day: 'numeric', month: 'short' });
 
 const OfferCard: React.FC<{ o: Offer; onDone: () => void }> = ({ o, onDone }) => {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
@@ -27,7 +28,7 @@ const OfferCard: React.FC<{ o: Offer; onDone: () => void }> = ({ o, onDone }) =>
 };
 
 const METHOD_TEXT: Record<string, string> = { SENIORITY: 'seniority', LOTTERY: 'a lottery' };
-const closesText = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null);
+const closesText = (iso: string | null) => (iso ? new Date(iso).toLocaleString(loc(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null);
 
 const PatternInfo: React.FC<{ p: BidPattern }> = ({ p }) => (
   <div className="space-y-0.5 min-w-0">

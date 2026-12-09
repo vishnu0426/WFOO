@@ -162,12 +162,20 @@ export const RtaMappingPanel: React.FC = () => {
       )}
       {map.error && <Banner kind="err">{map.error}</Banner>}
       {map.data === null ? (map.error ? <LoadFailed what="the state mappings" error={map.error} reload={map.reload} /> : <Waiting what="the state mappings" shape="table" reload={map.reload} />) : map.data.length === 0 && !f ? <Empty title={tx("a.RtaMappingPanel.noStateMappingsYet")}>{tx("a.RtaMappingPanel.addOneForEachState")}</Empty> : (
-        <Table head={['State', 'Reason code', 'Counts as', '']}>
+        <Table head={['State', 'Reason code', 'Counts as', ''].map((h) => <div key={h} className="text-start">{h}</div>)}>
           {map.data?.map((m) => (
             <tr key={m.id}>
               <td className="p-3 font-semibold">{m.state}</td>
               <td className="p-3">{m.reason || <span className="text-[#6B6B6B]">{tx("a.RtaMappingPanel.any")}</span>}</td>
-              <td className="p-3">{m.activityId ? m.activityName : <Pill>{tx("a.RtaMappingPanel.notWorking")}</Pill>}</td>
+              <td className="p-3">
+                {/* the activity's own colour, as on the Timeline; a hollow ring for not working */}
+                <span className="inline-flex items-center gap-2">
+                  {m.activityId
+                    ? <span aria-hidden="true" className="w-3 h-3 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: acts.data?.find((a) => a.id === m.activityId)?.color ?? '#C9C9C2' }} />
+                    : <span aria-hidden="true" className="w-3 h-3 shrink-0 rounded-full border-2 border-[#9C9C94]" />}
+                  {m.activityId ? m.activityName : <Pill>{tx("a.RtaMappingPanel.notWorking")}</Pill>}
+                </span>
+              </td>
               <td className="p-3 text-end whitespace-nowrap">{w && <><button className="text-[12px] underline me-3" onClick={() => { setError(''); setF({ id: m.id, state: m.state, reason: m.reason, activityId: m.activityId ?? '' }); }}>{tx("a.RtaMappingPanel.edit")}</button><button aria-label={tx("a.RtaMappingPanel.removeMapping")} className="text-[#6B6B6B] hover:text-[#BC3F3F]" onClick={() => del(m)}><Trash2 className="w-4 h-4 inline" /></button></>}</td>
             </tr>
           ))}

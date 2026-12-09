@@ -13,13 +13,14 @@ import { Grid } from '../forecasting/Grid';
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select } from '../forecasting/ui';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type EventRow = { id: string; groupName: string | null; siteId: string | null; siteName: string | null; name: string; kind: string; startDay: string; endDay: string };
 type Country = { code: string; name: string };
 type SiteLite = { id: string; name: string; country: string; status: string };
 type Preview = { name: string; startDay: string; endDay: string; exists: boolean };
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 export const WorkCalendarPanel: React.FC = () => {
   const { can, session } = useForecast();

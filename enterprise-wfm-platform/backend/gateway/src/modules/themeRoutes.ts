@@ -8,7 +8,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { raw, withTenant } from '../db.ts';
-import { me, permissionsFor, requires } from '../auth.ts';
+import { me, requires, permsOf } from '../auth.ts';
 import { audit } from '../audit.ts';
 import { bad, HttpError, parse } from '../http.ts';
 import { checkBrand, effectiveTheme, FONT_IDS, FONTS, MODE_IDS, MODES, PRESETS, SIZE_IDS, SIZES, type Effective, type Theme } from './theme.ts';
@@ -42,7 +42,7 @@ export async function effectiveFor(orgId: string): Promise<{ effective: Effectiv
 themeRoutes.get('/theme', async (req, res) => {
   const p = me(req);
   const [o, platform] = await Promise.all([loadOrg(p.tenantId), getPlatformTheme()]);
-  const mayEdit = (await permissionsFor(p.tenantId, p.role)).has('config:write') && !p.groupScope;
+  const mayEdit = (await permsOf(p)).has('config:write') && !p.groupScope;
   res.json({
     effective: effectiveTheme(o.saved, platform, o.locked), saved: o.saved, platformDefault: { brand: platform.brand ?? null, font: platform.font ?? null, preset: platform.preset ?? null, mode: platform.mode ?? null, textSize: platform.textSize ?? null, language: platform.language ?? null },
     locked: o.locked, lockedBy: o.locked ? o.lockedBy : null, lockedAt: o.locked ? o.lockedAt : null, logo: o.logo,

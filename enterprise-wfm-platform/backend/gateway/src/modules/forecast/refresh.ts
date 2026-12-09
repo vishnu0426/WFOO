@@ -23,7 +23,7 @@ const systemPrincipal = (tenantId: string): Principal => ({ userId: null as unkn
 
 /** Everyone who can approve forecasts, who is told how a run went. */
 async function approvers(tx: any): Promise<string[]> {
-  return (await tx.q(`SELECT u.id FROM users u WHERE u.tenant_id = :t AND u.status = 'ACTIVE' AND u.role IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'forecast:approve')`)).map((r: any) => r.id as string);
+  return (await tx.q(`SELECT u.id FROM users u WHERE u.tenant_id = :t AND u.status = 'ACTIVE' AND coalesce(u.custom_role, u.role) IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'forecast:approve')`)).map((r: any) => r.id as string);
 }
 
 /** Record that a run has started. Refuses when one is already running for this schedule. */

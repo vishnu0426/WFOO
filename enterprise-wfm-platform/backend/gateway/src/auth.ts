@@ -26,6 +26,8 @@ export const PERMISSION_TO_MODULE: Record<string, string> = {
   'intraday:read': 'INTRADAY',
   'intraday:act': 'INTRADAY',
   'self:use': 'EMPLOYEE_SELF_SERVICE',
+  'report:build': 'REPORTING',           // ready reports are for everyone; the builder and BI access are the licensed parts
+  'report:bi': 'REPORTING',
 };
 
 export async function getTenantEnabledModules(tenantId: string): Promise<string[]> {
@@ -42,7 +44,7 @@ export async function getTenantEnabledModules(tenantId: string): Promise<string[
 export const ROLES = ['WFM_ADMIN', 'WFM_MANAGER', 'FORECAST_PLANNER', 'SCHEDULER', 'SUPERVISOR_RTA', 'ANALYST', 'AGENT'] as const;
 export type Role = (typeof ROLES)[number];
 
-export interface Principal { userId: string; tenantId: string; workspaceId: string; role: Role; name: string; username: string; jti: string; /** signed in with a temporary password: only changing it is allowed until they do */ mustChangePassword?: boolean; /** the organisation requires two-step sign-in and this person has not set it up: only the set-up screen is open until they do */ mfaSetupRequired?: boolean; /** an API key, not a person: it holds exactly these permissions and nothing its role would give */ scopes?: string[]; apiKey?: boolean; /** the WFM groups at the sites and regions this person is limited to; absent for someone who sees the whole organisation */ groupScope?: string[] }
+export interface Principal { userId: string; tenantId: string; workspaceId: string; role: Role; /** a custom role's code, when the person has one: it decides their permissions, `role` stays the built-in base */ permRole?: string; name: string; username: string; jti: string; /** signed in with a temporary password: only changing it is allowed until they do */ mustChangePassword?: boolean; /** the organisation requires two-step sign-in and this person has not set it up: only the set-up screen is open until they do */ mfaSetupRequired?: boolean; /** an API key, not a person: it holds exactly these permissions and nothing its role would give */ scopes?: string[]; apiKey?: boolean; /** the WFM groups at the sites and regions this person is limited to; absent for someone who sees the whole organisation */ groupScope?: string[] }
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -56,21 +58,22 @@ const ALL = [
   'forecast:read', 'forecast:create', 'forecast:adjust', 'forecast:submit', 'forecast:approve', 'forecast:publish', 'forecast:delete',
   'workforce:read', 'workforce:write', 'schedule:read', 'schedule:generate', 'schedule:edit', 'schedule:approve', 'schedule:publish',
   'intraday:read', 'intraday:act', 'audit:read', 'users:read', 'users:write', 'self:use', 'requests:approve',
+  'report:read', 'report:build', 'report:share', 'report:schedule', 'report:manage', 'report:bi', 'pay:read',
   'organization:read', 'organization:write', 'workspace:read', 'workspace:create', 'workspace:write', 'workspace:members',
 ] as const;
 export type Permission = (typeof ALL)[number];
 export const ALL_PERMISSIONS: readonly string[] = ALL;
 
-const readOnly = ALL.filter((p) => p.endsWith(':read'));
+const readOnly = ALL.filter((p) => p.endsWith(':read') && p !== 'pay:read');   // pay is never part of "may look at everything"
 
 /** Approval and publishing are separate from creating and editing, so they can be given to different people. */
 export const DEFAULT_PERMISSIONS: Record<Role, readonly string[]> = {
   WFM_ADMIN: ALL,
   WFM_MANAGER: ALL.filter((p) => p !== 'users:write'),
-  FORECAST_PLANNER: ['config:read', 'data:read', 'data:import', 'forecast:read', 'forecast:create', 'forecast:adjust', 'forecast:submit', 'workforce:read', 'schedule:read', 'intraday:read', 'self:use'],
-  SCHEDULER: ['config:read', 'data:read', 'forecast:read', 'workforce:read', 'workforce:write', 'schedule:read', 'schedule:generate', 'schedule:edit', 'schedule:publish', 'intraday:read', 'self:use'],
-  SUPERVISOR_RTA: ['config:read', 'data:read', 'forecast:read', 'workforce:read', 'schedule:read', 'intraday:read', 'intraday:act', 'self:use', 'requests:approve'],
-  ANALYST: [...new Set([...readOnly, 'audit:read', 'self:use'])],
+  FORECAST_PLANNER: ['config:read', 'data:read', 'data:import', 'forecast:read', 'forecast:create', 'forecast:adjust', 'forecast:submit', 'workforce:read', 'schedule:read', 'intraday:read', 'self:use', 'report:read', 'report:build'],
+  SCHEDULER: ['config:read', 'data:read', 'forecast:read', 'workforce:read', 'workforce:write', 'schedule:read', 'schedule:generate', 'schedule:edit', 'schedule:publish', 'intraday:read', 'self:use', 'report:read', 'report:build'],
+  SUPERVISOR_RTA: ['config:read', 'data:read', 'forecast:read', 'workforce:read', 'schedule:read', 'intraday:read', 'intraday:act', 'self:use', 'requests:approve', 'report:read', 'report:build'],
+  ANALYST: [...new Set([...readOnly, 'audit:read', 'self:use', 'report:build'])],
   AGENT: ['self:use'],
 };
 
@@ -107,15 +110,15 @@ export async function principalFromToken(token: string): Promise<Principal> {
   const workspaceId = typeof d.wid === 'string' && d.wid ? d.wid : await resolveDefaultWorkspaceId(d.tid);
   // a token outlives the account it was issued to: look at the account itself (a few seconds of cache) so disabling someone, changing
   // their role or making them choose a new password takes effect on the session they already have
-  const st = await cached<{ status: string; role: Role; mcp: boolean; roles: Record<string, Role>; mfaNeeded: boolean } | null>(key(String(d.tid), 'userstate', String(d.sub)), 5, () =>
+  const st = await cached<{ status: string; role: Role; customRole: string | null; mcp: boolean; roles: Record<string, Role>; mfaNeeded: boolean } | null>(key(String(d.tid), 'userstate', String(d.sub)), 5, () =>
     withTenant(String(d.tid), (tx) => tx.one<any>(
-      `SELECT u.status, u.role, u.must_change_password AS mcp,
-              (coalesce((SELECT t.require_mfa FROM tenants t WHERE t.id = u.tenant_id), false) AND NOT u.totp_enabled AND u.role <> 'AGENT'
+      `SELECT u.status, u.role, u.custom_role, u.must_change_password AS mcp,
+              (coalesce((SELECT t.require_mfa FROM tenants t WHERE t.id = u.tenant_id), false) AND NOT u.mfa_on AND u.role <> 'AGENT'
                 AND NOT coalesce((SELECT s.enabled AND NOT s.password_login FROM sso_providers s WHERE s.tenant_id = u.tenant_id), false)) AS mfa_needed,
               coalesce((SELECT jsonb_object_agg(m.workspace_id::text, m.role) FROM workspace_members m WHERE m.tenant_id = u.tenant_id AND m.user_id = u.id AND m.status = 'ACTIVE'), '{}'::jsonb) AS roles
        FROM users u WHERE u.tenant_id = :t AND u.id = $1`, [String(d.sub)])));
   if (!st || st.status !== 'ACTIVE') throw new HttpError(401, 'UNAUTHENTICATED', 'Session ended');
-  return { userId: String(d.sub), tenantId: d.tid, workspaceId, role: st.roles?.[workspaceId] ?? st.role, name: d.name, username: d.username, jti: String(d.jti), mustChangePassword: st.mcp === true, mfaSetupRequired: st.mfaNeeded === true };
+  return { userId: String(d.sub), tenantId: d.tid, workspaceId, role: st.roles?.[workspaceId] ?? st.role, ...(st.customRole ? { permRole: st.customRole } : {}), name: d.name, username: d.username, jti: String(d.jti), mustChangePassword: st.mcp === true, mfaSetupRequired: st.mfaNeeded === true };
 }
 
 /** The WFM groups a person may see, from the regions and sites they are limited to; undefined when they are not limited. A few seconds of cache, dropped when the limits change. */
@@ -150,7 +153,10 @@ export async function revokeToken(p: Principal): Promise<void> {
   await redis.set(`wfm:denied:${p.jti}`, '1', 'EX', 12 * 3600).catch(() => {});
 }
 
-export async function permissionsFor(tenantId: string, role: Role): Promise<Set<string>> {
+/** What this caller holds: an API key's own scopes, else the permissions of their custom role or, without one, of their built-in role. */
+export const permsOf = async (p: Principal): Promise<Set<string>> => (p.scopes ? new Set(p.scopes) : permissionsFor(p.tenantId, p.permRole ?? p.role));
+
+export async function permissionsFor(tenantId: string, role: string): Promise<Set<string>> {
   const list = await cached<string[]>(key(tenantId, 'perms', role), 600, async () => {
     const rawPerms = await withTenant(tenantId, async (tx) =>
       (await tx.q<{ permission: string }>('SELECT permission FROM role_permissions WHERE tenant_id = :t AND role = $1', [role])).map((r) => r.permission)
@@ -177,7 +183,7 @@ export const requires = (...perms: Permission[]) => async (req: Request, _res: R
   try {
     const p = req.principal;
     if (!p) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in required');
-    const have = p.scopes ? new Set(p.scopes) : await permissionsFor(p.tenantId, p.role);
+    const have = await permsOf(p);
     const missing = perms.filter((x) => !have.has(x));
     if (missing.length) throw new HttpError(403, 'FORBIDDEN', `Your role (${p.role}) is not allowed to do this (needs ${missing.join(', ')}).`, { missing });
     next();
@@ -189,7 +195,7 @@ export const requiresAny = (...perms: Permission[]) => async (req: Request, _res
   try {
     const p = req.principal;
     if (!p) throw new HttpError(401, "UNAUTHENTICATED", "Sign in required");
-    const have = p.scopes ? new Set(p.scopes) : await permissionsFor(p.tenantId, p.role);
+    const have = await permsOf(p);
     if (!perms.some((x) => have.has(x))) throw new HttpError(403, "FORBIDDEN", `Your role (${p.role}) is not allowed to do this (needs one of ${perms.join(", ")}).`, { anyOf: perms });
     next();
   } catch (e) { next(e); }

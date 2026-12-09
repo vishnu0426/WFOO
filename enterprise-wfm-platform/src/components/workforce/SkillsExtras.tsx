@@ -8,6 +8,7 @@ import { Banner, Pill } from '../forecasting/ui';
 import { Confirm } from '../configuration/groups/shared';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 export type SkillRow = {
   id: string; name: string; code: string; category: string; type: string; requiresCertification: boolean; holders: number;
   activeHolders?: number; levels?: number[]; requiredBy?: { groupId: string; groupName: string; minProficiency: number; qualified: number }[];
@@ -74,12 +75,12 @@ export const DeleteSkillDialog: React.FC<{ skill: SkillRow; onCancel: () => void
   const total = who?.total ?? skill.holders;
   const go = async () => {
     setBusy(true); setError('');
-    try { await api(`/workforce/skills/${skill.id}`, { method: 'DELETE' }); onDeleted(`Skill “${skill.name}” deleted${total ? ` and removed from ${total.toLocaleString('en-US')} ${total === 1 ? 'person' : 'people'}` : ''}.`); }
+    try { await api(`/workforce/skills/${skill.id}`, { method: 'DELETE' }); onDeleted(`Skill “${skill.name}” deleted${total ? ` and removed from ${total.toLocaleString(loc('en-US'))} ${total === 1 ? 'person' : 'people'}` : ''}.`); }
     catch (e: any) { setError(e.message); setBusy(false); }
   };
   return (
     <Confirm title={tr("a.SkillsExtras.deleteTheSkill", { name: skill.name })} danger busy={busy} disabled={!who} error={error} confirmLabel={tr("a.SkillsExtras.deleteSkill")} onCancel={onCancel} onConfirm={go}>
-      {!who ? <p>{tr("a.SkillsExtras.checkingWhoHasIt")}</p> : total === 0 ? <p>{tr("a.SkillsExtras.nobodyHasThisSkill")}</p> : <p>{tr("a.SkillsExtras.itWillBeRemovedFrom")}{' '}<b>{total.toLocaleString('en-US')} {total === 1 ? 'person' : 'people'}</b>: {who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString('en-US')} more` : ''}.</p>}
+      {!who ? <p>{tr("a.SkillsExtras.checkingWhoHasIt")}</p> : total === 0 ? <p>{tr("a.SkillsExtras.nobodyHasThisSkill")}</p> : <p>{tr("a.SkillsExtras.itWillBeRemovedFrom")}{' '}<b>{total.toLocaleString(loc('en-US'))} {total === 1 ? 'person' : 'people'}</b>: {who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString(loc('en-US'))} more` : ''}.</p>}
       {(skill.requiredBy?.length ?? 0) > 0 && <Banner kind="warn">{skill.requiredBy!.length === 1 ? tr("a.SkillsExtras.aWfmGroupRequires") : `${skill.requiredBy!.length} WFM groups require`}{' '}{tr("a.SkillsExtras.thisSkill")}{skill.requiredBy!.map((g) => g.groupName).join(', ')}{tr("a.SkillsExtras.thatRequirementIsRemovedToo")}</Banner>}
       <p className="text-[12px]">{tr("a.SkillsExtras.thisCannotBeUndoneThe")}</p>
     </Confirm>
@@ -157,7 +158,7 @@ export const FixSkillDialog: React.FC<{ skill: SkillRow; onClose: () => void; on
                 <>
                   <p>{tr("a.SkillsExtras.theyHaveAtLevelOr", { name: skill.name, minProficiency: fix.group.minProficiency, name2: fix.group.name })}</p>
                   <PickList label={tr("a.SkillsExtras.peopleWhoCanBeAdded")} rows={fix.addToGroup.people.map((p) => ({ id: p.id, label: p.name, note: `level ${p.level}${p.homeGroup ? ` · ${p.homeGroup}` : ''}` }))} set={add} put={setAdd} />
-                  {fix.addToGroup.total > fix.addToGroup.people.length && <p className="text-[12px]">{tr("a.SkillsExtras.showingOf", { length: fix.addToGroup.people.length })}{' '}{fix.addToGroup.total.toLocaleString('en-US')}.</p>}
+                  {fix.addToGroup.total > fix.addToGroup.people.length && <p className="text-[12px]">{tr("a.SkillsExtras.showingOf", { length: fix.addToGroup.people.length })}{' '}{fix.addToGroup.total.toLocaleString(loc('en-US'))}.</p>}
                   <button className={btn} disabled={!ok || add.size === 0 || !!busy} onClick={() => run('add')}>{busy === 'add' ? tr("a.SkillsExtras.adding") : `Add ${add.size} ${add.size === 1 ? 'person' : 'people'} to ${fix.group.name}`}</button>
                 </>
               )}
@@ -168,7 +169,7 @@ export const FixSkillDialog: React.FC<{ skill: SkillRow; onClose: () => void; on
                 <>
                   <p>{tr("a.SkillsExtras.tickThePeopleWhoCan", { name: skill.name })}</p>
                   <PickList label={tr("a.SkillsExtras.peopleWhoCouldBeGiven")} rows={fix.giveSkill.people.map((p) => ({ id: p.id, label: p.name, note: p.level ? `has level ${p.level}` : 'does not have it' }))} set={give} put={setGive} />
-                  {fix.giveSkill.total > fix.giveSkill.people.length && <p className="text-[12px]">{tr("a.SkillsExtras.showingOf", { length: fix.giveSkill.people.length })}{' '}{fix.giveSkill.total.toLocaleString('en-US')}.</p>}
+                  {fix.giveSkill.total > fix.giveSkill.people.length && <p className="text-[12px]">{tr("a.SkillsExtras.showingOf", { length: fix.giveSkill.people.length })}{' '}{fix.giveSkill.total.toLocaleString(loc('en-US'))}.</p>}
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="flex items-center gap-2">{tr("a.SkillsExtras.level")}<select aria-label={tr("a.SkillsExtras.levelToGive")} value={level} onChange={(e) => setLevel(Number(e.target.value))} className="rounded border border-[#E5E5E0] px-1.5 py-1">{[1, 2, 3, 4, 5].filter((l) => l >= fix.group.minProficiency).map((l) => <option key={l} value={l}>{l}</option>)}</select></label>
                     <button className={btn} disabled={!ok || give.size === 0 || !!busy} onClick={() => run('give')}>{busy === 'give' ? tr("a.SkillsExtras.saving") : `Give ${skill.name} to ${give.size} ${give.size === 1 ? 'person' : 'people'}`}</button>

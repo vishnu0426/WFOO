@@ -62,7 +62,7 @@ const asClass = (r: any): HiringClass => ({ id: r.id, name: r.name, start: r.sta
 
 plan.get('/classes', requires('workforce:read'), async (req, res) => {
   const p = me(req), b = parse(q, req.query);
-  res.json((await withTenant(p.tenantId, (tx) => tx.q<any>('SELECT *, start_day::text AS start_day FROM hiring_classes WHERE tenant_id = :t AND wfm_group_id = $1 ORDER BY start_day', [b.groupId]))).map(dto));
+  res.json((await withTenant(p.tenantId, (tx) => tx.q<any>('SELECT *, start_day::text AS start_day FROM hiring_classes WHERE tenant_id = :t AND wfm_group_id = $1 ORDER BY hiring_classes.start_day', [b.groupId]))).map(dto));
 });
 
 plan.post('/classes', requires('workforce:write'), async (req, res) => {
@@ -121,7 +121,7 @@ plan.post('/project', requires('workforce:read'), async (req, res) => {
     const ppl = emps.filter((e) => e.status !== 'TERMINATED').map((e) => ({ tenureMonths: e.hire ? Math.max(0, (now - Date.parse(`${e.hire}T00:00:00Z`)) / 86_400_000 / 30.4375) : 24, fte: Math.min(1.5, e.hours / g.fteHoursWeek) }));
     const months = b.needs.filter((n) => n.month >= thisMonth).sort((a, c) => (a.month < c.month ? -1 : 1));
     if (!months.length) throw bad('The forecast does not reach any month from now on.');
-    const classes = ((await tx.q<any>('SELECT *, start_day::text AS start_day FROM hiring_classes WHERE tenant_id = :t AND wfm_group_id = $1 ORDER BY start_day', [b.groupId])) as any[]).map(asClass);
+    const classes = ((await tx.q<any>('SELECT *, start_day::text AS start_day FROM hiring_classes WHERE tenant_id = :t AND wfm_group_id = $1 ORDER BY hiring_classes.start_day', [b.groupId])) as any[]).map(asClass);
     const rows = projectPlan({ months, people: ppl, curve: used, classes });
     const suggestions = b.suggest ? suggestClasses({ months, people: ppl, curve: used, classes, template: b.template, today }) : [];
     const absence = absenceProfile(await absenceDays(tx, b.groupId, today), today, months[0].month);

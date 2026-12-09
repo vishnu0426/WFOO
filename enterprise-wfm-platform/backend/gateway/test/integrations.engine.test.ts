@@ -69,7 +69,7 @@ describe('oauthToken', () => {
     let seenUrl = '';
     const fetchImpl: FetchFn = async (url) => { seenUrl = url; return fakeRes({ access_token: 't', expires_in: 3600 }); };
     await authHeaders('c5', presetById('GENESYS_CLOUD')!, { region: 'eu-west-1', clientId: 'i', clientSecret: 's' }, fetchImpl);
-    assert.equal(seenUrl, 'https://login.eu-west-1.mypurecloud.com/oauth/token');
+    assert.equal(seenUrl, 'https://login.mypurecloud.ie/oauth/token');
   });
 });
 

@@ -129,7 +129,7 @@ async function resolveUser(p: Provider, claims: jwt.JwtPayload, req: Request) {
       await joinDefaultWorkspace(tx, u.id, u.employeeId ?? null, role);
       await audit(tx, { userId: u.id, tenantId: p.tenantId, workspaceId: '', role, name: u.displayName, username: u.username, jti: '' }, req, { action: 'CREATE', entityType: 'USER', entityId: u.id, entityName: login, diffSummary: `Created on first single sign-on as ${role}` });
     } else if (p.syncRole && mapped && mapped !== u.role) {
-      await tx.exec('UPDATE users SET role = $2 WHERE tenant_id = :t AND id = $1', [u.id, mapped]);
+      await tx.exec('UPDATE users SET role = $2, custom_role = NULL WHERE tenant_id = :t AND id = $1', [u.id, mapped]);
       u = { ...u, role: mapped };
     }
     if (u.status !== 'ACTIVE') throw new Error('Your account is switched off. Ask an administrator.');
@@ -210,12 +210,13 @@ ssoAdmin.put('/config', requires('users:write'), async (req, res) => {
     const needsTry = (b.enabled && !(before?.enabled && was === now)) || (!b.passwordLogin && !(before && !before.passwordLogin && was === now));
     if (needsTry && (await tx.one<{ fingerprint: string }>('SELECT fingerprint FROM sso_tests WHERE tenant_id = :t'))?.fingerprint !== now)
       throw bad('Try sign-in first: switching single sign-on on (or switching passwords off) needs one real sign-in through this provider, so a wrong setting cannot lock people out. Use "Try sign-in", then save again.');
-    await tx.exec(
+    const set = [b.name, b.issuer, b.clientId, encrypt(b.clientSecret ?? ''), b.scopes, b.usernameClaim, b.groupClaim, JSON.stringify(b.groupRoles), b.defaultRole, b.jit, b.syncRole, b.passwordLogin, b.enabled, b.preset, JSON.stringify(b.presetValues)];
+    if (!await tx.exec(
+      `UPDATE sso_providers SET name = $1, issuer = $2, client_id = $3, client_secret = CASE WHEN $4 = '' THEN sso_providers.client_secret ELSE $4 END, scopes = $5, username_claim = $6, group_claim = $7,
+         group_roles = $8, default_role = $9, jit = $10, sync_role = $11, password_login = $12, enabled = $13, preset = $14, preset_values = $15, updated_at = now() WHERE tenant_id = :t`, set))
+      await tx.exec(
       `INSERT INTO sso_providers (tenant_id, name, issuer, client_id, client_secret, scopes, username_claim, group_claim, group_roles, default_role, jit, sync_role, password_login, enabled, preset, preset_values, updated_at)
-       VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())
-       ON CONFLICT (tenant_id) DO UPDATE SET name = $1, issuer = $2, client_id = $3, client_secret = CASE WHEN $4 = '' THEN sso_providers.client_secret ELSE $4 END, scopes = $5, username_claim = $6, group_claim = $7,
-         group_roles = $8, default_role = $9, jit = $10, sync_role = $11, password_login = $12, enabled = $13, preset = $14, preset_values = $15, updated_at = now()`,
-      [b.name, b.issuer, b.clientId, encrypt(b.clientSecret ?? ''), b.scopes, b.usernameClaim, b.groupClaim, JSON.stringify(b.groupRoles), b.defaultRole, b.jit, b.syncRole, b.passwordLogin, b.enabled, b.preset, JSON.stringify(b.presetValues)]);
+       VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())`, set);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'SSO', entityId: 'sso', entityName: 'Single sign-on', before: before ? { enabled: before.enabled, issuer: before.issuer, jit: before.jit } : undefined, after: { enabled: b.enabled, issuer: b.issuer, jit: b.jit, defaultRole: b.defaultRole, groupRoles: b.groupRoles } });
     return tx.one<Provider>('SELECT * FROM sso_providers WHERE tenant_id = :t');
   });
@@ -354,7 +355,11 @@ async function finishProbe(req: Request, res: Response, c: { probe: string; s: s
     // a real sign-in through this exact provider, application and secret has now worked: switching on is allowed for it
     if (login) {
       const fp = fingerprint({ issuer: cfg.issuer, clientId: cfg.clientId, clientSecret: secret, scopes: cfg.scopes });
-      await withTenant(pr.tenantId, (tx) => tx.exec('INSERT INTO sso_tests (tenant_id, fingerprint, login, tested_by, tested_at) VALUES (:t, $1, $2, $3, now()) ON CONFLICT (tenant_id) DO UPDATE SET fingerprint = $1, login = $2, tested_by = $3, tested_at = now()', [fp, login, pr.userName]));
+      await withTenant(pr.tenantId, async (tx) => {
+        const set = [fp, login, pr.userName];
+        if (!await tx.exec('UPDATE sso_tests SET fingerprint = $1, login = $2, tested_by = $3, tested_at = now() WHERE tenant_id = :t', set))
+          await tx.exec('INSERT INTO sso_tests (tenant_id, fingerprint, login, tested_by, tested_at) VALUES (:t, $1, $2, $3, now())', set);
+      });
     }
     await end({ status: 'done', claims: showClaims(claims), login, usernameClaim: cfg.usernameClaim, groupClaim: cfg.groupClaim, groups, mappedRole: mapped, existingUser: existing ?? null, outcome, employee, hints, tried: !!login }, `Signed in as ${login || 'someone'}. No one was signed in here.`);
   } catch (e: any) { await end({ status: 'error', error: e?.message ?? 'The test failed.' }, 'The test failed.'); }

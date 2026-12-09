@@ -4,6 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { api, ApiError } from './api';
 
 import { t as tr } from './i18n';
+import { loc } from './i18n/locale';
 /** Loads `path` on mount and whenever `deps` change; `reload()` re-runs the same fetch on demand (e.g. after an action). */
 export function useLoad<T>(path: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -33,12 +34,12 @@ export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { var
 export const Card: React.FC<{ title?: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ title, sub, actions, className = '', style, children }) => (
   <div className={`bg-white border border-[#E5E5E0] rounded-lg p-4 space-y-3 ${className}`} style={style}>
     {(title || actions) && (
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex-1 min-w-[min(100%,15rem)]">
           {title && <h2 className="text-[15px] font-semibold text-[#171717]">{title}</h2>}
           {sub && <p className="text-[12px] text-[#6B6B6B] mt-0.5">{sub}</p>}
         </div>
-        {actions}
+        {actions && <div className="shrink-0 max-w-full">{actions}</div>}
       </div>
     )}
     {children}
@@ -99,7 +100,7 @@ export const Modal: React.FC<{ title?: React.ReactNode; onClose: () => void; chi
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
+  <div className="fixed inset-0 z-50 !m-0 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
     <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
       {title && (
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#E5E5E0]">
@@ -142,12 +143,19 @@ export const contrastText = (bgHex: string): string => {
 };
 
 export const hm = (s: string) => s.slice(0, 5);
-export const dayLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+export const dayLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-US'), { weekday: 'short', month: 'short', day: 'numeric' });
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
-/** Today as YYYY-MM-DD in the browser's own calendar -- NOT `new Date().toISOString()`, which reports the UTC date and
-    is a day behind every morning in any timezone ahead of UTC (e.g. IST before ~5:30am). */
-export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+/** The zone the person's schedule is written in, as the server says (set once they are signed in). Until then the device's own zone is used. */
+let scheduleZone: string | undefined;
+export const setScheduleZone = (zone?: string) => { scheduleZone = zone; };
+/** The date and time now in that zone, as YYYY-MM-DDTHH:MM. */
+export const nowIso = () => {
+  try { return new Intl.DateTimeFormat('sv-SE', { timeZone: scheduleZone, dateStyle: 'short', timeStyle: 'short' }).format(new Date()).replace(' ', 'T'); }
+  catch { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+};
+/** Today as YYYY-MM-DD there: the same day the server judges requests by. */
+export const todayIso = () => nowIso().slice(0, 10);
 /** Adds `n` days to an ISO date, doing the arithmetic entirely in UTC so it can't drift across a timezone's local
     midnight -- `new Date(iso + 'T00:00:00')` is LOCAL midnight, and feeding that through `.toISOString()` (UTC) shifts
     the result back a day in any positive-UTC-offset timezone. Parsing with a trailing `Z` keeps the whole round-trip in UTC. */

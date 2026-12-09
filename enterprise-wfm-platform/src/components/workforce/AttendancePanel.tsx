@@ -5,6 +5,7 @@
  * The week is one row per person with their seven days across, a page of people at a time (those with the most problems first). Chips along the top count person-days by kind of problem
  * (missed punch, late, early leave, still clocked in, not scheduled, not due yet, OK) and filter the list. A person opens in a side panel; adding a punch is a side panel too.
  */
+import { orgToday } from '../../services/orgDay';
 import { Waiting, LoadFailed } from '../common/loading';
 import { PersonPicker } from '../common/PersonPicker';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -17,10 +18,12 @@ import { useForecast } from '../../services/forecastStore';
 import { Grid } from '../forecasting/Grid';
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select } from '../forecasting/ui';
 import { Confirm } from '../configuration/groups/shared';
+import { DisputesCard, MonthCalendar } from './AttendanceMore';
 
 import { t as tr, tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const plus = (s: string, n: number) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const dayHead = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en', { weekday: 'short', day: 'numeric' });
+const dayHead = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString(loc('en'), { weekday: 'short', day: 'numeric' });
 const mins = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`);
 const clock = (stamp: string) => stamp.slice(11, 16);
 
@@ -98,9 +101,44 @@ const AddPunch: React.FC<{ initial: PunchForm; lockedPerson?: string; onClose: (
   );
 };
 
-const PersonPanel: React.FC<{ person: AttendancePerson; feedMissing: boolean; canWrite: boolean; canExcuse: boolean; onClose: () => void; onAdd: (day: string) => void; onRemove: (punchId: string) => void; onExcuse: (d: AttendanceDay) => void; onUndo: (id: string) => void }> = ({ person, feedMissing, canWrite, canExcuse, onClose, onAdd, onRemove, onExcuse, onUndo }) => (
+/** The unpaid meal taken off a day, and saying it was worked after all (with a reason). */
+const MealLine: React.FC<{ d: AttendanceDay; canChange: boolean; onChanged: () => void }> = ({ d, canChange, onChanged }) => {
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = async (path: string, init: { method: string; body?: unknown }) => {
+    setBusy(true); setError('');
+    try { await api(path, init); setAsking(false); setReason(''); onChanged(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="text-[12px] text-[#525252] space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        {d.mealWorked ? <>
+          <Pill>Meal worked</Pill><span>{d.mealWorked.reason} · {d.mealWorked.by}</span>
+          {canChange && <button className="underline" disabled={busy} onClick={() => void send(`/attendance/meal-worked/${d.employeeId}/${d.day}`, { method: 'DELETE' })}>{tr("a.AttendancePanel.undo")}</button>}
+        </> : <>
+          <span>Unpaid meal taken off: {mins(d.mealMinutes)}</span>
+          {canChange && !asking && <button className="underline" onClick={() => setAsking(true)}>Meal was worked</button>}
+        </>}
+      </div>
+      {asking && !d.mealWorked && <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Why the meal was worked" placeholder="Why was it worked?" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+        <Btn variant="primary" disabled={busy || reason.trim().length < 3} onClick={() => void send('/attendance/meal-worked', { method: 'POST', body: { employeeId: d.employeeId, day: d.day, reason: reason.trim() } })}>Save</Btn>
+        <Btn onClick={() => setAsking(false)}>{tr("a.AttendancePanel.cancel")}</Btn>
+      </div>}
+      {error && <Banner kind="err">{error}</Banner>}
+    </div>
+  );
+};
+
+const PersonPanel: React.FC<{ person: AttendancePerson; feedMissing: boolean; canWrite: boolean; canExcuse: boolean; onClose: () => void; onAdd: (day: string) => void; onRemove: (punchId: string) => void; onExcuse: (d: AttendanceDay) => void; onUndo: (id: string) => void; onMeal: () => void; weekStart: number }> = ({ person, feedMissing, canWrite, canExcuse, onClose, onAdd, onRemove, onExcuse, onUndo, onMeal, weekStart }) => {
+  const [month, setMonth] = useState(false);
+  return (
   <SidePanel label={tr("a.AttendancePanel.thisWeek", { name: person.name })} onClose={onClose}>
     <p className="text-[12px] text-[#6B6B6B] -mt-2">{tr("a.AttendancePanel.scheduled", { employeeNumber: person.employeeNumber })}{' '}{dec(person.scheduledHours, 1)}{' '}{tr("a.AttendancePanel.hWorked")}{' '}{dec(person.actualHours, 1)} h{person.overtimeHours > 0 ? ` · overtime ${dec(person.overtimeHours, 1)} h` : ''}</p>
+    <button type="button" className="text-[12px] underline text-[#525252]" aria-expanded={month} onClick={() => setMonth(!month)}>{month ? 'Hide the month' : 'See the whole month'}</button>
+    {month && <MonthCalendar employeeId={person.employeeId} month={(person.days[0]?.day ?? orgToday()).slice(0, 7)} weekStart={weekStart} />}
     <ul className="divide-y divide-[#E5E5E0] border border-[#E5E5E0] rounded-lg">
       {person.days.map((d) => (
         <li key={d.day} className="p-3 space-y-1.5">
@@ -118,6 +156,7 @@ const PersonPanel: React.FC<{ person: AttendancePerson; feedMissing: boolean; ca
               </span>))}
             {canWrite && <button className="underline text-[#525252]" onClick={() => onAdd(d.day)}>{tr("a.AttendancePanel.addAPunch")}</button>}
           </div>
+          {(d.mealMinutes > 0 || d.mealWorked) && <MealLine d={d} canChange={canExcuse} onChanged={onMeal} />}
           {d.excused.map((x) => (
             <div key={x.id} className="text-[12px] text-[#525252] flex flex-wrap items-center gap-2">
               <Pill>{tr("a.AttendancePanel.excused2")}{' '}{KIND_LABEL[x.kind]}</Pill>
@@ -128,7 +167,8 @@ const PersonPanel: React.FC<{ person: AttendancePerson; feedMissing: boolean; ca
         </li>))}
     </ul>
   </SidePanel>
-);
+  );
+};
 
 // ---------------------------------------------------------------- excusing
 
@@ -265,6 +305,7 @@ export const AttendancePanel: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <DisputesCard canDecide={canExcuse} tick={tick} onDecided={(text) => { setNotice({ kind: 'ok', text }); reload(); }} />
       <Card title="Time & attendance" sub={tr("a.AttendancePanel.punchesComparedAgainstThePublished")}
         actions={<div className="flex flex-wrap items-center gap-2">
           <Field label={tr("a.AttendancePanel.week")}><Input type="date" value={from} onChange={(e) => e.target.value && setPicked(e.target.value)} /></Field>
@@ -337,9 +378,9 @@ export const AttendancePanel: React.FC = () => {
       </Card>
 
       {adding && <AddPunch initial={adding} lockedPerson={adding.employeeId && openId ? adding.employeeId : undefined} onClose={() => setAdding(null)} onSaved={(t) => { setAdding(null); setNotice({ kind: 'ok', text: t }); reload(); }} />}
-      {person && !adding && !excusing && <PersonPanel person={person} feedMissing={feedMissing} canWrite={canWrite} canExcuse={canExcuse} onClose={() => setOpenId(null)}
+      {person && !adding && !excusing && <PersonPanel weekStart={weekStart} person={person} feedMissing={feedMissing} canWrite={canWrite} canExcuse={canExcuse} onClose={() => setOpenId(null)}
         onAdd={(day) => setAdding({ employeeId: person.employeeId, day, clockIn: '09:00', clockOut: '17:00', note: '' })} onRemove={setRemoving}
-        onExcuse={(d) => { setExError(''); setExcusing({ day: d, kinds: EXCUSABLE_KINDS.filter((k) => d.issues.includes(k)) }); }} onUndo={(id) => void undoExcuse(id)} />}
+        onExcuse={(d) => { setExError(''); setExcusing({ day: d, kinds: EXCUSABLE_KINDS.filter((k) => d.issues.includes(k)) }); }} onMeal={reload} onUndo={(id) => void undoExcuse(id)} />}
       {excusing && counts && (
         <ExcuseDialog key={'day' in excusing ? `${excusing.day.employeeId}${excusing.day.day}` : excusing.issue} busy={exBusy} error={exError} onCancel={() => setExcusing(null)} onSubmit={(v) => void submitExcuse(v)}
           title={'day' in excusing ? `Excuse ${person?.name ?? 'this person'} on ${dayYear(excusing.day.day)}` : `Excuse all ${counts[excusing.issue]} ${KIND_LABEL[excusing.issue].toLowerCase()} days`}

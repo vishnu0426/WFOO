@@ -8,14 +8,14 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /** An error in plain words, or null when the schedule is usable. */
-export function checkSchedule(s: Schedule): string | null {
+export function checkSchedule(s: Schedule, minRepeat = 5): string | null {
   if (s.days !== null && (!s.days.length || s.days.some((d) => !Number.isInteger(d) || d < 1 || d > 7) || new Set(s.days).size !== s.days.length)) return 'Choose at least one day, from Monday to Sunday.';
   if (s.at !== null) {
     if (!HHMM.test(s.at)) return 'The time must look like 02:00 (24-hour).';
     if (s.everyMin !== null && s.everyMin !== 1440) return 'A daily run at a set time cannot also repeat every few minutes.';
     return null;
   }
-  if (s.everyMin !== null && (!Number.isInteger(s.everyMin) || s.everyMin < 5 || s.everyMin > 1440)) return 'Repeat between every 5 minutes and once a day.';
+  if (s.everyMin !== null && (!Number.isInteger(s.everyMin) || s.everyMin < minRepeat || s.everyMin > 1440)) return `Repeat between every ${minRepeat === 1 ? 'minute' : `${minRepeat} minutes`} and once a day.`;
   return null;
 }
 

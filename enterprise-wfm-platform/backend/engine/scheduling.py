@@ -1173,6 +1173,60 @@ def baseline_coverage(req):
     return backends.coverage_gaps(req, opts, chosen, required, total)
 
 
+def choose_weekends_off(req):
+    """{employee: days kept free} for the rule 'at least N full weekends off in a calendar month', decided for the WHOLE period before it is cut into weeks.
+    A week solved on its own cannot see the month: it does not know which weekends were already kept off or can still be, so each person's weekends are chosen here
+    and no shift is offered on them. A weekend the person has no candidate shift on is off already and counts first. The rest are taken where the people left can
+    best spare one (people per unit of demand, of the person's own skills too), so that not everybody is off the same weekend."""
+    if not any(any(n > 0 for n in e.weekend_need) for e in req.employees):
+        return {}
+    can = defaultdict(set)                              # employee -> days with at least one candidate shift
+    for o in req.options:
+        can[o.employee].add(o.day)
+    skills = {sk.id: sk.required for sk in req.skill_requirements}
+    holds = {e.id: [s for s in e.skill_ids if s in skills] for e in req.employees}
+
+    def per_day(required):                              # demand added up once a day: this is asked for every person and weekend
+        values = list(required)
+        return [sum(values[d * SPD:(d + 1) * SPD]) for d in range(req.days)]
+    total_need, skill_need = per_day(req.required), {sk: per_day(v) for sk, v in skills.items()}
+    heads, per_skill = defaultdict(int), defaultdict(int)          # day (and skill) -> people who could still work it
+    for e, days in can.items():
+        for d in days:
+            heads[d] += 1
+            for sk in holds[e]:
+                per_skill[(sk, d)] += 1
+
+    def room(e, wk):
+        """How well the others cover this weekend without e: the tightest of the total and each of e's skills."""
+        out = (sum(heads[d] for d in wk) - len(wk)) / max(1, sum(total_need[d] for d in wk))
+        mine = []
+        for sk in holds[e]:
+            need = sum(skill_need[sk][d] for d in wk)
+            if need:
+                mine.append((sum(per_skill[(sk, d)] for d in wk) - len(wk)) / need)
+        return (min(mine) if mine else out, out)
+
+    plans = {e.id: backends.off_weekends(e, req) for e in req.employees}
+    off = defaultdict(set)
+    # those with the least choice first, so that the people with more of it work around them
+    order = sorted((len(free) - need, e, m) for e, months in plans.items() for m, (free, need) in enumerate(months))
+    for _, e, m in order:
+        free, need = plans[e][m]
+        empty = [wk for wk in free if not any(d in can[e] for d in wk)]
+        open_ = [wk for wk in free if wk not in empty]
+        for _ in range(max(0, need - len(empty))):
+            wk = max(open_, key=lambda w: (room(e, w), -w[0]))
+            open_.remove(wk)
+            for d in wk:
+                off[e].add(d)
+                if d in can[e]:
+                    heads[d] -= 1
+                    for sk in holds[e]:
+                        per_skill[(sk, d)] -= 1
+    return dict(off)
+
+
 def solve_period(req, chunk_days=7, cancel=None, progress=None):
     """Long periods are solved one calendar week at a time: the model grows with people x days x starts, and past two
     weeks the solver can spend the whole time limit preparing it and return nothing. Rest between shifts and days in a
@@ -1195,9 +1249,11 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
         bounds.append((d, n))
         d += n
     emps = {e.id: e for e in req.employees}
+    weekends_kept = choose_weekends_off(req)    # decided across the whole period: see there
     by_day = defaultdict(list)
     for o in req.options:
-        by_day[o.day].append(o)
+        if o.day not in weekends_kept.get(o.employee, ()):
+            by_day[o.day].append(o)
     out = wfm_pb2.ScheduleResponse(status="OPTIMAL")
     last = {}                                   # employee -> (day, end slot, run of days worked in a row)
     fallback = False
@@ -1225,6 +1281,9 @@ def solve_period(req, chunk_days=7, cancel=None, progress=None):
             reach = min(reach, SPD)
         look = 1 if reach > 0 else 0
         sub.days = n + look
+        del sub.weekend_months[:]                   # numbered from the period's first day, and already applied by which shifts are offered
+        for e in sub.employees:
+            e.ClearField('weekend_need')
         sub.first_dow = (req.first_dow + d0) % 7
         del sub.dst_rest_adjust[:]
         sub.dst_rest_adjust.extend(list(req.dst_rest_adjust)[d0:d0 + n + look])

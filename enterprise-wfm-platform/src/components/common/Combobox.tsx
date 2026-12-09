@@ -71,7 +71,7 @@ export const Combobox: React.FC<{
       {open && box && createPortal(
         <div ref={panel} role="dialog" aria-label={ariaLabel} onKeyDown={key}
           style={{ position: 'fixed', left: box.left, width: box.width, zIndex: 2000, ...(box.up ? { bottom: window.innerHeight - box.top + 4 } : { top: box.top + 4 }) }}
-          className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white shadow-xl">
+          className="text-larger overflow-hidden rounded-lg border border-[#E5E5E0] bg-white shadow-xl">
           <div className="flex items-center gap-2 border-b border-[#E5E5E0] px-3 py-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-[#6B6B6B]" />
             <input ref={search} role="combobox" aria-expanded aria-controls={listId} aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined} aria-autocomplete="list"

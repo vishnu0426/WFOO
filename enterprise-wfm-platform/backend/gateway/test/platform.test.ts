@@ -18,6 +18,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import net from 'node:net';
 import bcrypt from 'bcryptjs';
 import { signPlatformToken } from '../src/modules/platform/auth.ts';
 import { signToken } from '../src/auth.ts';
@@ -409,13 +410,92 @@ describe('Platform Super Admin & Tenant Isolation', () => {
       assert.equal(resetAudit.targetEntityType ?? resetAudit.target_entity_type, 'ORGANISATION_ADMIN');
     });
 
+    it('the reset link is emailed (never the temporary password), and an invitation can be sent again', async () => {
+      const mails: { to: string; body: string }[] = [];
+      const smtp = net.createServer((sock) => {
+        let data = false, buf = '', to = '';
+        sock.write('220 test\r\n');
+        sock.on('error', () => {});
+        sock.on('data', (chunk) => {
+          buf += chunk.toString();
+          let i: number;
+          while ((i = buf.indexOf(data ? '\r\n.\r\n' : '\r\n')) >= 0) {
+            const line = buf.slice(0, i); buf = buf.slice(i + (data ? 5 : 2));
+            if (data) { mails.push({ to, body: line.replace(/=\r\n/g, '').replace(/=3D/g, '=') }); data = false; sock.write('250 ok\r\n'); }
+            else if (/^DATA/i.test(line)) { data = true; sock.write('354 go\r\n'); }
+            else if (/^QUIT/i.test(line)) { sock.write('221 bye\r\n'); sock.end(); }
+            else { const m = /^RCPT TO:<(.*)>/i.exec(line); if (m) to = m[1]; sock.write('250 ok\r\n'); }
+          }
+        });
+      });
+      const port = await new Promise<number>((r) => smtp.listen(0, '127.0.0.1', () => r((smtp.address() as net.AddressInfo).port)));
+      const db = new pg.Client({ connectionString: DB_URL });
+      await db.connect();
+      const before = (await db.query(`SELECT value FROM wfm.platform_settings WHERE key = 'email'`)).rows[0]?.value;
+      const setMail = (v: unknown) => db.query(`INSERT INTO wfm.platform_settings (key, value, updated_by) VALUES ('email', $1::jsonb, 'test') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(v)]);
+      const reset = async (method: string) => {
+        const r = await call(validPlatformToken, 'POST', '/platform/emergency-reset', { userId: targetAdminUserId, method });
+        assert.equal(r.status, 200);
+        return r.json;
+      };
+      try {
+        const to = `reset.${TEST_ORG_CODE.toLowerCase()}@mail.test`;
+        await db.query('UPDATE wfm.users SET email = $2 WHERE id = $1', [targetAdminUserId, to]);
+
+        await setMail({ enabled: false, provider: 'SMTP', from: '', values: {} });
+        const off = await reset('RESET_LINK');
+        assert.equal(off.email.sent, false);
+        assert.match(off.email.error, /not set up/);
+        assert.match(off.resetUrl, /^https?:\/\/[^/]+\/reset-password\?token=/, 'a full address that can be pasted anywhere');
+
+        await setMail({ enabled: true, provider: 'SMTP', from: 'platform@mail.test', values: { host: '127.0.0.1', port: String(port), security: 'NONE' } });
+        const both = await reset('BOTH');
+        assert.deepEqual(both.email, { sent: true });
+        assert.equal(mails.length, 1);
+        assert.equal(mails[0].to, to);
+        assert.ok(mails[0].body.includes(both.resetToken), 'the email carries the link');
+        assert.ok(!mails[0].body.includes(both.temporaryPassword), 'and never the temporary password');
+
+        assert.equal((await reset('TEMPORARY_PASSWORD')).email, null);
+        assert.equal(mails.length, 1, 'a temporary password on its own sends nothing');
+
+        const invitePath = `/platform/organizations/${createdOrgId}/admin/${targetAdminUserId}/invite`;
+        const invite = await call(validPlatformToken, 'POST', invitePath, {});
+        assert.equal(invite.status, 200);
+        assert.equal(invite.json.email.sent, true);
+        assert.equal(mails.length, 2);
+        assert.ok(mails[1].body.includes('invite=1'));
+
+        await db.query(`UPDATE wfm.users SET status = 'DISABLED' WHERE id = $1`, [targetAdminUserId]);
+        assert.equal((await call(validPlatformToken, 'POST', invitePath, {})).status, 409);
+        assert.equal(mails.length, 2);
+
+        // every one of those is in the email log: who, what kind, and whether it went, never the message itself
+        const log = await call(validPlatformToken, 'GET', `/platform/email-log?search=${encodeURIComponent(to)}`);
+        assert.equal(log.status, 200);
+        assert.deepEqual(log.json.items.map((i: any) => [i.kind, i.ok]), [['INVITATION', true], ['PASSWORD_RESET', true], ['PASSWORD_RESET', false]]);
+        assert.match(log.json.items[2].error, /not set up/);
+        assert.ok(log.json.items[0].organisation, 'and which organisation');
+        assert.ok(!JSON.stringify(log.json).includes('reset-password') && !JSON.stringify(log.json).includes(both.resetToken));
+        const failed = await call(validPlatformToken, 'GET', `/platform/email-log?result=failed&organizationId=${createdOrgId}&search=${encodeURIComponent(to)}`);
+        assert.equal(failed.json.total, 1);
+        assert.equal((await call(validPlatformToken, 'GET', '/platform/email-log?search=%25')).json.total, 0, 'a % is searched for, not used as a wildcard');
+        assert.notEqual((await call(validTenantToken, 'GET', '/platform/email-log')).status, 200);
+      } finally {
+        await db.query(`UPDATE wfm.users SET status = 'ACTIVE' WHERE id = $1`, [targetAdminUserId]);
+        if (before) await setMail(before); else await db.query(`DELETE FROM wfm.platform_settings WHERE key = 'email'`);
+        await db.end();
+        smtp.close();
+      }
+    });
+
     it('Super Admin queries Emergency Resets history (GET /platform/emergency-resets)', async () => {
       const resetsRes = await call(validPlatformToken, 'GET', '/platform/emergency-resets');
       assert.equal(resetsRes.status, 200);
       assert.ok(Array.isArray(resetsRes.json));
       assert.ok(resetsRes.json.length >= 1);
 
-      const targetRecord = resetsRes.json.find((r: any) => (r.userId ?? r.user_id) === targetAdminUserId);
+      const targetRecord = resetsRes.json.find((r: any) => (r.userId ?? r.user_id) === targetAdminUserId && (r.tokenStatus ?? r.token_status) === 'USED');
       assert.ok(targetRecord, 'Expected emergency reset record for targeted administrator');
       assert.equal(targetRecord.tokenStatus ?? targetRecord.token_status, 'USED');
     });

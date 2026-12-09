@@ -3,18 +3,22 @@
  *   1 Upload · 2 Validate + quality audit · 3 Diff against live data · 4 Atomic commit (and later, exact rollback).
  * Interval history (volume, handle time, actuals) is live; people and schedule files arrive with the workforce module.
  */
+import { ContactResults } from './ContactResults';
 import { Waiting, LoadFailed } from '../common/loading';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, CheckCircle2, Download, FileText, Radio, RotateCcw, UploadCloud } from 'lucide-react';
 import { api, ApiError, download, dayYear, int, Queue, when } from '../../services/api';
 import { useForecast } from '../../services/forecastStore';
 import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Empty, Field, Pill, Select, Table } from '../forecasting/ui';
 import { ZoneSelect } from '../common/ZoneSelect';
+import { HelpTip } from '../common/HelpTip';
+import { orgToday } from '../../services/orgDay';
 import { canonicalZone, offsetLabel, offsetMinutes } from '../../services/timeZones';
 import { ago, FEED_LABEL, FEED_TONE, SourceCard, SourcesManager, type FeedConnector, type FeedState } from './HistorySources';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Job = {
   id: string; dataType: string; fileName: string; fileSizeKb: number; status: string; totalRecords: number; validRecords: number; warningRecords: number; errorRecords: number;
   createdRecords: number; updatedRecords: number; skippedRecords: number; createdAt: string; createdBy: string; completedAt: string | null; canRollback: boolean; isRolledBack: boolean;
@@ -41,7 +45,7 @@ export const DataManagementView: React.FC<{ activeSubSection?: string }> = ({ ac
   const [title, sub] = activeSubSection === 'data-quality'
     ? ['Data Quality', 'Gaps, stale days and unusual numbers in the history your forecasts are built from, with what each one affects and how to fix it.']
     : activeSubSection === 'scheduled-syncs'
-      ? ['Data Feeds', 'The sources that keep your history up to date automatically, and whether each one is still sending.']
+      ? ['Data Feeds', 'Where your call numbers come from, and whether each source is still sending.']
       : ['Staged Data Ingestion', 'Every file is checked and compared with what you already have before anything is saved, and a committed import can be rolled back exactly.'];
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#FFFFFF] p-6 space-y-6">
@@ -81,6 +85,9 @@ const StagedPanel: React.FC = () => {
   const zone = zoneChoice ?? orgZone;
   const [overwrite, setOverwrite] = useState(false);                          // Zoom's default too: leave what is already there
   const [commitOverwrite, setCommitOverwrite] = useState(false);              // the same choice, shown again before saving
+  const [background, setBackground] = useState(false);                        // check and save without waiting on this screen
+  const working = (jobs.data ?? []).some((j) => j.status === 'VALIDATING' || j.status === 'IMPORTING');
+  useEffect(() => { if (!working) return; const t = window.setInterval(() => setTick((n) => n + 1), 4000); return () => window.clearInterval(t); }, [working]);
   const zoneName = (z: string) => `${z.split('/').pop()!.replace(/_/g, ' ')} (${offsetLabel(offsetMinutes(z, new Date()))})`;
 
   const open = async (id: string, to = 2) => { const j = await api<JobDetail>(`/data/imports/${id}`); setJob(j); setCommitOverwrite(j.options?.overwrite ?? true); setStep(to); };
@@ -100,8 +107,10 @@ const StagedPanel: React.FC = () => {
     setBusy(`Reading and checking ${f.name} (${(f.size / 1e6).toFixed(1)} MB). A large file can take a minute…`); setError('');
     try {
       const csv = await f.text();
-      const j = await api<Job>('/data/imports', { method: 'POST', body: { dataType: opts.dataType, fileName: f.name, csv, queueId: opts.queueId || undefined, intervalMinutes: opts.intervalMinutes || 15, dateFormat: opts.dateFormat || 'iso', timeZone: offsetInFile || zone === orgZone ? undefined : zone, overwrite }, timeoutMs: 5 * 60_000 });
-      setPicked(null); await open(j.id); setTick((t) => t + 1);
+      const j = await api<Job>('/data/imports', { method: 'POST', body: { dataType: opts.dataType, fileName: f.name, csv, queueId: opts.queueId || undefined, intervalMinutes: opts.intervalMinutes || 15, dateFormat: opts.dateFormat || 'iso', timeZone: offsetInFile || zone === orgZone ? undefined : zone, overwrite, background: background || undefined }, timeoutMs: 5 * 60_000 });
+      setPicked(null); setTick((t) => t + 1);
+      if (background) setNotice({ kind: 'ok', text: `${f.name} is being checked in the background. You can leave this screen; you will get a notification, and it shows in the list below.` });
+      else await open(j.id);
     } catch (e: any) { setError(e.message); } finally { setBusy(''); if (file.current) file.current.value = ''; }
   };
   const det = picked?.det ?? null;
@@ -118,7 +127,11 @@ const StagedPanel: React.FC = () => {
   const commit = async () => {
     if (!job) return;
     setBusy(tx("a.DataManagementView.savingToLiveHistory")); setError('');
-    try { await api(`/data/imports/${job.id}/commit`, { method: 'POST', body: { overwrite: commitOverwrite }, timeoutMs: 5 * 60_000 }); await open(job.id, 4); setTick((t) => t + 1); await reloadGroups(); await reload(); }
+    try {
+      await api(`/data/imports/${job.id}/commit`, { method: 'POST', body: { overwrite: commitOverwrite, background: background || undefined }, timeoutMs: 5 * 60_000 });
+      if (background) { setNotice({ kind: 'ok', text: `${job.fileName} is being saved in the background. You will get a notification when it is done.` }); setJob(null); setStep(1); setTick((t) => t + 1); return; }
+      await open(job.id, 4); setTick((t) => t + 1); await reloadGroups(); await reload();
+    }
     catch (e: any) { setError(e.message); } finally { setBusy(''); }
   };
   const discard = async () => {
@@ -179,6 +192,7 @@ const StagedPanel: React.FC = () => {
                 <div className="text-[12px] text-[#6B6B6B]">{overwrite ? tx("a.DataManagementView.intervalsThatAlreadyHaveData") : tx("a.DataManagementView.intervalsThatAlreadyHaveData2")}</div>
               </Field>
             </div>
+            <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={background} onChange={(e) => setBackground(e.target.checked)} />Run in the background (for large files): check and save without waiting on this screen</label>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <Field label={tx("a.DataManagementView.whatIsInTheFile")}>
                 <Select value={opts.dataType} onChange={(e) => setOpts({ ...opts, dataType: e.target.value })}>
@@ -220,7 +234,7 @@ const StagedPanel: React.FC = () => {
         {job && (step === 2 || step === 3) && (
           <div className="space-y-4">
             <div className="p-3 bg-[#FAFAF8] rounded border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              <div><span className="text-[#6B6B6B]">{tx("a.DataManagementView.file")}{' '}</span><span className="font-semibold text-[#171717]">{job.fileName}</span> <span className="text-[#6B6B6B]">· {job.totalRecords.toLocaleString()}{' '}{tx("a.DataManagementView.rowsRead")}</span></div>
+              <div><span className="text-[#6B6B6B]">{tx("a.DataManagementView.file")}{' '}</span><span className="font-semibold text-[#171717]">{job.fileName}</span> <span className="text-[#6B6B6B]">· {job.totalRecords.toLocaleString(loc())}{' '}{tx("a.DataManagementView.rowsRead")}</span></div>
               <div className="flex items-center gap-3">
                 <span className="text-[#2A7553] font-semibold">{int(job.validRecords)} valid</span>
                 <span className="text-[#8F6200] font-semibold">{int(job.warningRecords)}{' '}{tx("a.DataManagementView.toReview")}</span>
@@ -228,9 +242,9 @@ const StagedPanel: React.FC = () => {
               </div>
             </div>
 
-            {job.status === 'FAILED' && <Banner kind="err">{tx("a.DataManagementView.nothingInThisFileCould")}</Banner>}
+            {job.status === 'FAILED' && <Banner kind="err">{(job.summary as any)?.error ?? tx("a.DataManagementView.nothingInThisFileCould")}</Banner>}{(job.options as any)?.commitError && job.status === 'READY' && <Banner kind="err">The last save did not finish: {(job.options as any).commitError}</Banner>}
             {job.errors.length > 0 && (
-              <Card title={`Rejected rows (${job.errorRecords.toLocaleString()})`} sub={tx("a.DataManagementView.theseRowsAreSkippedThe")}>
+              <Card title={`Rejected rows (${job.errorRecords.toLocaleString(loc())})`} sub={tx("a.DataManagementView.theseRowsAreSkippedThe")}>
                 <Table head={['Line', 'Problem']}>{job.errors.slice(0, 25).map((e, i) => <tr key={i}><td className="p-3 font-mono text-[#6B6B6B]">{e.line}</td><td className="p-3">{e.message}</td></tr>)}</Table>
               </Card>
             )}
@@ -280,7 +294,7 @@ const StagedPanel: React.FC = () => {
                     ))}
                   </Table>
                 </Card>
-                {job.warnings.length > 0 && <Banner kind="warn">{job.warningRecords.toLocaleString()}{' '}{tx("a.DataManagementView.rowsLookUnusualForExample")}{' '}{job.warnings[0].message.toLowerCase()} on {job.warnings[0].queue}, {job.warnings[0].day}{tx("a.DataManagementView.theyAreStillImported")}</Banner>}
+                {job.warnings.length > 0 && <Banner kind="warn">{job.warningRecords.toLocaleString(loc())}{' '}{tx("a.DataManagementView.rowsLookUnusualForExample")}{' '}{job.warnings[0].message.toLowerCase()} on {job.warnings[0].queue}, {job.warnings[0].day}{tx("a.DataManagementView.theyAreStillImported")}</Banner>}
               </>
             )}
 
@@ -326,6 +340,7 @@ const StagedPanel: React.FC = () => {
           </Table>
         )}
       </Card>
+      {canImport && <ContactResults />}
     </div>
   );
 };
@@ -395,13 +410,43 @@ const CopyBox: React.FC<{ label: string; text: string; block?: boolean }> = ({ l
   );
 };
 
+type Coverage = { queueId: string; name: string; firstDay: string | null; lastDay: string | null; days: number; missingIntervals: number };
+
+/** What the sources have added up to: how many queues can be forecast, and what in the history needs a look. */
+const HistorySummary: React.FC<{ coverage: Coverage[]; go: (section: string, module?: any) => void }> = ({ coverage, go }) => {
+  const today = orgToday();
+  const withData = coverage.filter((c) => c.days > 0);
+  const enough = coverage.filter((c) => c.days >= 28).length;
+  const gaps = coverage.filter((c) => c.missingIntervals > 0).length;
+  const ahead = withData.filter((c) => (c.lastDay as string) > today).length;
+  const newest = withData.map((c) => ((c.lastDay as string) > today ? today : c.lastDay as string)).sort().pop() ?? null;
+  const Fact: React.FC<{ label: string; value: React.ReactNode; warn?: boolean; action?: { label: string; onClick: () => void } }> = ({ label, value, warn, action }) => (
+    <div className="px-4 py-3 space-y-0.5">
+      <div className="text-[12px] text-[#6B6B6B]">{label}</div>
+      <div className={`text-[15px] font-semibold ${warn ? 'text-[#8F6200]' : ''}`}>{value}</div>
+      {action && <button type="button" className="text-[12px] underline text-[#525252]" onClick={action.onClick}>{action.label}</button>}
+    </div>
+  );
+  return (
+    <div className="space-y-2">
+      <div className="text-[14px] font-semibold">{tx("a.DataManagementView.forecastHistory")}</div>
+      <div className="rounded-lg border border-[#E5E5E0] bg-white grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E5E0] rtl:divide-x-reverse">
+        <Fact label="Queues with 4 weeks or more" value={`${enough} of ${coverage.length}`} warn={enough < coverage.length} />
+        <Fact label="Newest day" value={newest ? dayYear(newest) : 'No history yet'} />
+        <Fact label="Queues with gaps" value={gaps} warn={gaps > 0} action={gaps > 0 ? { label: 'See the gaps', onClick: () => go('data-quality', 'data-management') } : undefined} />
+        <Fact label="Queues with days after today" value={ahead} warn={ahead > 0} action={ahead > 0 ? { label: 'See the imports', onClick: () => go('staged-imports', 'data-management') } : undefined} />
+      </div>
+    </div>
+  );
+};
+
 const LiveFeedPanel: React.FC = () => {
   const { session, can, go, setNotice } = useForecast();
   const [tick, setTick] = useState(0);
   const status = useApi<FeedStatus>('/data/ingest/status', [tick]);
   const queues = useApi<Queue[]>('/config/queues');
   const [itOpen, setItOpen] = useState(false);
-  const cov = useApi<{ queueId: string; name: string; firstDay: string | null; lastDay: string | null; days: number; missingIntervals: number }[]>('/data/coverage', [tick]);
+  const cov = useApi<Coverage[]>('/data/coverage', [tick]);
   const showPush = () => { setItOpen(true); setTimeout(() => document.getElementById('it-details')?.scrollIntoView({ behavior: 'smooth' }), 0); };
   const [msg, setMsg] = useState('');
   const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
@@ -428,31 +473,21 @@ const LiveFeedPanel: React.FC = () => {
   };
 
   const s = status.data;
-  const late = s ? [...(s.direct.state === 'LATE' ? ['Direct feed'] : []), ...s.connectors.filter((c) => c.state === 'LATE').map((c) => c.name)] : [];
   const choices = s && !LATE_CHOICES.includes(s.lateAfterMin) ? [...LATE_CHOICES, s.lateAfterMin].sort((a, b) => a - b) : LATE_CHOICES;
   return (
     <div className="space-y-6">
-      {late.length > 0 && s && <Banner kind="warn">{late.join(', ')} {late.length === 1 ? 'has' : 'have'}{' '}{tx("a.DataManagementView.sentNothingForOverMinutes", { lateAfterMin: s.lateAfterMin })}</Banner>}
       {status.error && <Banner kind="err">{status.error}</Banner>}
-
-      {cov.data && (() => {
-        const withData = cov.data.filter((c) => c.days > 0);
-        const gaps = cov.data.filter((c) => c.missingIntervals > 0).length;
-        const shortest = withData.length ? withData.reduce((m, c) => (c.days < m.days ? c : m)) : null;
-        const newest = withData.map((c) => c.lastDay as string).sort().pop() ?? null;
-        const weeks = (d: number) => `${Math.floor(d / 7)} week${Math.floor(d / 7) === 1 ? '' : 's'}`;
-        return (
-          <div className="rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px]">
-            <div className="font-semibold">{tx("a.DataManagementView.forecastHistory")}</div>
-            {shortest ? <div><span className="text-[#6B6B6B]">{tx("a.DataManagementView.shortestHistory")}{' '}</span><span className={`font-semibold ${shortest.days < 28 ? 'text-[#8F6200]' : ''}`}>{weeks(shortest.days)}</span>{shortest.days < 28 && <span className="text-[#8F6200]">{' '}{tx("a.DataManagementView.forecastsNeedAtLeast4", { name: shortest.name })}</span>}</div> : <div className="text-[#8F6200]">{tx("a.DataManagementView.noHistoryLoadedYetAdd")}</div>}
-            {newest && <div><span className="text-[#6B6B6B]">{tx("a.DataManagementView.newestDay")}{' '}</span><span className="font-semibold">{dayYear(newest)}</span></div>}
-            {gaps > 0 ? <button className="underline text-[#8F6200] font-semibold" onClick={() => go('data-quality', 'data-management')}>{gaps} queue{gaps === 1 ? ' has' : tx("a.DataManagementView.sHave")} gaps</button> : withData.length > 0 && <span className="text-[#2A7553] font-semibold">{tx("a.DataManagementView.noGaps")}</span>}
-          </div>
-        );
-      })()}
 
       {!s ? (status.error ? <LoadFailed what="the feed status" error={status.error} reload={status.reload} /> : <Waiting what="the feed status" shape="cards" reload={status.reload} />) : (
         <SourcesManager connectors={s.connectors} timezone={s.timezone} onShowPush={showPush} onChanged={() => setTick((t) => t + 1)}
+          footer={
+            <div className="flex flex-wrap items-center justify-end gap-2 text-[12px] text-[#6B6B6B]">
+              {s.closedNow && <span className="me-auto">{tx("a.DataManagementView.allQueuesAreClosedRight")}</span>}
+              <span>{tx("a.DataManagementView.markASourceLateAfter")}</span>
+              <Select className="!w-auto !py-1 !text-[12px]" aria-label={tx("a.DataManagementView.markASourceLateAfter")} value={s.lateAfterMin} disabled={!canEdit} onChange={(e) => saveLate(Number(e.target.value))}>{choices.map((n) => <option key={n} value={n}>{n < 60 ? `${n} minutes` : `${n / 60} hour${n === 60 ? '' : 's'}`}</option>)}</Select>
+              <span>without data<HelpTip title="When a source is late" text="Only time when a queue is open counts (set opening hours per queue in WFM Groups). Scheduled sources are late after twice their schedule." /></span>
+            </div>
+          }
           phoneCard={
             <SourceCard icon={<Radio className="w-4 h-4" />} kindLabel="Pushed to us" name="Direct feed" state={s.direct.state} lastData={s.direct.lastReceivedAt}
               detail={s.direct.accepted24h || s.direct.rejected24h ? <div>{int(s.direct.accepted24h)} saved{s.direct.rejected24h > 0 && <span className="text-[#8F6200] font-semibold"> · {int(s.direct.rejected24h)} rejected</span>}{' '}{tx("a.DataManagementView.inTheLast24Hours")}</div> : <div className="text-[#6B6B6B]">{tx("a.DataManagementView.yourPhoneSystemSendsEach")}</div>}
@@ -460,22 +495,15 @@ const LiveFeedPanel: React.FC = () => {
               action={{ label: tx("a.DataManagementView.addressAndTest"), onClick: showPush }} />
           } />
       )}
-      {s && s.closedNow && <p className="text-[12px] text-[#6B6B6B]">{tx("a.DataManagementView.allQueuesAreClosedRight")}</p>}
-      {s && (
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span>{tx("a.DataManagementView.markASourceLateAfter")}</span>
-          <Select className="!w-auto" value={s.lateAfterMin} disabled={!canEdit} onChange={(e) => saveLate(Number(e.target.value))}>{choices.map((n) => <option key={n} value={n}>{n < 60 ? `${n} minutes` : `${n / 60} hour${n === 60 ? '' : 's'}`}</option>)}</Select>
-          <span className="text-[#6B6B6B]">{tx("a.DataManagementView.withoutDataOnlyTimeWhen")}</span>
-        </div>
-      )}
+      {cov.data && <HistorySummary coverage={cov.data} go={go} />}
 
-      <Card title={tx("a.DataManagementView.rowsTurnedAway")} sub={tx("a.DataManagementView.rowsTheFeedReceivedBut")}>
-        {!s ? <Waiting what="rejected rows" shape="table" reload={status.reload} /> : s.rejects.length === 0 ? <Empty title={tx("a.DataManagementView.nothingHasBeenRejected")}>{tx("a.DataManagementView.everyRowReceivedSoFar")}</Empty> : (
+      {s && s.rejects.length > 0 && (
+        <Card title={tx("a.DataManagementView.rowsTurnedAway")} sub={tx("a.DataManagementView.rowsTheFeedReceivedBut")}>
           <Table head={['When', 'Via', 'Queue', 'Row', 'Why']}>
             {s.rejects.map((r, i) => <tr key={i}><td className="p-3 whitespace-nowrap">{when(r.receivedAt)}</td><td className="p-3">{SOURCE_LABEL[r.source] ?? r.source}</td><td className="p-3">{r.queue || '–'}</td><td className="p-3 font-mono">{r.rowIndex + 1}</td><td className="p-3">{r.message}</td></tr>)}
           </Table>
-        )}
-      </Card>
+        </Card>
+      )}
 
       {s && s.recent.length > 0 && (
         <Card title={tx("a.DataManagementView.recentMessages")} sub={tx("a.DataManagementView.theLast10MessagesThe")}>
@@ -504,6 +532,7 @@ const LiveFeedPanel: React.FC = () => {
               {check && <div className="mt-2"><Banner kind={check.ok ? 'ok' : 'err'}>{check.text}</Banner></div>}
             </div>
             <p className="text-[12px] text-[#6B6B6B]">{tx("a.DataManagementView.upTo5000Rows")}</p>
+            <p className="text-[12px] text-[#6B6B6B]">If your times are not in the organisation’s time zone, add <code>"timeZone": "UTC"</code> (or another zone name) beside <code>rows</code>. Leave <code>abandoned</code> out if you do not have it; send 0 only when nobody abandoned.</p>
           </div>
         )}
       </Card></div>

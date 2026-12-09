@@ -8,6 +8,7 @@ import { api, Employee, EMP_STATUS_LABEL, EmploymentType, EmployeeStatus, ShiftC
 import { Banner, Btn, Busy, Card, Input, Select } from '../forecasting/ui';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Result = { updated: number; skipped: { id: string; name: string; reason: string }[] };
 const slotOfTime = (t: string) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim()); return m ? Math.min(95, Math.floor((+m[1] * 60 + +m[2]) / 15)) : null; };
 
@@ -120,26 +121,26 @@ export const BulkEdit: React.FC<{
   /** The server takes up to 500 people per request, so a bigger selection goes in batches, one after another, and the counts are added up. */
   const BATCH = 500;
   const apply = async () => {
-    if (people.length > 1000 && !confirm(`This changes ${people.length.toLocaleString('en-US')} people. Continue?`)) return;
+    if (people.length > 1000 && !confirm(`This changes ${people.length.toLocaleString(loc('en-US'))} people. Continue?`)) return;
     setBusy(true); setError(''); setResult(null); setProgress('');
     const total: Result = { updated: 0, skipped: [] };
     try {
       for (let i = 0; i < people.length; i += BATCH) {
-        if (people.length > BATCH) setProgress(`Updating ${Math.min(i + BATCH, people.length).toLocaleString('en-US')} of ${people.length.toLocaleString('en-US')}…`);
+        if (people.length > BATCH) setProgress(`Updating ${Math.min(i + BATCH, people.length).toLocaleString(loc('en-US'))} of ${people.length.toLocaleString(loc('en-US'))}…`);
         const r = await api<Result>('/workforce/employees/bulk', { method: 'POST', timeoutMs: 120_000, body: { ids: people.slice(i, i + BATCH).map((x) => x.id), changes, ...(eligibleGroups ? { eligibleGroups } : {}), ...(skillChange ? { skills: skillChange } : {}), reason: reason.trim() } });
         total.updated += r.updated; total.skipped.push(...r.skipped);
       }
       setResult(total);
-      if (total.updated > 0 && total.skipped.length === 0) onDone(`${total.updated.toLocaleString('en-US')} ${total.updated === 1 ? 'person' : 'people'} updated.`);
+      if (total.updated > 0 && total.skipped.length === 0) onDone(`${total.updated.toLocaleString(loc('en-US'))} ${total.updated === 1 ? 'person' : 'people'} updated.`);
     } catch (e: any) {
       setResult(total.updated || total.skipped.length ? total : null);
-      setError(total.updated ? `Stopped after ${total.updated.toLocaleString('en-US')} of ${people.length.toLocaleString('en-US')} people were updated: ${e.message}` : e.message);
+      setError(total.updated ? `Stopped after ${total.updated.toLocaleString(loc('en-US'))} of ${people.length.toLocaleString(loc('en-US'))} people were updated: ${e.message}` : e.message);
     } finally { setBusy(false); setProgress(''); }
   };
 
   return (
-    <Card title={`Edit ${people.length.toLocaleString('en-US')} ${people.length === 1 ? 'person' : 'people'} at once`}
-      sub={`${people.slice(0, 4).map((p) => p.name).join(', ')}${people.length > 4 ? ` and ${(people.length - 4).toLocaleString('en-US')} more` : ''}. Tick what to change; everything else stays as it is.`}
+    <Card title={`Edit ${people.length.toLocaleString(loc('en-US'))} ${people.length === 1 ? 'person' : 'people'} at once`}
+      sub={`${people.slice(0, 4).map((p) => p.name).join(', ')}${people.length > 4 ? ` and ${(people.length - 4).toLocaleString(loc('en-US'))} more` : ''}. Tick what to change; everything else stays as it is.`}
       actions={<Btn onClick={onCancel}>{tr("a.BulkEdit.cancel")}</Btn>}>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         <Row on={!!on.team} toggle={() => flip('team')} label={tr("a.BulkEdit.team")}><Select value={v.teamId} onChange={(e) => set('teamId', e.target.value)}><option value="">{tr("a.BulkEdit.noTeam")}</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Row>
@@ -185,7 +186,7 @@ export const BulkEdit: React.FC<{
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-[12px] font-semibold flex-1 min-w-[260px]">{tr("a.BulkEdit.whyAreYouChangingThese")}<Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("a.BulkEdit.forExampleMovedToThe")} className="mt-1" /></label>
-        <Btn variant="primary" disabled={busy || !anything || reason.trim().length < 3} onClick={apply}>{tr("a.BulkEdit.apply")}{' '}{count || ''} {count === 1 ? 'change' : 'changes'} to {people.length.toLocaleString("en-US")} {people.length === 1 ? "person" : "people"}</Btn>
+        <Btn variant="primary" disabled={busy || !anything || reason.trim().length < 3} onClick={apply}>{tr("a.BulkEdit.apply")}{' '}{count || ''} {count === 1 ? 'change' : 'changes'} to {people.length.toLocaleString(loc('en-US'))} {people.length === 1 ? "person" : "people"}</Btn>
         {busy && <Busy text={progress || "Saving…"} />}
       </div>
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}

@@ -12,9 +12,10 @@ import { DEFAULT_GRAIN, GRAINS, RANGES, advancedCount, covers, rangeForGrain, re
 import { fmtDate } from '../../services/api';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const RANGE_LABEL: Record<Range, string> = { Day: 'Day', Week: 'Week', Month: 'All', 'Custom Range': 'Custom' };
 const field = 'flex h-9 items-center gap-2 rounded-lg border bg-background px-3';
-const shortDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
+const shortDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(loc('en'), { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The less-used choices in one small box, so the bar itself stays one row. */
 const Advanced: React.FC<{ count: number; children: (close: () => void) => React.ReactNode }> = ({ count, children }) => {
@@ -44,27 +45,38 @@ const Advanced: React.FC<{ count: number; children: (close: () => void) => React
   );
 };
 
-/** The time zone every time on the page is in: the group's. Says how far it is from the viewer's own clock, so "09:00" is never misread. */
-export const ZoneChip: React.FC<{ zone: string; /** offer the switch to read interval times on the viewer's own clock */ switchable?: boolean }> = ({ zone, switchable }) => {
+/**
+ * The time zone every time on the page is in: the group's. It is information, not a control, so when the viewer's clock matches it is quiet words (or nothing, on a screen that already
+ * names the zone beside its times). When the clocks differ it is worth noticing: an amber note saying how far, with the switch where interval times can be read on the viewer's own clock.
+ */
+export const ZoneChip: React.FC<{ zone: string; /** offer the switch to read interval times on the viewer's own clock */ switchable?: boolean; /** the screen names the zone itself: say nothing when the clocks match */ hideWhenSame?: boolean }> = ({ zone, switchable, hideWhenSame }) => {
   const now = new Date();
   const showing = useViewZone();
   const z = canonicalZone(zone || 'UTC');
   const mine = myZone();
   let off = 0, same = true, there = '', here = '';
   try { off = offsetMinutes(z, now); same = off === offsetMinutes(mine, now); there = localTime(z, now); here = localTime(mine, now); } catch { return null; }
+  if (same && hideWhenSame) return null;
   const diff = offsetMinutes(z, now) - offsetMinutes(mine, now);
   const hrs = Math.abs(diff) / 60;
-  const note = same ? 'same clock as yours' : `${Number.isInteger(hrs) ? hrs : hrs.toFixed(1)} h ${diff > 0 ? 'ahead of' : 'behind'} you`;
+  const city = z.split('/').pop()?.replace(/_/g, ' ') ?? z;
+  const full = `All times on this page are in ${z} (${offsetLabel(off)}). It is ${there} there and ${here} for you (${mine}).`;
+  if (same) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[12px] text-subtle-foreground" data-testid="zone-chip" title={full}>
+        <Globe className="size-3.5" aria-hidden="true" />{city} ({offsetLabel(off)})
+      </span>
+    );
+  }
   return (
-    <span className={field} data-testid="zone-chip" title={`All times on this page are in ${z} (${offsetLabel(off)}). It is ${there} there and ${here} for you (${mine}).`}>
-      <Globe className="size-3.5 text-subtle-foreground" />
-      <span className="text-subtle-foreground">{tr("a.ContextBar.timesIn")}</span>
-      <span className="font-medium">{z.split('/').pop()?.replace(/_/g, ' ')} ({offsetLabel(off)})</span>
-      <span className="text-subtle-foreground">· {note}</span>
-      {switchable && !same && (
+    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-[#B7791F]/40 bg-[#FFF5DD] px-2.5 py-1 text-[12px] text-[#8F6200]" data-testid="zone-chip" title={full}>
+      <Globe className="size-3.5" aria-hidden="true" />
+      <span className="font-medium">{city} time</span>
+      <span>· {`${Number.isInteger(hrs) ? hrs : hrs.toFixed(1)} h ${diff > 0 ? 'ahead of' : 'behind'} you`}</span>
+      {switchable && (
         <button type="button" role="switch" aria-checked={showing === 'mine'} data-testid="view-in-my-zone" onClick={() => setViewZone(showing === 'mine' ? 'group' : 'mine')}
           title={tr("a.ContextBar.readIntervalTimesOnYour", { mine })}
-          className={`ms-1 rounded-md border px-2 py-0.5 text-[12px] font-medium ${showing === 'mine' ? 'bg-foreground text-background' : 'hover:bg-surface'}`}>{showing === 'mine' ? tr("a.ContextBar.showingMyTime") : tr("a.ContextBar.showInMyTimeZone")}</button>
+          className={`ms-1 rounded-md border px-2 py-0.5 text-[12px] font-medium ${showing === 'mine' ? 'bg-foreground text-background' : 'bg-white text-[#171717] hover:bg-surface'}`}>{showing === 'mine' ? tr("a.ContextBar.showingMyTime") : tr("a.ContextBar.showInMyTimeZone")}</button>
       )}
     </span>
   );

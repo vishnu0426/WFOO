@@ -291,6 +291,7 @@
  "p.Schedule.restDayNothingScheduled": "Rest day — nothing scheduled.",
  "p.Schedule.scheduleNotPublishedYetFor": "Schedule not published yet for this day.",
  "p.Schedule.swapOrGiveAwayThis": "Swap or give away this shift",
+ "p.Schedule.recordSickLeave": "Record sick leave",
  "p.Schedule.requestTimeOffForThis": "Request time off for this day",
  "p.Schedule.previous": "Previous",
  "p.Schedule.next": "Next",

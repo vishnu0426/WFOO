@@ -68,7 +68,7 @@ export const OffRequestsPanel: React.FC = () => {
   const waiting = rows.filter((r) => r.status === 'REQUESTED').length;
   return (
     <Card title={tr("a.OffRequestsPanel.daysOffRequests")} sub={waiting ? tr("a.OffRequestsPanel.waitingForADecisionPeople", { waiting }) : tr("a.OffRequestsPanel.whatPeopleHaveAskedFor")}>
-      <Grid<OffRequest> rowData={rows} columnDefs={cols} defaultColDef={{ sortable: true, resizable: true }} loading={list.loading} height={Math.min(480, 90 + rows.length * 56)} getRowId={(p) => p.data.id} />
+      <Grid<OffRequest> rowData={rows} columnDefs={cols} defaultColDef={{ sortable: true, resizable: true, cellClass: '!flex !items-center !leading-[18px]' }} loading={list.loading} height={Math.min(480, 90 + rows.length * 60)} getRowId={(p) => p.data.id} />
       {ask && (
         <Confirm title={ask.how === 'APPROVED' ? tr("a.OffRequestsPanel.approveSRequest2", { employeeName: ask.r.employeeName }) : tr("a.OffRequestsPanel.declineSRequest2", { employeeName: ask.r.employeeName })} confirmLabel={ask.how === 'APPROVED' ? tr("a.OffRequestsPanel.approve") : tr("a.OffRequestsPanel.decline")} danger={ask.how === 'REJECTED'} reason={ask.how === 'REJECTED'} busy={busy} error={error}
           onCancel={() => setAsk(null)} onConfirm={(why) => void decide(ask.r, ask.how, why)}>

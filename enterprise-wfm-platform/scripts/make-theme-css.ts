@@ -1,7 +1,7 @@
 /**
  * Builds the CSS for dark mode, high contrast and text size, from the colour and size classes the screens actually use.
  *
- *   npx tsx scripts/make-theme-css.ts            writes src/themeOverrides.css and employee-portal/src/themeOverrides.css
+ *   npx tsx scripts/make-theme-css.ts            writes themeOverrides.css for the admin app, the employee portal and the Super Admin portal
  *
  * Why generated, and why additive: the screens write their colours as classes like text-[#6B6B6B] and bg-[#FAFAF8]. Rather than rewrite thousands of them (and risk the default
  * look), every colour class in use gets a matching override that applies ONLY when the page says data-mode="dark" and/or data-contrast="high", and every text-size class gets one
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { darkOf, highContrastOf, hexToHsl, sizeOf, type Role } from '../src/services/theme';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const TARGETS = [{ src: 'src', out: 'src/themeOverrides.css' }, { src: 'employee-portal/src', out: 'employee-portal/src/themeOverrides.css' }];
+const TARGETS = [{ src: 'src', out: 'src/themeOverrides.css' }, { src: 'employee-portal/src', out: 'employee-portal/src/themeOverrides.css' }, { src: 'superadmin-portal/src', out: 'superadmin-portal/src/themeOverrides.css' }];
 
 const UTILS: Record<string, { role: Role; prop: (variant: string) => string | null; child?: boolean }> = {
   text: { role: 'text', prop: () => 'color' },

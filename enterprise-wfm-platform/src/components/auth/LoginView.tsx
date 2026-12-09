@@ -3,9 +3,8 @@
  * The organisation comes from the link or address when it can (?org=ACME, /org/acme), else the one used last on this device, else the only one there is;
  * failing that they type the code, or find it from their work email.
  */
-import { LanguagePicker } from '../common/LanguagePicker';
 import { t, useT } from '../../i18n';
-import { MfaCodeStep } from './MfaPanels';
+import { MfaCodeStep, type SecondStep } from './MfaPanels';
 import { applyTheme, NO_THEME, useAppTheme } from '../../services/themeApply';
 import React, { useEffect, useState } from 'react';
 import { LogIn } from 'lucide-react';
@@ -15,6 +14,7 @@ import { PasswordInput } from '../common/PasswordInput';
 import { ForgotPassword, type ResetChannel } from './ForgotPassword';
 
 import { t as tr } from '../../i18n';
+import { BrandLogo, BrandMark } from '../layout/BrandLogo';
 const ORG_KEY = 'wfm_tenant';                                // the organisation signed in to last on this device
 const FROM_SUBDOMAIN = (import.meta as any).env?.VITE_ORG_FROM_SUBDOMAIN === 'true';
 type Org = { code: string; name: string };
@@ -31,7 +31,7 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [mfaToken, setMfaToken] = useState<string | null>(null);        // set once the password is right and a code is still needed
+  const [step, setStep] = useState<SecondStep | null>(null);           // set once the password is right and a second step is still needed
   const [lockedUntil, setLockedUntil] = useState(0);                    // too many wrong passwords: when signing in is possible again
   const [now, setNow] = useState(Date.now());
   useEffect(() => { if (!lockedUntil) return; const t = setInterval(() => { setNow(Date.now()); if (Date.now() >= lockedUntil) { setLockedUntil(0); setError(''); } }, 1000); return () => clearInterval(t); }, [lockedUntil]);
@@ -140,8 +140,8 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
           else if (d.organisations.length > 1) { setChoices(d.organisations); setFinder(true); setError(tr("a.LoginView.chooseYourOrganisationThenSign")); setBusy(false); return; }
         } catch { /* finding by name is off or limited: try without it, the server says if a code is needed */ }
       }
-      const r = await api<({ token: string } & Session) | { mfaRequired: true; mfaToken: string }>('/auth/login', { method: 'POST', body: { username, password, tenant: code || undefined, mfaCapable: true } });
-      if ('mfaRequired' in r) { setMfaToken(r.mfaToken); setPassword(''); return; }
+      const r = await api<({ token: string } & Session) | ({ mfaRequired: true } & SecondStep)>('/auth/login', { method: 'POST', body: { username, password, tenant: code || undefined, mfaCapable: true } });
+      if ('mfaRequired' in r) { setStep(r); setPassword(''); return; }
       finish(r);
     } catch (err: any) {
       setError(err.message);
@@ -155,20 +155,29 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
 
   const field = 'w-full mt-1 p-2 border border-[#E5E5E0] rounded text-[13px] font-normal';
   if (forgot && reset.length > 0) return <ForgotPassword orgCode={orgCode} orgName={known?.name} channels={reset} initialUsername={username} onCancel={() => setForgot(false)} onDone={(u) => { setUsername(u); setPassword(''); setForgot(false); setError(''); }} />;
+  // the code step is a form of its own: inside the sign-in form it would make the browser reload the page instead of signing in
+  const Box: React.ElementType = step ? 'div' : 'form';
   return (
     <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
-      <form onSubmit={submit} className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4">
+      <Box onSubmit={step ? undefined : submit} className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4">
+        {!theme.logo && !theme.productName ? (
+          <div className="space-y-2">
+            <h1 className="text-[#171717]"><BrandLogo className="h-10" /></h1>
+            <p className="text-[12px] text-[#6B6B6B]">{t('login.subtitle')}</p>
+          </div>
+        ) : (
         <div className="flex items-center gap-2.5">
           {theme.logo
             ? <img src={theme.logo} alt={`${theme.productName || known?.name || 'Organisation'} logo`} className="h-9 max-w-[140px] object-contain" />
-            : <div className="w-9 h-9 rounded bg-brand flex items-center justify-center text-white font-bold text-sm tracking-wider">WFM</div>}
+            : <BrandMark className="h-9 shrink-0 text-[#171717]" />}
           <div>
             <h1 className="text-[16px] font-semibold text-[#171717] leading-tight">{theme.productName || tr("a.LoginView.agnowfm")}</h1>
             <p className="text-[12px] text-[#6B6B6B]">{t('login.subtitle')}</p>
           </div>
         </div>
+        )}
 
-        {mfaToken ? <MfaCodeStep mfaToken={mfaToken} onDone={finish} onBack={() => setMfaToken(null)} /> : <>
+        {step ? <MfaCodeStep step={step} onDone={finish} onBack={() => setStep(null)} /> : <>
         {resolving ? <div className="text-[12px] text-[#6B6B6B]">{t('common.loading')}</div> : known ? (
           <div className="rounded border border-[#E5E5E0] bg-[#FAFAF8] px-3 py-2">
             <div className="text-[11px] text-[#6B6B6B]">{t('login.signingInTo')}</div>
@@ -227,8 +236,7 @@ export const LoginView: React.FC<{ onLogin: (session: Session) => void }> = ({ o
           {busy ? t('login.signingIn') : t('login.signIn')}
         </button>
         </>}
-        <div className="pt-2 border-t border-[#F0F0EB]"><LanguagePicker /></div>
-      </form>
+      </Box>
     </div>
   );
 };

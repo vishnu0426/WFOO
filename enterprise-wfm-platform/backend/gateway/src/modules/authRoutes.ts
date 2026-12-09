@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { loadEnrolment, readUserMfaToken, secondFactor, signUserMfaToken } from './userMfa.ts';
+import { loadEnrolment, maskTo, readUserMfaToken, secondFactor, sendCode, signUserMfaToken } from './userMfa.ts';
+import { assertionOptions, checkAssertion, siteOf } from './passkeys.ts';
 import { effectiveFor } from './themeRoutes.ts';
 import crypto from 'node:crypto';
 import { checkPassword, hashPassword } from '../passwordHash.ts';
@@ -81,19 +83,20 @@ export async function accessOf(tenantId: string, workspaceId: string, userId: st
 
 async function sessionFor(tenantId: string, userId: string, workspaceId?: string) {
   const [tenant] = await raw<{ id: string; name: string; code: string; timezone: string; currency: string; fourEyes: boolean }>('SELECT * FROM tenants WHERE id = $1', [tenantId]);
-  const user = await withTenant(tenantId, (tx) => tx.one<any>('SELECT id, username, display_name, email, role, employee_id, must_change_password, default_workspace_id FROM users WHERE tenant_id = :t AND id = $1', [userId]));
+  const user = await withTenant(tenantId, (tx) => tx.one<any>('SELECT id, username, display_name, email, role, custom_role, employee_id, must_change_password, default_workspace_id FROM users WHERE tenant_id = :t AND id = $1', [userId]));
   if (!user) throw notFound('User');
   const list = await workspacesFor(tenantId, userId);
   const active = workspaceId ? list.find((w) => w.id === workspaceId) : chooseWorkspace(list);
   if (!active) throw new HttpError(403, 'WORKSPACE_FORBIDDEN', 'You do not have access to that workspace.');
   const role = active.role;
-  const perms = [...(await permissionsFor(tenantId, role))].sort();
+  const perms = [...(await permissionsFor(tenantId, user.customRole ?? role))].sort();
+  const roleName = user.customRole ? (await withTenant(tenantId, (tx) => tx.one<{ name: string }>('SELECT name FROM custom_roles WHERE tenant_id = :t AND code = $1', [user.customRole])))?.name ?? null : null;
   const enabledModules = await getTenantEnabledModules(tenantId);
   const org = { id: tenant.id, name: tenant.name, code: tenant.code, timezone: tenant.timezone, currency: tenant.currency, fourEyes: tenant.fourEyes };
   const workspace = workspaceDto(active);
   return {
     user: {
-      id: user.id, userName: user.displayName, username: user.username, email: user.email, role,
+      id: user.id, userName: user.displayName, username: user.username, email: user.email, role, roleName,
       tenantId, tenantName: tenant.name, employeeId: active.employeeId ?? user.employeeId,
       orgId: tenantId, orgName: tenant.name, workspaceId: active.id, workspaceName: active.name,
     },
@@ -227,8 +230,8 @@ publicAuth.post('/auth/login', async (req, res) => {
   }
   await redis.del(limitKey).catch(() => {});
   // an app with no screen for the code (the employee portal, the phone app) must not be sent a "code needed" answer it cannot act on
-  if (user.totpEnabled && !b.mfaCapable) throw new HttpError(400, 'MFA_NOT_SUPPORTED', 'This account uses two-step sign-in, which this app cannot ask for yet. Sign in with the administrator app, or ask an administrator to clear it.');
-  if (user.totpEnabled) { res.json({ mfaRequired: true, mfaToken: signUserMfaToken(user.id, tenant.id, b.workspace) }); return; }
+  if (user.mfaOn && !b.mfaCapable) throw new HttpError(400, 'MFA_NOT_SUPPORTED', 'This account uses two-step sign-in, which this app cannot ask for yet. Sign in with the administrator app, or ask an administrator to clear it.');
+  if (user.mfaOn) { res.json({ mfaRequired: true, mfaToken: signUserMfaToken(user.id, tenant.id, b.workspace), ...(await secondStepFor(req, tenant.id, user.id)) }); return; }
   await finishLogin(req, res, tenant, user, b.workspace);
 });
 
@@ -246,16 +249,61 @@ async function finishLogin(req: Request, res: Response, tenant: { id: string }, 
   void method;
 }
 
-/** The second step for people with two-step sign-in on: the code from the authenticator app, or one of the recovery codes. */
-publicAuth.post('/auth/login/mfa', async (req, res) => {
-  const b = parse(z.object({ mfaToken: z.string().min(10), code: z.string().trim().min(6).max(24) }), req.body);
-  const t = readUserMfaToken(b.mfaToken);
+/**
+ * Which ways this person can prove the second step from where they are. When the only way is a code that has to be sent, it is sent now, so an app that only knows how
+ * to ask for a code still works. A recovery code is always accepted and is not listed.
+ */
+async function secondStepFor(req: Request, tenantId: string, userId: string) {
+  const e = await loadEnrolment(tenantId, userId);
+  const site = siteOf(req);
+  const methods = [
+    ...(site && e?.passkeys.some((k) => k.rpId === site.rpId) ? ['passkey' as const] : []),
+    ...(e?.app ? ['app' as const] : []),
+    ...(e?.emailTo ? ['email' as const] : []),
+    ...(e?.smsTo ? ['sms' as const] : []),
+  ];
+  const hints = { ...(e?.emailTo ? { email: maskTo('email', e.emailTo) } : {}), ...(e?.smsTo ? { sms: maskTo('sms', e.smsTo) } : {}) };
+  let sent: 'email' | 'sms' | null = null, sendError: string | null = null;
+  const first = methods[0];
+  if (e && (first === 'email' || first === 'sms')) {
+    try { await sendCode(tenantId, userId, first, (first === 'email' ? e.emailTo : e.smsTo)!); sent = first; } catch (err: any) { sendError = err instanceof HttpError ? err.message : 'The code could not be sent.'; }
+  }
+  return { methods, hints, sent, sendError };
+}
+
+const Step = z.object({ mfaToken: z.string().min(10) });
+/** The account behind a sign-in that is waiting for its second step. */
+async function waitingUser(mfaToken: string) {
+  const t = readUserMfaToken(mfaToken);
   const user = await withTenant(t.tenantId, (tx) => tx.one<any>('SELECT * FROM users WHERE tenant_id = :t AND id = $1', [t.userId]));
-  if (!user || user.status !== 'ACTIVE' || !user.totpEnabled) throw new HttpError(401, 'INVALID_CODE', 'That code is not correct.');
-  const how = await secondFactor(t.tenantId, user.id, b.code);
+  if (!user || user.status !== 'ACTIVE' || !user.mfaOn) throw new HttpError(401, 'INVALID_CODE', 'That code is not correct.');
+  return { t, user };
+}
+
+/** "Send me a code" by email or SMS, during sign-in. */
+publicAuth.post('/auth/login/mfa/send', async (req, res) => {
+  const b = parse(Step.extend({ method: z.enum(['email', 'sms']) }), req.body);
+  const { t, user } = await waitingUser(b.mfaToken);
+  const to: string | null = b.method === 'email' ? user.mfaEmailTo : user.mfaSmsTo;
+  if (!to) throw bad('That way of signing in is not on.');
+  res.json(await sendCode(t.tenantId, user.id, b.method, to));
+});
+
+publicAuth.post('/auth/login/mfa/passkey', async (req, res) => {
+  const b = parse(Step, req.body);
+  const { t, user } = await waitingUser(b.mfaToken);
+  res.json(await assertionOptions(req, t.tenantId, user.id));
+});
+
+/** The second step: a code (authenticator app, email, SMS or a recovery code), or the browser's answer to a passkey request. */
+publicAuth.post('/auth/login/mfa', async (req, res) => {
+  const b = parse(Step.extend({ code: z.string().trim().min(6).max(24).optional(), passkey: z.record(z.string(), z.any()).optional() }), req.body);
+  if (!b.code && !b.passkey) throw bad('Enter the code.');
+  const { t, user } = await waitingUser(b.mfaToken);
+  const how = b.passkey ? ((await checkAssertion(t.tenantId, user.id, b.passkey)) ? 'passkey' : null) : await secondFactor(t.tenantId, user.id, b.code!);
   if (!how) {
-    await withTenant(t.tenantId, (tx) => audit(tx, { userId: user.id, tenantId: t.tenantId, workspaceId: user.defaultWorkspaceId ?? '', role: user.role, name: user.displayName, username: user.username, jti: '' }, req, { action: 'LOGIN_FAILED', entityType: 'USER', entityId: user.id, entityName: user.username, diffSummary: 'wrong two-step code' }));
-    throw new HttpError(401, 'INVALID_CODE', 'That code is not correct.');
+    await withTenant(t.tenantId, (tx) => audit(tx, { userId: user.id, tenantId: t.tenantId, workspaceId: user.defaultWorkspaceId ?? '', role: user.role, name: user.displayName, username: user.username, jti: '' }, req, { action: 'LOGIN_FAILED', entityType: 'USER', entityId: user.id, entityName: user.username, diffSummary: b.passkey ? 'passkey not accepted' : 'wrong two-step code' }));
+    throw new HttpError(401, 'INVALID_CODE', b.passkey ? 'The passkey was not accepted. Try again or use another way.' : 'That code is not correct.');
   }
   await finishLogin(req, res, { id: t.tenantId }, user, t.workspace, how);
 });
@@ -340,19 +388,19 @@ const NewUser = z.object({
   username: z.string().min(3).max(60).regex(/^[a-zA-Z0-9._-]+$/, 'may only contain letters, numbers, dot, dash and underscore'),
   displayName: z.string().min(1).max(120),
   email: z.string().email().optional(),
-  role: z.enum(ROLES),
+  role: z.string().max(60),
   employeeId: z.string().uuid().optional(),
   password: z.string().min(8, 'must be at least 8 characters'),
 });
 const UserPatch = z.object({
   displayName: z.string().min(1).max(120).optional(), email: z.string().email().nullable().optional(),
-  role: z.enum(ROLES).optional(), status: z.enum(['ACTIVE', 'DISABLED']).optional(), password: z.string().min(8).optional(),
+  role: z.string().max(60).optional(), status: z.enum(['ACTIVE', 'DISABLED']).optional(), password: z.string().min(8).optional(),
 });
 
 authed.get('/users', requires('users:read'), async (req, res) => {
   const p = me(req);
   res.json(await withTenant(p.tenantId, (tx) => tx.q(
-    `SELECT u.id, u.username, u.display_name AS user_name, u.email, u.role, u.status, u.employee_id, u.created_at, u.last_login_at, u.totp_enabled AS mfa,
+    `SELECT u.id, u.username, u.display_name AS user_name, u.email, coalesce(u.custom_role, u.role) AS role, u.status, u.employee_id, u.created_at, u.last_login_at, u.mfa_on AS mfa,
             coalesce((SELECT string_agg(coalesce(s.name, r.name, o.name, '?'), ', ' ORDER BY coalesce(s.name, r.name, o.name)) FROM user_scopes x LEFT JOIN sites s ON x.scope_type = 'SITE' AND s.id = x.scope_id
                       LEFT JOIN regions r ON x.scope_type = 'REGION' AND r.id = x.scope_id LEFT JOIN org_groups o ON x.scope_type = 'ORG_GROUP' AND o.id = x.scope_id WHERE x.tenant_id = u.tenant_id AND x.user_id = u.id), '') AS access
      FROM users u WHERE u.tenant_id = :t ORDER BY u.username`)));
@@ -395,16 +443,17 @@ authed.post('/users', requires('users:write'), async (req, res) => {
   const p = me(req), b = parse(NewUser, req.body);
   const created = await withTenant(p.tenantId, async (tx) => {
     await assertCapacity(tx, p.tenantId, 'USERS', 1);
+    const r = await userRole(tx, b.role);
     const u = await tx.one<any>(
-      `INSERT INTO users (tenant_id, username, display_name, email, role, password_hash, employee_id, must_change_password, default_workspace_id)
-       VALUES (:t, $1, $2, $3, $4, $5, $6, $7::boolean, $8)
+      `INSERT INTO users (tenant_id, username, display_name, email, role, password_hash, employee_id, must_change_password, default_workspace_id, custom_role)
+       VALUES (:t, $1, $2, $3, $4, $5, $6, $7::boolean, $8, $9)
        RETURNING id, username, display_name AS user_name, email, role, status, employee_id`,
-      [b.username, b.displayName, b.email ?? null, b.role, await hashPassword(b.password, 12), b.employeeId ?? null, config.forcePasswordChange, p.workspaceId || null]);
+      [b.username, b.displayName, b.email ?? null, r.role, await hashPassword(b.password, 12), b.employeeId ?? null, config.forcePasswordChange, p.workspaceId || null, r.customRole]);
     if (p.workspaceId) {
       await tx.exec(
         `INSERT INTO workspace_members (tenant_id, workspace_id, user_id, employee_id, role, is_default)
          VALUES (:t, $1, $2, $3, $4, true) ON CONFLICT DO NOTHING`,
-        [p.workspaceId, u!.id, b.employeeId ?? null, b.role]);
+        [p.workspaceId, u!.id, b.employeeId ?? null, r.role]);
     }
     await audit(tx, p, req, { action: 'CREATE', entityType: 'USER', entityId: u!.id, entityName: b.username, after: { username: b.username, role: b.role, workspaceId: p.workspaceId } });
     return u;
@@ -416,19 +465,21 @@ authed.patch('/users/:id', requires('users:write'), async (req, res) => {
   requireUnscoped(req);
   const p = me(req), b = parse(UserPatch, req.body), id = String(req.params.id);
   const out = await withTenant(p.tenantId, async (tx) => {
-    const before = await tx.one<any>('SELECT id, username, display_name, email, role, status FROM users WHERE tenant_id = :t AND id = $1', [id]);
+    const before = await tx.one<any>('SELECT id, username, display_name, email, role, custom_role, status FROM users WHERE tenant_id = :t AND id = $1', [id]);
     if (!before) throw notFound('User');
-    if (id === p.userId && (b.role && b.role !== before.role || b.status === 'DISABLED')) throw bad('You cannot change your own role or disable your own account');
+    const r = b.role ? await userRole(tx, b.role) : null;
+    if (id === p.userId && (b.role && b.role !== (before.customRole ?? before.role) || b.status === 'DISABLED')) throw bad('You cannot change your own role or disable your own account');
     if (before.status === 'DISABLED' && b.status === 'ACTIVE') {
       await assertCapacity(tx, p.tenantId, 'USERS', 1);
     }
     const hash = b.password ? await hashPassword(b.password, 12) : null;
     const after = await tx.one<any>(
       `UPDATE users SET display_name = coalesce($2, display_name), email = CASE WHEN $3::boolean THEN $4 ELSE email END, role = coalesce($5, role),
-              status = coalesce($6, status), password_hash = coalesce($7, password_hash), must_change_password = must_change_password OR $8::boolean WHERE tenant_id = :t AND id = $1
+              status = coalesce($6, status), password_hash = coalesce($7, password_hash), must_change_password = must_change_password OR $8::boolean,
+              custom_role = CASE WHEN $5::text IS NULL THEN custom_role ELSE $9 END WHERE tenant_id = :t AND id = $1
        RETURNING id, username, display_name AS user_name, email, role, status`,
-      [id, b.displayName ?? null, b.email !== undefined, b.email ?? null, b.role ?? null, b.status ?? null, hash, !!hash && id !== p.userId && config.forcePasswordChange]);   // a password set by an administrator is temporary; setting your own is not
-    if (b.role) await tx.exec('UPDATE workspace_members SET role = $2, updated_at = now() WHERE tenant_id = :t AND user_id = $1', [id, b.role]);
+      [id, b.displayName ?? null, b.email !== undefined, b.email ?? null, r?.role ?? null, b.status ?? null, hash, !!hash && id !== p.userId && config.forcePasswordChange, r?.customRole ?? null]);   // a password set by an administrator is temporary; setting your own is not
+    if (r) await tx.exec('UPDATE workspace_members SET role = $2, updated_at = now() WHERE tenant_id = :t AND user_id = $1', [id, r.role]);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'USER', entityId: id, entityName: before.username, before: { role: before.role, status: before.status }, after: { role: after!.role, status: after!.status, passwordReset: !!b.password } });
     return after;
   });
@@ -438,41 +489,107 @@ authed.patch('/users/:id', requires('users:write'), async (req, res) => {
 
 // ---------------------------------------------------------------- RBAC matrix
 
+type CustomRole = { id: string; code: string; name: string; description: string; baseRole: Role };
+const customRoles = (tx: Tx) => tx.q<CustomRole & { users: number }>(
+  `SELECT c.id, c.code, c.name, c.description, c.base_role, (SELECT count(*)::int FROM users u WHERE u.tenant_id = c.tenant_id AND u.custom_role = c.code) AS users
+     FROM custom_roles c WHERE c.tenant_id = :t ORDER BY c.name`);
+
+/** A role as sent by a screen: a built-in name, or a custom role's code. Gives what to store on the user. */
+async function userRole(tx: Tx, value: string): Promise<{ role: Role; customRole: string | null }> {
+  if ((ROLES as readonly string[]).includes(value)) return { role: value as Role, customRole: null };
+  const c = await tx.one<{ baseRole: Role }>('SELECT base_role FROM custom_roles WHERE tenant_id = :t AND code = $1', [value]);
+  if (!c) throw bad('That role does not exist.');
+  return { role: c.baseRole, customRole: value };
+}
+
 authed.get('/rbac/matrix', requires('users:read'), async (req, res) => {
   const p = me(req);
   const enabledModules = await getTenantEnabledModules(p.tenantId);
   const enabledSet = new Set(enabledModules);
-  const hasLic = enabledModules.length > 0;
+  const licensed = (perm: string) => !enabledModules.length || !PERMISSION_TO_MODULE[perm] || enabledSet.has(PERMISSION_TO_MODULE[perm]);
 
-  const rows = await withTenant(p.tenantId, (tx) => tx.q<{ role: string; permission: string }>('SELECT role, permission FROM role_permissions WHERE tenant_id = :t'));
-  const byRole: Record<string, string[]> = Object.fromEntries(ROLES.map((r) => [r, [] as string[]]));
-  for (const r of rows) {
-    const reqMod = PERMISSION_TO_MODULE[r.permission];
-    if (!hasLic || !reqMod || enabledSet.has(reqMod)) {
-      byRole[r.role]?.push(r.permission);
-    }
-  }
+  const { rows, custom } = await withTenant(p.tenantId, async (tx) => ({
+    rows: await tx.q<{ role: string; permission: string }>('SELECT role, permission FROM role_permissions WHERE tenant_id = :t'),
+    custom: await customRoles(tx),
+  }));
+  const roles = [...ROLES, ...custom.map((c) => c.code)];
+  const byRole: Record<string, string[]> = Object.fromEntries(roles.map((r) => [r, [] as string[]]));
+  for (const r of rows) if (licensed(r.permission)) byRole[r.role]?.push(r.permission);
+  res.json({ roles, custom, permissions: ALL_PERMISSIONS.filter(licensed), matrix: byRole, defaults: DEFAULT_PERMISSIONS });
+});
 
-  const effectiveAllPerms = hasLic
-    ? ALL_PERMISSIONS.filter((perm) => {
-        const reqMod = PERMISSION_TO_MODULE[perm];
-        return !reqMod || enabledSet.has(reqMod);
-      })
-    : ALL_PERMISSIONS;
+const PermList = z.array(z.string().refine((x) => ALL_PERMISSIONS.includes(x), 'unknown permission')).max(100);
+const RoleBody = z.object({
+  name: z.string().trim().min(2).max(60), description: z.string().trim().max(300).default(''),
+  baseRole: z.enum(ROLES).refine((r) => r !== 'WFM_ADMIN', 'A custom role cannot be based on the administrator role'),
+});
+const nameTaken = (name: string) => bad(`There is already a role called "${name}".`);
 
-  res.json({ roles: ROLES, permissions: effectiveAllPerms, matrix: byRole, defaults: DEFAULT_PERMISSIONS });
+authed.post('/rbac/roles', requires('users:write'), async (req, res) => {
+  requireUnscoped(req);
+  const p = me(req), b = parse(RoleBody.extend({ copyFrom: z.string().max(60).optional() }), req.body);
+  const made = await withTenant(p.tenantId, async (tx) => {
+    if ((await customRoles(tx)).length >= 50) throw bad('An organisation can have at most 50 custom roles.');
+    if (await tx.one('SELECT 1 FROM custom_roles WHERE tenant_id = :t AND lower(name) = lower($1)', [b.name])) throw nameTaken(b.name);
+    const code = `C_${randomBytes(6).toString('hex').toUpperCase()}`;
+    const from = b.copyFrom ?? b.baseRole;
+    const perms = (await tx.q<{ permission: string }>('SELECT permission FROM role_permissions WHERE tenant_id = :t AND role = $1', [from])).map((r) => r.permission);
+    await tx.exec('INSERT INTO custom_roles (tenant_id, code, name, description, base_role, created_by) VALUES (:t, $1, $2, $3, $4, $5)', [code, b.name, b.description, b.baseRole, p.name]);
+    for (const perm of perms) await tx.exec('INSERT INTO role_permissions (tenant_id, role, permission) VALUES (:t, $1, $2)', [code, perm]);
+    await audit(tx, p, req, { action: 'CREATE', entityType: 'ROLE', entityId: code, entityName: b.name, after: { baseRole: b.baseRole, copiedFrom: from, permissions: perms } });
+    return { code, name: b.name, description: b.description, baseRole: b.baseRole, users: 0 };
+  });
+  await dropCache(p.tenantId, 'perms:*');
+  res.status(201).json(made);
+});
+
+authed.patch('/rbac/roles/:code', requires('users:write'), async (req, res) => {
+  requireUnscoped(req);
+  const p = me(req), code = String(req.params.code), b = parse(z.object({ name: z.string().trim().min(2).max(60), description: z.string().trim().max(300).default('') }), req.body);
+  await withTenant(p.tenantId, async (tx) => {
+    const before = await tx.one<any>('SELECT name, description FROM custom_roles WHERE tenant_id = :t AND code = $1', [code]);
+    if (!before) throw notFound('Role');
+    if (await tx.one('SELECT 1 FROM custom_roles WHERE tenant_id = :t AND lower(name) = lower($1) AND code <> $2', [b.name, code])) throw nameTaken(b.name);
+    await tx.exec('UPDATE custom_roles SET name = $2, description = $3 WHERE tenant_id = :t AND code = $1', [code, b.name, b.description]);
+    await audit(tx, p, req, { action: 'UPDATE', entityType: 'ROLE', entityId: code, entityName: b.name, before, after: b });
+  });
+  res.json({ code, ...b });
+});
+
+authed.delete('/rbac/roles/:code', requires('users:write'), async (req, res) => {
+  requireUnscoped(req);
+  const p = me(req), code = String(req.params.code);
+  await withTenant(p.tenantId, async (tx) => {
+    const c = await tx.one<{ name: string }>('SELECT name FROM custom_roles WHERE tenant_id = :t AND code = $1', [code]);
+    if (!c) throw notFound('Role');
+    const used = (await tx.one<{ n: number }>('SELECT count(*)::int AS n FROM users WHERE tenant_id = :t AND custom_role = $1', [code]))!.n;
+    if (used) throw bad(`${used} ${used === 1 ? 'person has' : 'people have'} this role. Give them another role first.`);
+    await tx.exec('DELETE FROM role_permissions WHERE tenant_id = :t AND role = $1', [code]);
+    await tx.exec('DELETE FROM custom_roles WHERE tenant_id = :t AND code = $1', [code]);
+    await audit(tx, p, req, { action: 'DELETE', entityType: 'ROLE', entityId: code, entityName: c.name });
+  });
+  await dropCache(p.tenantId, 'perms:*');
+  res.json({ ok: true });
 });
 
 authed.put('/rbac/matrix/:role', requires('users:write'), async (req, res) => {
-  const p = me(req);
-  const role = parse(z.enum(ROLES), req.params.role);
-  const perms = parse(z.object({ permissions: z.array(z.string().refine((x) => ALL_PERMISSIONS.includes(x), 'unknown permission')) }), req.body).permissions;
+  const p = me(req), role = String(req.params.role);
+  const perms = parse(z.object({ permissions: PermList }), req.body).permissions;
   if (role === 'WFM_ADMIN' && !['users:read', 'users:write'].every((x) => perms.includes(x))) throw bad('WFM_ADMIN must keep users:read and users:write, otherwise nobody can manage access');
   await withTenant(p.tenantId, async (tx) => {
+    let name = role;
+    if (!(ROLES as readonly string[]).includes(role)) {
+      const c = await tx.one<{ name: string }>('SELECT name FROM custom_roles WHERE tenant_id = :t AND code = $1', [role]);
+      if (!c) throw notFound('Role');
+      name = c.name;
+    }
     const before = (await tx.q<{ permission: string }>('SELECT permission FROM role_permissions WHERE tenant_id = :t AND role = $1', [role])).map((r) => r.permission);
+    // a permission the licence hides is not on the screen, so saving the screen must not take it away
+    const enabled = new Set(await getTenantEnabledModules(p.tenantId));
+    const kept = enabled.size ? before.filter((x) => PERMISSION_TO_MODULE[x] && !enabled.has(PERMISSION_TO_MODULE[x])) : [];
     await tx.exec('DELETE FROM role_permissions WHERE tenant_id = :t AND role = $1', [role]);
-    for (const perm of perms) await tx.exec('INSERT INTO role_permissions (tenant_id, role, permission) VALUES (:t, $1, $2)', [role, perm]);
-    await audit(tx, p, req, { action: 'UPDATE', entityType: 'ROLE', entityId: role, entityName: role, before, after: perms });
+    for (const perm of new Set([...perms, ...kept])) await tx.exec('INSERT INTO role_permissions (tenant_id, role, permission) VALUES (:t, $1, $2)', [role, perm]);
+    await audit(tx, p, req, { action: 'UPDATE', entityType: 'ROLE', entityId: role, entityName: name, before, after: perms });
   });
   await dropCache(p.tenantId, 'perms:*');
   res.json({ role, permissions: perms });

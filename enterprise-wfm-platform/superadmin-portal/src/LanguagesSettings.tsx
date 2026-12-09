@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { languageInfo, validLanguageId } from './languages';
 
 import { t as tx } from './i18n';
+import { loc } from './i18n/locale';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 interface Row { id: string; label: string; dir: 'ltr' | 'rtl'; coverage: number; machine: boolean; enabled: boolean; translated: number; total: number; overrides: number }
 type Msg = { ok: boolean; text: string } | null;
@@ -77,19 +78,19 @@ export const LanguagesSettings: React.FC<{ api: Api }> = ({ api }) => {
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
         <div className="overflow-x-auto mt-3 border border-[#E5E5E0] rounded">
           <table className="w-full text-[13px]">
-            <thead className="bg-[#FAFAF8] text-left text-[12px] text-[#6B6B6B]"><tr><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.language")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.code")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.covers")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.source")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.offered")}</th><th className="p-2.5" /></tr></thead>
+            <thead className="bg-[#FAFAF8] text-start text-[12px] text-[#6B6B6B]"><tr><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.language")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.code")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.covers")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.source")}</th><th className="p-2.5 font-semibold">{tx("s.LanguagesSettings.offered")}</th><th className="p-2.5" /></tr></thead>
             <tbody>
               {(rows ?? []).map((r) => (
                 <tr key={r.id} className="border-t border-[#F0F0EB]">
-                  <td className="p-2.5 font-medium text-[#171717]" lang={r.id}>{r.label}{r.dir === 'rtl' && <span className="ml-2 text-[11px] text-[#6B6B6B]">{tx("s.LanguagesSettings.rightToLeft")}</span>}</td>
+                  <td className="p-2.5 font-medium text-[#171717]" lang={r.id}>{r.label}{r.dir === 'rtl' && <span className="ms-2 text-[11px] text-[#6B6B6B]">{tx("s.LanguagesSettings.rightToLeft")}</span>}</td>
                   <td className="p-2.5 font-mono text-[12px] text-[#525252]">{r.id}</td>
-                  <td className="p-2.5 w-52"><div className="flex items-center gap-2"><div className="h-1.5 flex-1 rounded-full bg-[#E5E5E0] overflow-hidden"><div className="h-full" style={{ width: `${r.coverage}%`, background: r.coverage >= 95 ? '#2F7D5A' : r.coverage >= 60 ? '#B7791F' : '#C84A4A' }} /></div><span className="text-[12px] tabular-nums">{r.coverage}%</span></div><div className="text-[11px] text-[#6B6B6B]">{r.translated.toLocaleString()} of {r.total.toLocaleString()} texts</div></td>
+                  <td className="p-2.5 w-52"><div className="flex items-center gap-2"><div className="h-1.5 flex-1 rounded-full bg-[#E5E5E0] overflow-hidden"><div className="h-full" style={{ width: `${r.coverage}%`, background: r.coverage >= 95 ? '#2F7D5A' : r.coverage >= 60 ? '#B7791F' : '#C84A4A' }} /></div><span className="text-[12px] tabular-nums">{r.coverage}%</span></div><div className="text-[11px] text-[#6B6B6B]">{r.translated.toLocaleString(loc())} of {r.total.toLocaleString(loc())} texts</div></td>
                   <td className="p-2.5 text-[12px]">{r.id === 'en' ? tx("s.LanguagesSettings.theOriginal") : r.machine ? <span className="text-[#8F6200] font-semibold">{tx("s.LanguagesSettings.machineTranslated")}</span> : r.overrides ? tx("s.LanguagesSettings.reviewedOnThePlatform", { overrides: r.overrides }) : tx("s.LanguagesSettings.supplied")}</td>
                   <td className="p-2.5">{r.id === 'en' ? tx("s.LanguagesSettings.always") : <button className={btn2} disabled={!!busy} onClick={() => toggle(r)}>{r.enabled ? tx("s.LanguagesSettings.on") : tx("s.LanguagesSettings.off")}</button>}</td>
-                  <td className="p-2.5 text-right whitespace-nowrap">
+                  <td className="p-2.5 text-end whitespace-nowrap">
                     {r.id !== 'en' && <>
-                      <button className={`${btn2} mr-2`} disabled={!!busy} onClick={() => download(r.id)}>{tx("s.LanguagesSettings.download")}</button>
-                      <button className={`${btn2} mr-2`} disabled={!!busy} onClick={() => { setTarget(r.id); file.current?.click(); }}>{tx("s.LanguagesSettings.upload")}</button>
+                      <button className={`${btn2} me-2`} disabled={!!busy} onClick={() => download(r.id)}>{tx("s.LanguagesSettings.download")}</button>
+                      <button className={`${btn2} me-2`} disabled={!!busy} onClick={() => { setTarget(r.id); file.current?.click(); }}>{tx("s.LanguagesSettings.upload")}</button>
                       {r.overrides > 0 && <button className={btn2} disabled={!!busy} onClick={() => reset(r)}>{tx("s.LanguagesSettings.removeCorrections")}</button>}
                     </>}
                   </td>

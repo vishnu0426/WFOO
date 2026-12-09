@@ -23,6 +23,7 @@
 :root[data-mode=dark] .border-\[\#F0F0EC\]{border-color:#24241e}
 :root[data-mode=dark] .disabled\:bg-\[\#FAFAF8\]:disabled{background-color:#1b1b14}
 :root[data-mode=dark] .disabled\:text-\[\#6B6B6B\]:disabled{color:#a8a8a8}
+:root[data-mode=dark] .divide-\[\#E5E5E0\] > :not(:last-child){border-color:#2f2f28}
 :root[data-mode=dark] .divide-\[\#F0F0EC\] > :not(:last-child){border-color:#24241e}
 :root[data-mode=dark] .focus-visible\:text-\[\#171717\]:focus-visible{color:#f8f8f8}
 :root[data-mode=dark] .hover\:bg-\[\#F0F0EC\]:hover{background-color:#24241e}
@@ -46,6 +47,7 @@
 :root[data-contrast=high]:not([data-mode=dark]) .border-\[\#E5E5E0\]{border-color:#737373}
 :root[data-contrast=high]:not([data-mode=dark]) .border-\[\#F0F0EC\]{border-color:#737373}
 :root[data-contrast=high]:not([data-mode=dark]) .disabled\:text-\[\#6B6B6B\]:disabled{color:#404040}
+:root[data-contrast=high]:not([data-mode=dark]) .divide-\[\#E5E5E0\] > :not(:last-child){border-color:#737373}
 :root[data-contrast=high]:not([data-mode=dark]) .divide-\[\#F0F0EC\] > :not(:last-child){border-color:#737373}
 :root[data-contrast=high]:not([data-mode=dark]) .text-\[\#525252\]{color:#404040}
 :root[data-contrast=high]:not([data-mode=dark]) .text-\[\#6B6B6B\]{color:#404040}
@@ -55,6 +57,7 @@
 :root[data-mode=dark][data-contrast=high] .border-\[\#E5E5E0\]{border-color:#8c8c8c}
 :root[data-mode=dark][data-contrast=high] .border-\[\#F0F0EC\]{border-color:#8c8c8c}
 :root[data-mode=dark][data-contrast=high] .disabled\:text-\[\#6B6B6B\]:disabled{color:#e6e6e6}
+:root[data-mode=dark][data-contrast=high] .divide-\[\#E5E5E0\] > :not(:last-child){border-color:#8c8c8c}
 :root[data-mode=dark][data-contrast=high] .divide-\[\#F0F0EC\] > :not(:last-child){border-color:#8c8c8c}
 :root[data-mode=dark][data-contrast=high] .text-\[\#525252\]{color:#e6e6e6}
 :root[data-mode=dark][data-contrast=high] .text-\[\#6B6B6B\]{color:#e6e6e6}

@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MODULE_LABELS, type CountryTemplate, type Plan } from './PlansSettings';
 
 import { t as tr } from './i18n';
+import { loc } from './i18n/locale';
 interface Props {
   existingCodes: string[];
   currencies: string[];
@@ -405,10 +406,10 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
               {!showLimits ? (
                 <>
                   <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[13px]">
-                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.employeeSeats")}</dt><dd className="tabular-nums text-[#171717]">{plan.seatsMax.toLocaleString()}</dd></div>
-                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.userAccounts")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxUsers.toLocaleString()}</dd></div>
-                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.sites")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxSites.toLocaleString()}</dd></div>
-                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.workspaces")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxWorkspaces.toLocaleString()}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.employeeSeats")}</dt><dd className="tabular-nums text-[#171717]">{plan.seatsMax.toLocaleString(loc())}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.userAccounts")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxUsers.toLocaleString(loc())}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.sites")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxSites.toLocaleString(loc())}</dd></div>
+                    <div><dt className="text-[11px] text-[#737373]">{tr("s.NewOrganisationForm.workspaces")}</dt><dd className="tabular-nums text-[#171717]">{plan.maxWorkspaces.toLocaleString(loc())}</dd></div>
                   </dl>
                   <div className="text-[12px] text-[#525252]"><span className="text-[#737373]">{tr("s.NewOrganisationForm.modules")}{' '}</span>{MODULE_LABELS.filter(([k]) => plan.modules.includes(k)).map(([, l]) => l).join(', ')}</div>
                 </>
@@ -476,11 +477,11 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
               ['Code', f.code || 'Not set'],
               ['Country', f.country || 'Not set'],
               ['Plan', plan ? `${plan.name}${f.isTrial ? ' (trial)' : ''}${showLimits && !plan.isCustom ? ', custom terms' : ''}` : 'Not set'],
-              ['Employee seats', plan ? (showLimits && Number(f.maxEmployees) ? Number(f.maxEmployees) : plan.seatsMax).toLocaleString() : 'Not set'],
+              ['Employee seats', plan ? (showLimits && Number(f.maxEmployees) ? Number(f.maxEmployees) : plan.seatsMax).toLocaleString(loc()) : 'Not set'],
               ['Licence ends', licenceEnd || 'Not set'],
               ['Administrator', f.adminEmail || 'Not set'],
             ] as [string, string][]).map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-3"><dt className="text-[#737373]">{k}</dt><dd className="text-[#171717] text-right break-all">{v}</dd></div>
+              <div key={k} className="flex justify-between gap-3"><dt className="text-[#737373]">{k}</dt><dd className="text-[#171717] text-end break-all">{v}</dd></div>
             ))}
           </dl>
           <div className="px-4 py-3 border-t border-[#E5E5E0] text-[12px]">
@@ -490,7 +491,7 @@ export const NewOrganisationForm: React.FC<Props> = ({ existingCodes, currencies
       </aside>
 
       {/* Action bar */}
-      <div className="fixed bottom-0 left-56 right-0 z-20 border-t border-[#E5E5E0] bg-white/95 backdrop-blur px-6 py-3 flex items-center justify-end gap-2">
+      <div className="fixed bottom-0 start-56 end-0 z-20 border-t border-[#E5E5E0] bg-white/95 backdrop-blur px-6 py-3 flex items-center justify-end gap-2">
         <button type="button" onClick={onCancel} className="px-4 py-2 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[13px] font-semibold">{tr("s.NewOrganisationForm.cancel")}</button>
         <button type="submit" disabled={busy} className="px-4 py-2 rounded bg-[#171717] hover:bg-[#333] disabled:opacity-50 text-white text-[13px] font-semibold">{busy ? tr("s.NewOrganisationForm.creating") : tr("s.NewOrganisationForm.createOrganisation")}</button>
       </div>

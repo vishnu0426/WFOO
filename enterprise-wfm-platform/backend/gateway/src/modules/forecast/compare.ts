@@ -11,6 +11,18 @@ export interface DayDiff { day: string; a: number | null; b: number | null; delt
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const pct = (a: number, b: number) => (a > 0 ? r1(((b - a) / a) * 100) : null);
 
+export interface QueueTotal { queueId: string; queueName: string; volume: number; work: number }
+export interface QueueDiff { queueId: string; name: string; a: number | null; b: number | null; delta: number | null; deltaPct: number | null; ahtA: number | null; ahtB: number | null }
+/** Queue by queue (totals over the shared days): `a` is the baseline, `b` the version asked about. The queue that differs most comes first. */
+export function compareQueues(a: QueueTotal[], b: QueueTotal[]): QueueDiff[] {
+  const ma = new Map(a.map((q) => [q.queueId, q])), mb = new Map(b.map((q) => [q.queueId, q]));
+  const aht = (q?: QueueTotal) => (q && q.volume > 0 ? Math.round(q.work / q.volume) : null);
+  return [...new Set([...ma.keys(), ...mb.keys()])].map((id) => {
+    const x = ma.get(id), y = mb.get(id), va = x ? r1(x.volume) : null, vb = y ? r1(y.volume) : null;
+    return { queueId: id, name: (y ?? x)!.queueName, a: va, b: vb, delta: va === null || vb === null ? null : r1(vb - va), deltaPct: va === null || vb === null ? null : pct(va, vb), ahtA: aht(x), ahtB: aht(y) };
+  }).sort((p, q) => Math.abs(q.delta ?? 0) - Math.abs(p.delta ?? 0) || p.name.localeCompare(q.name));
+}
+
 export function compareDays(a: DayPoint[], b: DayPoint[]) {
   const ma = new Map(a.map((d) => [d.day, d])), mb = new Map(b.map((d) => [d.day, d]));
   const days = [...new Set([...ma.keys(), ...mb.keys()])].sort();

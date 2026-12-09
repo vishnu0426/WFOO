@@ -118,7 +118,7 @@ export const AppearanceSettings: React.FC<{ api: Api }> = ({ api }) => {
         <p className="text-[13px] text-[#525252] mt-1 max-w-3xl">{tx("s.AppearanceSettings.lockAnOrganisationToGive")}</p>
         <div className="overflow-x-auto mt-3 border border-[#E5E5E0] rounded">
           <table className="w-full text-[13px]">
-            <thead className="bg-[#FAFAF8] text-left text-[12px] text-[#6B6B6B]"><tr><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.organisation")}</th><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.code")}</th><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.itsOwnColour")}</th><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.appearance")}</th><th className="p-2.5" /></tr></thead>
+            <thead className="bg-[#FAFAF8] text-start text-[12px] text-[#6B6B6B]"><tr><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.organisation")}</th><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.code")}</th><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.itsOwnColour")}</th><th className="p-2.5 font-semibold">{tx("s.AppearanceSettings.appearance")}</th><th className="p-2.5" /></tr></thead>
             <tbody>
               {view.organisations.map((o) => (
                 <tr key={o.id} className="border-t border-[#F0F0EB]">
@@ -126,7 +126,7 @@ export const AppearanceSettings: React.FC<{ api: Api }> = ({ api }) => {
                   <td className="p-2.5 font-mono text-[12px] text-[#525252]">{o.code}</td>
                   <td className="p-2.5">{o.brand ? <span className="inline-flex items-center gap-2"><span className="w-3.5 h-3.5 rounded-full border border-black/10" style={{ background: o.brand }} />{o.brand}</span> : <span className="text-[#6B6B6B]">{o.hasOwnTheme ? tx("s.AppearanceSettings.defaultColour") : tx("s.AppearanceSettings.noneChosen")}</span>}</td>
                   <td className="p-2.5">{o.locked ? <span className="text-[#8F6200] font-semibold">{tx("s.AppearanceSettings.lockedToTheDefault")}{o.lockedBy ? ` by ${o.lockedBy}` : ''}</span> : <span className="text-[#525252]">{tx("s.AppearanceSettings.chosenByTheOrganisation")}</span>}</td>
-                  <td className="p-2.5 text-right"><button className={btn2} disabled={busy} onClick={() => { setLockFor({ id: o.id, name: o.name, to: !o.locked }); setReason(''); }}>{o.locked ? tx("s.AppearanceSettings.unlock") : tx("s.AppearanceSettings.lock")}</button></td>
+                  <td className="p-2.5 text-end"><button className={btn2} disabled={busy} onClick={() => { setLockFor({ id: o.id, name: o.name, to: !o.locked }); setReason(''); }}>{o.locked ? tx("s.AppearanceSettings.unlock") : tx("s.AppearanceSettings.lock")}</button></td>
                 </tr>
               ))}
             </tbody>

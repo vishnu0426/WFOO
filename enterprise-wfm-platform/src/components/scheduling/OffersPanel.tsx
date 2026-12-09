@@ -3,6 +3,7 @@
  * windows; you choose the window and the number of places. Everyone whose shift can take the change without breaking a blocking rule
  * is invited, in the order set under Configuration › Self-Service Rules. The first valid acceptances change the published schedule.
  */
+import { orgToday } from '../../services/orgDay';
 import { Waiting } from '../common/loading';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
@@ -29,7 +30,7 @@ const STATUS: Record<string, { label: string; tone: 'good' | 'info' | 'neutral' 
 const INV: Record<string, { label: string; tone: 'good' | 'info' | 'neutral' | 'bad' | 'warn' }> = {
   QUEUED: { label: 'Waiting their turn', tone: 'neutral' }, INVITED: { label: 'Asked', tone: 'info' }, ACCEPTED: { label: 'Accepted', tone: 'good' }, DECLINED: { label: 'Declined', tone: 'neutral' }, EXPIRED: { label: 'Closed', tone: 'neutral' }, SKIPPED: { label: 'No longer possible', tone: 'warn' },
 };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => orgToday();
 const kindLabel = (k: string) => (k === 'VTO' ? 'Time off' : 'Overtime');
 
 export const OffersPanel: React.FC = () => {
@@ -38,7 +39,7 @@ export const OffersPanel: React.FC = () => {
   const [tick, setTick] = useState(0);
   const offers = useApi<Offer[]>('/scheduling/offers', [tick]);
   const [day, setDay] = useState(today());
-  const sug = useApi<{ vto: Suggestion[]; overtime: Suggestion[]; reforecastApplied?: boolean }>(group ? `/scheduling/offers/suggestions?groupId=${group.id}&day=${day}` : null, [tick]);
+  const sug = useApi<{ vto: Suggestion[]; overtime: Suggestion[]; reforecastApplied?: boolean; ready?: boolean; reason?: string }>(group ? `/scheduling/offers/suggestions?groupId=${group.id}&day=${day}` : null, [tick]);
   const [form, setForm] = useState({ kind: 'VTO' as 'VTO' | 'OVERTIME', startTime: '14:00', endTime: '16:00', spots: 1, ordering: '', note: '' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -82,7 +83,7 @@ export const OffersPanel: React.FC = () => {
       </Card>
 
       <Card title={tx("a.OffersPanel.suggestedFromTheForecast")} sub={group ? `${group.name} on ${day}: where the published schedule has more or fewer people than ${sug.data?.reforecastApplied ? 'today is actually running' : 'the forecast needs'}.` : undefined}>
-        {sug.error ? <p className="text-[13px] text-[#6B6B6B]">{sug.error}</p> : !sug.data ? <Waiting what="the suggestions" shape="table" reload={sug.reload} /> : sug.data.vto.length + sug.data.overtime.length === 0 ? <p className="text-[13px] text-[#6B6B6B]">{tx("a.OffersPanel.theScheduleMatchesTheForecast")}</p> : (
+        {sug.error ? <p className="text-[13px] text-[#6B6B6B]">{sug.error}</p> : !sug.data ? <Waiting what="the suggestions" shape="table" reload={sug.reload} /> : sug.data.ready === false ? <p className="text-[13px] text-[#6B6B6B]">{sug.data.reason}</p> : sug.data.vto.length + sug.data.overtime.length === 0 ? <p className="text-[13px] text-[#6B6B6B]">{tx("a.OffersPanel.theScheduleMatchesTheForecast")}</p> : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[...sug.data.vto, ...sug.data.overtime].map((s, i) => (
               <div key={i} className="p-3 border border-[#E5E5E0] rounded-lg flex items-center justify-between gap-3">

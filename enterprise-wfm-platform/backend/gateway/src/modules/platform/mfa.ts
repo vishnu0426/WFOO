@@ -73,18 +73,3 @@ export function findRecoveryCode(hashes: string[], input: string): number {
   const h = hashCode(input);
   return hashes.findIndex((x) => x === h);
 }
-
-// ---------------------------------------------------------------- guessing limit
-
-const failures = new Map<string, { n: number; until: number }>();
-/** At most 5 wrong codes per account in 10 minutes. */
-export function mfaLocked(adminId: string): boolean {
-  const f = failures.get(adminId);
-  return !!f && f.n >= 5 && f.until > Date.now();
-}
-export function mfaFailed(adminId: string): void {
-  const f = failures.get(adminId);
-  if (!f || f.until <= Date.now()) failures.set(adminId, { n: 1, until: Date.now() + 10 * 60_000 });
-  else f.n += 1;
-}
-export const mfaPassed = (adminId: string): void => { failures.delete(adminId); };

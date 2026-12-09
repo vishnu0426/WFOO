@@ -20,8 +20,9 @@ import { pickForDays } from './forecast/liveSelection.ts';
 import { hhmm } from './workforceRoutes.ts';
 import { loadPolicy } from './policyRoutes.ts';
 import { cleanWeekend, payWeekFor, weekendDaysFor, weekendMask } from './payWeek.ts';
-import { engineMonths, weekendDatesIn, weekendMonths, weekendNeed, weekendNeeds, weekendsOffBefore, type MonthWeekends } from './weekendRule.ts';
+import { engineMonths, weekendDatesIn, weekendMonths, weekendNeed, weekendNeeds, weekendsOffBefore, weekendsOfMonth, type MonthWeekends } from './weekendRule.ts';
 import { clockChanges, convertShift, restAdjust, shiftDelta } from './clockChange.ts';
+import { replaceLive } from './scheduleReplace.ts';
 import { approvalOf, computeImpact, notifyImpact, requireApproved } from './scheduleApproval.ts';
 import { independentCheck, requireValid } from './scheduleValidation.ts';
 import { loadRuleSets, type RuleSets } from './compliance/routes.ts';
@@ -39,8 +40,9 @@ import { partParallelFor } from '../autosize.ts';
 import { pickRepresentatives, type Representatives } from './representatives.ts';
 import { checkTemplate, lengthsOf, offeredLengths, paidSlots, rulesFor, startsFor, unpaidMeal, whyNotOffered, type DayWindow, type LengthRule } from './templateRules.ts';
 import { addShiftCoverage, mealOffset } from './shiftCoverage.ts';
+import { placeSpareTime } from './spareTime.ts';
 import { holidayDays } from './holidayDays.ts';
-import { clockGapSlots, windowsOnGroupClock } from './shiftZone.ts';
+import { clockGapSlots, localStart, windowsOnGroupClock } from './shiftZone.ts';
 
 export const scheduling = Router();
 /** Seconds a plan is expected to take: each window's search time plus preparing its model, which grows with the crew. A rough guide, not a promise. */
@@ -182,7 +184,7 @@ scheduling.delete('/templates/:id', requires('workforce:write'), async (req, res
 
 // ---------------------------------------------------------------- what the scheduler knows
 
-export interface Ctx { group: any; employees: any[]; templates: any[]; timeOff: any[]; avail: any[]; tz: string; rules: RuleSets; skillBased: boolean; weekStart: number; period?: { from: string; to: string }; weekendDays?: number[]; weekendPlan?: { months: MonthWeekends[]; offBefore: Map<string, number[]> }; holidays?: Set<string>; holidayMode?: 'ALLOW' | 'AVOID' | 'CLOSED'; held?: Map<string, Set<string>>; others: { employeeId: string; day: string; startSlot: number; lengthSlots: number; groupName: string; paidSlots?: number }[] }
+export interface Ctx { /** time off is the person's own calendar day, not the group's */ personClock?: boolean; group: any; employees: any[]; templates: any[]; timeOff: any[]; avail: any[]; tz: string; rules: RuleSets; skillBased: boolean; weekStart: number; period?: { from: string; to: string }; weekendDays?: number[]; weekendPlan?: { months: MonthWeekends[]; offBefore: Map<string, number[]> }; holidays?: Set<string>; holidayMode?: 'ALLOW' | 'AVOID' | 'CLOSED'; held?: Map<string, Set<string>>; others: { employeeId: string; day: string; startSlot: number; lengthSlots: number; groupName: string; paidSlots?: number }[] }
 
 /** Who can work for a group ($1 is the group): a group with required skills draws on everyone who has them all at the level asked, in any group; otherwise on its own and eligible people. */
 export const POOL_WHERE = `(
@@ -254,7 +256,8 @@ export async function loadCtx(tx: Tx, groupId: string, from: string, to: string,
   const templates = await tx.q<any>(`SELECT * FROM shift_templates WHERE tenant_id = :t ORDER BY earliest_start, name`);
   // only the people this group can draw on matter below: the rest of the company's time off, availability and shifts elsewhere would only make every check slower
   const ids = employees.map((e) => e.id);
-  const timeOff = [...(await tx.q<any>(`SELECT employee_id, start_day::text AS start_day, end_day::text AS end_day FROM time_off WHERE tenant_id = :t AND status = 'APPROVED' AND end_day >= $1 AND start_day <= $2 AND employee_id = ANY($3::uuid[])`, [from, to, ids])), ...loanBlocks];
+  const personClock = !!(await tx.one<{ personClock: boolean }>('SELECT person_clock FROM payroll_settings WHERE tenant_id = :t'))?.personClock;
+  const timeOff = [...(await tx.q<any>(`SELECT employee_id, start_day::text AS start_day, end_day::text AS end_day FROM time_off WHERE tenant_id = :t AND status = 'APPROVED' AND end_day >= $1 AND start_day <= $2 AND employee_id = ANY($3::uuid[])`, [personClock ? addDays(from, -1) : from, personClock ? addDays(to, 1) : to, ids])), ...loanBlocks];
   const avail = await tx.q<any>(`SELECT employee_id, day_of_week, start_slot, end_slot, kind, effective_from::text AS effective_from, effective_to::text AS effective_to FROM availability WHERE tenant_id = :t AND employee_id = ANY($1::uuid[])`, [ids]);
   const skillBased = !!(await tx.one('SELECT 1 FROM group_skills WHERE tenant_id = :t AND wfm_group_id = $1 LIMIT 1', [groupId]));
   // what the same people are already doing for other groups: nobody can be in two places at once
@@ -282,7 +285,7 @@ export async function loadCtx(tx: Tx, groupId: string, from: string, to: string,
       (worked.get(r.employeeId) ?? worked.set(r.employeeId, new Set()).get(r.employeeId)!).add(r.day);
     for (const id of wantWeekends) weekendPlan.offBefore.set(id, weekendsOffBefore(weekendPlan.months, worked.get(id) ?? new Set()));
   }
-  const out = { group, employees, templates, timeOff, avail, tz: group.timezone, period: { from, to }, rules, skillBased, weekStart: (await payWeekFor(tx, groupId)).start, weekendDays, weekendPlan, holidays, holidayMode: pol.scheduling.holidays, others };
+  const out = { personClock, group, employees, templates, timeOff, avail, tz: group.timezone, period: { from, to }, rules, skillBased, weekStart: (await payWeekFor(tx, groupId)).start, weekendDays, weekendPlan, holidays, holidayMode: pol.scheduling.holidays, others };
   if (Date.now() - t0 > 1000) console.log(`[loadCtx] ${employees.length} people: ${marks.join(', ')}, done ${((Date.now() - t0) / 1000).toFixed(2)} (seconds, running)`);
   return out;
 }
@@ -312,9 +315,14 @@ function indexOf(ctx: Ctx): CtxIndex {
   indexes.set(ctx, ix);
   return ix;
 }
-/** Whether the person has approved time off on `day`. */
-export function hasTimeOff(ctx: Ctx, employeeId: string, day: string): boolean {
-  return !!indexOf(ctx).timeOff.get(employeeId)?.some((o) => !o.loan && o.startDay <= day && o.endDay >= day);
+/**
+ * Whether the person has approved time off on `day`. Where days are counted on the person's own clock and `startSlot` says when the shift starts, the day that matters is the one
+ * the shift starts on for them.
+ */
+export function hasTimeOff(ctx: Ctx, employeeId: string, day: string, startSlot?: number): boolean {
+  const ix = indexOf(ctx), zone = ctx.personClock && startSlot !== undefined ? ix.zone.get(employeeId) : undefined;
+  const on = zone ? localStart(day, startSlot!, ctx.tz, zone).day : day;
+  return !!ix.timeOff.get(employeeId)?.some((o) => !o.loan && o.startDay <= on && o.endDay >= on);
 }
 /** Whether a loan between sites keeps the person from this group on `day` (lent away, or only here on loan and the day is outside it). */
 export function blockedByLoan(ctx: Ctx, employeeId: string, day: string): boolean {
@@ -338,7 +346,7 @@ function availOn(ctx: Ctx, employeeId: string, dow: number, day: string): any[] 
 
 /** Why a person cannot work a shift starting at `start` (slot) for `len` slots on `day`, or null when they can. */
 export function blockedReason(ctx: Ctx, e: any, day: string, start: number, len: number): string | null {
-  if (hasTimeOff(ctx, e.id, day)) return 'has approved time off';
+  if (hasTimeOff(ctx, e.id, day, start)) return 'has approved time off';
   if (ctx.holidayMode === 'CLOSED' && ctx.holidays?.has(day)) return 'is on a public holiday this group does not staff';
   if (blockedByLoan(ctx, e.id, day)) return 'is on loan to another site, or only here on loan, that day';
   const dow = dowOf(day);
@@ -452,7 +460,14 @@ export async function requirementForManual(tenantId: string, groupId: string, da
 
 export interface PlacedShift { employeeId: string; day: string; dayIdx: number; startSlot: number; length: number; template: any | null; /** where the meal falls, in slots from the start of the shift: what the solver was told */ meal?: number }
 
-export function placeActivities(shifts: PlacedShift[], total: number): Map<PlacedShift, { type: 'MEAL' | 'BREAK'; startSlot: number; slots: number; split?: boolean }[]> {
+/** Where the template puts the meal, or the k-th break (from 1), in slots from the start of a shift of this length. Meals and breaks are only ever moved a limited way from here. */
+export function usualActivityStart(t: any, length: number, type: 'MEAL' | 'BREAK', k = 1): number {
+  const r = rulesFor(t, length);
+  if (type === 'MEAL') return t.mealAnchorSlot ?? Math.round((length - r.mealSlots) / 2);
+  return t.breakAnchorSlots?.[k - 1] ?? Math.round((length * k) / (r.breakCount + 1)) - Math.floor(r.breakSlots / 2);
+}
+
+export function placeActivities(shifts: PlacedShift[], total: number, minGap = 0): Map<PlacedShift, { type: 'MEAL' | 'BREAK'; startSlot: number; slots: number; split?: boolean }[]> {
   const off = new Array(total + SPD * 2).fill(0);
   const out = new Map<PlacedShift, any[]>();
   const order = [...shifts].sort((a, b) => a.dayIdx - b.dayIdx || a.startSlot - b.startSlot || (a.employeeId < b.employeeId ? -1 : 1));
@@ -461,16 +476,19 @@ export function placeActivities(shifts: PlacedShift[], total: number): Map<Place
     out.set(s, acts);
     if (!t) continue;
     const base = s.dayIdx * SPD + s.startSlot, end = base + s.length;
-    const taken = (a: number, n: number) => acts.some((x) => a < x.abs + x.slots && a + n > x.abs);
+    const taken = (a: number, n: number, gap: number) => acts.some((x) => a < x.abs + x.slots + gap && a + n + gap > x.abs);
     const put = (type: 'MEAL' | 'BREAK', center: number, n: number, flex: number) => {
       let best = -1, bestCost = Infinity;
-      for (let o = -flex; o <= flex; o++) {
-        const a = center + o;
-        if (a <= base || a + n >= end || taken(a, n)) continue;
-        let cost = 0;
-        for (let g = a; g < a + n; g++) cost += off[g] * off[g] + off[g];
-        cost += Math.abs(o) * 0.01;
-        if (cost < bestCost) { bestCost = cost; best = a; }
+      for (const gap of minGap > 0 ? [minGap, 0] : [0]) {      // the working time between them is kept where the shift has room for it
+        for (let o = -flex; o <= flex; o++) {
+          const a = center + o;
+          if (a <= base || a + n >= end || taken(a, n, gap)) continue;
+          let cost = 0;
+          for (let g = a; g < a + n; g++) cost += off[g] * off[g] + off[g];
+          cost += Math.abs(o) * 0.01;
+          if (cost < bestCost) { bestCost = cost; best = a; }
+        }
+        if (best >= 0) break;
       }
       if (best < 0) return;
       for (let g = best; g < best + n; g++) off[g]++;
@@ -679,7 +697,8 @@ export type GenInput = z.infer<typeof GenBody>;
 export interface GenExtras {
   historyVersionId?: string;                                   // read the 7 days before `from` from this schedule instead of from published ones
   priorWeekend?: Map<string, number>;                          // weekend shifts each person has already worked earlier in the plan
-  pinned?: { employeeId: string; day: string; startSlot: number; lengthSlots: number; activities?: { type: string; startSlot: number; slots: number }[] | null }[];   // shifts that stay as they are; those people-days are not offered and their cover counts
+  pinned?: { employeeId: string; day: string; startSlot: number; lengthSlots: number; templateId?: string | null; activities?: { type: string; startSlot: number; slots: number }[] | null }[];   // shifts that stay as they are; those people-days are not offered, their cover counts and the person is treated as working them
+  pinnedLater?: { employeeId: string; day: string }[];         // hand-made shifts after the days being solved: the weekends they use up cannot be counted on as days off
   signal?: AbortSignal;                                        // aborts the solve inside the engine
   interactive?: boolean;                                       // a person is waiting on this request: refuse what is too big to answer while they wait
   onProgress?: (done: number, total: number, note: string) => void;
@@ -792,6 +811,12 @@ export async function runGenerate(p: Principal, b: GenInput, x: GenExtras = {}) 
   }));
   const weekStart = b.weekStart ?? baseCtx.weekStart;   // asked for, else the group's pay week, else the company's
   const ctx: Ctx = { ...baseCtx, weekStart };
+  // A shift kept by hand is work the person already has, exactly like a shift for another group: it counts toward their weekly hours and days, days in a row, days off
+  // together and weekends off, and the shifts either side of it must leave them their rest. Without this the solver filled their week as if it were empty.
+  if (x.pinned?.length) {
+    const tplOf = new Map(ctx.templates.map((t) => [t.id, t]));
+    ctx.others = [...ctx.others, ...x.pinned.map((s) => ({ employeeId: s.employeeId, day: s.day, startSlot: s.startSlot, lengthSlots: s.lengthSlots, groupName: 'this schedule (added by hand)', paidSlots: paidSlots(tplOf.get(s.templateId!), s.lengthSlots) }))];
+  }
   const weekendBits = weekendMask(baseCtx.weekendDays ?? cleanWeekend(pol.scheduling.weekendDays));   // this group's weekend days (else the company's): the engine's weekend fairness follows
   lap('load people and rules');
   // same start and end every day: the request wins, else the company default; a person's own setting then wins over both
@@ -899,24 +924,32 @@ export async function runGenerate(p: Principal, b: GenInput, x: GenExtras = {}) 
 
   lap('load forecast');
   // requirement per skill, when the group's queues need different skills: coverage is then judged skill by skill
-  let skillSplit: { id: string; name: string; required: number[]; needs: Need[] }[] | null = null;
+  let skillSplit: { id: string; name: string; required: number[]; needs: Need[]; any?: boolean }[] | null = null;
   if (fv && b.coverageSource !== 'MANUAL') {
     const work = await withTenant(p.tenantId, (tx) => loadSkillWork(tx, b.groupId, fv.id, days));
-    if (work) skillSplit = splitBySkill(required, work.skills.map((s) => s.work)).map((req, i) => ({ id: work.skills[i].id, name: work.skills[i].name, required: req, needs: work.skills[i].needs }));
+    if (work) skillSplit = splitBySkill(required, work.skills.map((s) => s.work)).map((req, i) => ({ id: work.skills[i].id, name: work.skills[i].name, required: req, needs: work.skills[i].needs, any: work.skills[i].any }));
   }
   // a person belongs to every kind of work whose needs they meet: each skill at the level it asks (a queue that needs Swahili 3+ and Billing takes only people with both)
   const skillsOf = new Map<string, number[]>();
   if (skillSplit) {
     const levels = new Map<string, Map<string, number>>();
     for (const r of skillRows) (levels.get(r.employeeId) ?? levels.set(r.employeeId, new Map()).get(r.employeeId)!).set(r.skillId, r.proficiency);
-    skillSplit.forEach((kind, i) => { for (const [emp, lv] of levels) if (qualifies(kind.needs, (id) => lv.get(id) ?? 0)) (skillsOf.get(emp) ?? skillsOf.set(emp, []).get(emp)!).push(i + 1); });
+    skillSplit.forEach((kind, i) => { for (const [emp, lv] of levels) if (qualifies(kind.needs, (id) => lv.get(id) ?? 0, kind.any)) (skillsOf.get(emp) ?? skillsOf.set(emp, []).get(emp)!).push(i + 1); });
   }
 
   // A group too large to weigh person by person: solve a sample of each kind of person with the demand scaled to the sample's share, then give everyone else the roster of a
   // sample member of their own kind (see representatives.ts). Everyone is still checked against their own time off, availability and rules afterwards.
   // how many of each calendar month's weekends the person must have fully off (the months the schedule touches), worked out from the rule and the weekends already off earlier in the month
   const wPlan = ctx.weekendPlan;
-  const weekendNeedOf = (e: any): number[] => { const n = wPlan && (e.minWeekendsOffMonth ?? 0) > 0 ? weekendNeeds(e.minWeekendsOffMonth, wPlan.months, wPlan.offBefore.get(e.id) ?? []) : []; return n.some((v) => v > 0) ? n : []; };
+  // a weekend later in the month that already holds a hand-made shift will not be off, so these days have to make up for it
+  const laterDays = new Map<string, Set<string>>();
+  for (const s of x.pinnedLater ?? []) (laterDays.get(s.employeeId) ?? laterDays.set(s.employeeId, new Set()).get(s.employeeId)!).add(s.day);
+  const offKnown = (id: string): number[] => (wPlan?.months ?? []).map((mo, i) => {
+    const later = laterDays.get(id);
+    const lost = later ? weekendsOfMonth(`${mo.key}-01`, ctx.weekendDays ?? []).filter((w) => w[w.length - 1] > to && w.some((d) => later.has(d))).length : 0;
+    return (wPlan!.offBefore.get(id)?.[i] ?? 0) - lost;
+  });
+  const weekendNeedOf = (e: any): number[] => { const n = wPlan && (e.minWeekendsOffMonth ?? 0) > 0 ? weekendNeeds(e.minWeekendsOffMonth, wPlan.months, offKnown(e.id)) : []; return n.some((v) => v > 0) ? n : []; };
   const allPeople = people;
   const repsAbove = b.representativesAbove ?? REPRESENTATIVES_ABOVE;
   let rep: Representatives | null = null;
@@ -924,7 +957,7 @@ export async function runGenerate(p: Principal, b: GenInput, x: GenExtras = {}) 
   if (people.length > repsAbove) {
     const tol0 = pol.scheduling.partTimeToleranceHours ?? null;
     const sigOf = (i: number) => { const e = allPeople[i]; return [e.employmentType, e.weeklyContractHours, weeklyCapHours({ employmentType: e.employmentType, contractHours: Number(e.weeklyContractHours), maxHours: Number(e.maxWeeklyHours) }, tol0), e.workDaysPerWeek,
-      e.maxConsecutiveDays, e.minDaysOffTogether ?? 0, weekendNeedOf(e).join(','), e.minRestHours, e.shiftConsistency ?? '', e.fixedStartSlot ?? '', e.allowWeekend ? 1 : 0, e.allowOvernight ? 1 : 0, e.nightShiftConsent ? 1 : 0, e.preferredTemplateId ?? '', (skillsOf.get(e.id) ?? []).join(',')].join('|'); };
+      e.maxConsecutiveDays, e.minDaysOffTogether ?? 0, weekendNeedOf(e).join(','), e.minRestHours, e.shiftConsistency ?? '', e.fixedStartSlot ?? '', e.allowWeekend ? 1 : 0, e.allowOvernight ? 1 : 0, e.nightShiftConsent ? 1 : 0, e.preferredTemplateId ?? '', (skillsOf.get(e.id) ?? []).join(','), extPaidOf(e.id).join(',')].join('|'); };
     rep = pickRepresentatives(allPeople.length, sigOf, b.representativeCount ?? REPRESENTATIVE_COUNT);
     const sizes = [rep.reps.length, allPeople.length - rep.reps.length];
     solveRequired = splitRequirement(required, sizes)[0];
@@ -1138,14 +1171,15 @@ export async function runGenerate(p: Principal, b: GenInput, x: GenExtras = {}) 
   const repeatSpill = b.assumeRepeat ? spillOver(chosen, days.length - 1, days.length * SPD) : [];
   const requiredFinal = netRequired(required, repeatSpill);
   const carryOver = mergeCarry(baseCarry, repeatSpill);
-  const acts = placeActivities(chosen, days.length * SPD);
+  const minGapSlots = Math.round((pol.scheduling.breakMinGapMin ?? 60) / 15);
+  const acts = placeActivities(chosen, days.length * SPD, minGapSlots);
   lap('place meals and breaks');
   // meals and breaks: move each within its slack to where the phones need people most
   const slackMin = b.breakSlackMin ?? pol.scheduling.breakSlackMin;
   let breakResult: { shiftsChanged: number; phoneShortfallBefore: number; phoneShortfallAfter: number } | null = null;
   if (b.optimizeBreaks && slackMin >= 0) {
     const q: (QShift & { placed: PlacedShift })[] = chosen.map((s) => ({ employeeId: s.employeeId, day: s.day, startSlot: s.startSlot, lengthSlots: s.length, templateId: s.template.id, activities: acts.get(s) ?? [], placed: s }));
-    const r = optimizeBreaks({ days, shifts: q, required: requiredFinal, shrinkage: ctx.group.shrinkage ?? 0, slackSlots: Math.round(slackMin / 15), flexOf: (s) => (s as any).placed.template?.flexSlots ?? 0 });
+    const r = optimizeBreaks({ days, shifts: q, required: requiredFinal, shrinkage: ctx.group.shrinkage ?? 0, slackSlots: Math.round(slackMin / 15), flexOf: (s) => (s as any).placed.template?.flexSlots ?? 0, minGapSlots, usualOf: (s, type, k) => { const x = (s as any).placed; return x.template ? usualActivityStart(x.template, x.length, type, k) : undefined; } });
     for (const m of r.moved) acts.set((m.shift as any).placed, m.activities as any);
     breakResult = { shiftsChanged: r.shiftsChanged, phoneShortfallBefore: r.phoneShortfallBefore, phoneShortfallAfter: r.phoneShortfallAfter };
   }
@@ -1564,7 +1598,7 @@ scheduling.post('/versions/:id/optimize-breaks', requires('schedule:edit'), asyn
   const slack = b.slackMinutes ?? pol.scheduling.breakSlackMin;
   const tpl = new Map(live.ctx.templates.map((t) => [t.id, t]));
   const q = live.shifts.map((s) => ({ ...toQ([s])[0], id: s.id as string }));
-  const r = optimizeBreaks({ days: live.days, shifts: q, required: live.required, shrinkage: live.ctx.group.shrinkage ?? 0, slackSlots: Math.round(slack / 15), flexOf: (s) => tpl.get(s.templateId!)?.flexSlots ?? 0 });
+  const r = optimizeBreaks({ days: live.days, shifts: q, required: live.required, shrinkage: live.ctx.group.shrinkage ?? 0, slackSlots: Math.round(slack / 15), flexOf: (s) => tpl.get(s.templateId!)?.flexSlots ?? 0, minGapSlots: Math.round((pol.scheduling.breakMinGapMin ?? 60) / 15), usualOf: (s, type, k) => { const t = tpl.get(s.templateId!); return t ? usualActivityStart(t, s.lengthSlots, type, k) : undefined; } });
   // in a published schedule, days that are over stay as they were
   const dayOf = new Map(live.shifts.map((s) => [s.id as string, s.day]));
   const moved = open ? r.moved.filter((m) => (dayOf.get((m.shift as any).id) ?? open) >= open) : r.moved;
@@ -1681,6 +1715,45 @@ scheduling.put('/versions/:id/shifts/:shiftId/activities', requires('schedule:ed
   res.json({ ok: true, coverage: live.stats.coverage.percent });
 });
 
+const SpareBody = z.object({
+  type: z.enum(['TRAINING', 'COACHING']), minutes: z.number().int().min(15).max(240).refine((m) => m % 15 === 0, 'in steps of 15 minutes'),
+  keepSpare: z.number().int().min(0).max(1000).default(0), apply: z.boolean().default(false), reason: z.string().trim().max(300).optional(),
+});
+/** Place training or coaching where more people are scheduled than needed. Draft only, so nobody's published day changes under them. Without `apply` it only says what it would do. */
+scheduling.post('/versions/:id/spare-time', requires('schedule:edit'), async (req, res) => {
+  const p = me(req), id = parse(uuid, req.params.id), b = parse(SpareBody, req.body);
+  if (b.apply && (b.reason ?? '').length < 3) throw bad('Say why the schedule is being changed.');
+  const v = await withTenant(p.tenantId, (tx) => editable(tx, id));
+  if (v.status !== 'DRAFT') throw conflict('Spare time is planned on a draft. For a published schedule, offer time off from VTO & Overtime.');
+  const live = await liveStats(p.tenantId, v, true);
+  const dayIdx = new Map(live.days.map((d, i) => [d, i]));
+  const cover = new Array(live.days.length * SPD).fill(0);
+  const shifts = (live.shifts as any[]).flatMap((s) => { const day = dayIdx.get(s.day); if (day === undefined) return []; addShiftCoverage(cover, day, s); return [{ id: s.id as string, employeeId: s.employeeId as string, day, startSlot: s.startSlot as number, lengthSlots: s.lengthSlots as number, activities: (s.activities ?? []) as { type: string; startSlot: number; slots: number }[] }]; });
+  // days with no forecast have no need to compare with: nothing on them is "spare"
+  const unknown = new Set(live.stats.uncoveredDays ?? []);
+  const spare = cover.map((c, i) => (unknown.has(live.days[Math.floor(i / SPD)]) ? 0 : c - live.required[i]));
+  const slots = b.minutes / 15;
+  const plan = placeSpareTime(spare, shifts, { slots, keep: b.keepSpare });
+  if (b.apply && plan.placed.length) {
+    await withTenant(p.tenantId, async (tx) => {
+      await editable(tx, id);
+      const byId = new Map(shifts.map((s) => [s.id, s]));
+      for (const x of plan.placed) {
+        const acts = [...byId.get(x.shiftId)!.activities, { type: b.type, startSlot: x.startSlot, slots: x.slots }].sort((m, n) => m.startSlot - n.startSlot);
+        await tx.exec('UPDATE schedule_shifts SET activities = $2::jsonb WHERE tenant_id = :t AND id = $1', [x.shiftId, JSON.stringify(acts)]);
+      }
+      await audit(tx, p, req, { action: 'UPDATE', entityType: 'SCHEDULE_VERSION', entityId: id, entityName: v.name, reason: b.reason, diffSummary: `${plan.placed.length} ${b.type.toLowerCase()} blocks of ${b.minutes} minutes added in spare time` });
+    });
+    const after = await refreshStats(p.tenantId, id);
+    await withTenant(p.tenantId, (tx) => revision(tx, p, id, 'EDIT', `${plan.placed.length} ${b.type.toLowerCase()} blocks added in spare time`, b.reason!, after.stats));
+  }
+  const hours = (a: number[]) => a.reduce((n, x) => n + Math.max(0, x), 0) / 4;
+  const spareBefore = hours(placeSpareTime(spare, shifts, { slots, perPerson: 0 }).spare), byDay = new Map<string, number>();
+  for (const x of plan.placed) byDay.set(live.days[x.day], (byDay.get(live.days[x.day]) ?? 0) + 1);
+  res.json({ spareHours: spareBefore, usedHours: (plan.placed.length * slots) / 4, leftHours: hours(plan.spare), blocks: plan.placed.length, people: new Set(plan.placed.map((x) => x.employeeId)).size,
+    byDay: [...byDay].sort().map(([day, blocks]) => ({ day, blocks })), applied: b.apply && plan.placed.length > 0 });
+});
+
 /** One person's shifts across every schedule version in a date range -- published history and drafts, labelled with the version they belong to. */
 scheduling.get('/employees/:employeeId/shifts', requires('schedule:read'), async (req, res) => {
   const p = me(req), employeeId = parse(uuid, req.params.employeeId);
@@ -1729,7 +1802,7 @@ scheduling.post('/versions/:id/publish', requires('schedule:publish'), async (re
   let impact: Awaited<ReturnType<typeof computeImpact>> | null = null;
   const out = await withTenant(p.tenantId, async (tx) => {
     impact = await computeImpact(tx, v0);                  // against what is live now, before the live schedule is archived
-    await tx.exec(`UPDATE schedule_versions SET status = 'ARCHIVED' WHERE tenant_id = :t AND wfm_group_id = $1 AND status = 'PUBLISHED' AND id <> $2 AND kind = $5 AND period_start <= $4 AND period_end >= $3`, [v0.wfmGroupId, id, v0.periodStart, v0.periodEnd, v0.kind ?? 'DEMAND']);
+    await replaceLive(tx, { groupId: v0.wfmGroupId, exceptId: id, kind: v0.kind ?? 'DEMAND', from: v0.periodStart, to: v0.periodEnd });
     await tx.exec(`UPDATE schedule_versions SET status = 'PUBLISHED', published_by = $2, published_at = now(), published_rev = rev, stats = $3, ack = $4::jsonb WHERE tenant_id = :t AND id = $1`, [id, p.name, JSON.stringify(live.stats), checks.ack ? JSON.stringify(checks.ack) : null]);
     await audit(tx, p, req, { action: 'PUBLISH', entityType: 'SCHEDULE_VERSION', entityId: id, entityName: v0.name, after: { coverage: live.stats.coverage.percent, ...(impact!.previous.length ? { people_affected: impact!.totals.people, short_notice: impact!.totals.shortNotice } : {}) } });
     await revision(tx, p, id, 'PUBLISH', impact!.previous.length ? `Published: replaces ${impact!.previous.map((x) => x.name).join(', ')} (${impact!.totals.people} ${impact!.totals.people === 1 ? 'person' : 'people'} affected${impact!.totals.shortNotice ? `, ${impact!.totals.shortNotice} at short notice` : ''})` : 'Published: this schedule now drives adherence', null, live.stats);

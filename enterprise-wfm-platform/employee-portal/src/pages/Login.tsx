@@ -8,12 +8,13 @@ import React, { useEffect, useState } from 'react';
 import { api, ApiError, Session, storeSession } from '../api';
 import { Banner, Btn, Field, Input, PasswordInput } from '../ui';
 import { ForgotPassword } from './ForgotPassword';
-import { LanguagePicker } from '../LanguagePicker';
+import { SecondStepForm, type SecondStep } from '../TwoStep';
 import { infoUrl, loginMode, startUrl, type SsoInfo } from '../sso';
 import { orgFromAddress, type OrgSource } from '../orgAddress';
 import { applyTheme, NO_THEME, useAppTheme } from '../themeApply';
 
 import { t as tr } from '../i18n';
+import { BrandLogo, BrandMark } from '../BrandLogo';
 const ORG_KEY = 'wfm_org';                                   // the organisation signed in to last on this device
 const FROM_SUBDOMAIN = (import.meta as any).env?.VITE_ORG_FROM_SUBDOMAIN === 'true';
 type Org = { code: string; name: string };
@@ -101,29 +102,22 @@ export const Login: React.FC<{ onLogin: (s: Session) => void; initialError?: str
   };
   const pick = (o: Org) => { setKnown({ ...o, source: 'email' }); setChoices(null); setFinder(false); if (!username) setUsername(email.trim()); };
 
-  type Done = { token: string; user: Session['user']; tenant: Session['tenant']; permissions: string[]; mustChangePassword?: boolean };
-  const [mfa, setMfa] = useState<string | null>(null);          // set once the password is right and a code is asked for
-  const [code, setCode] = useState('');
+  type Done = { token: string; user: Session['user']; tenant: Session['tenant']; permissions: string[]; mustChangePassword?: boolean; mfa?: { setupRequired?: boolean } };
+  const [mfa, setMfa] = useState<SecondStep | null>(null);      // set once the password is right and a second step is asked for
   const finish = (r: Done) => {
     if (!r.permissions.includes('self:use')) throw new ApiError('This account cannot use the employee portal. Ask your administrator to set one up for you.', 403);
-    const session: Session = { user: r.user, tenant: r.tenant, permissions: r.permissions, mustChangePassword: !!r.mustChangePassword };
+    const session: Session = { user: r.user, tenant: r.tenant, permissions: r.permissions, mustChangePassword: !!r.mustChangePassword, mfaSetupRequired: !!r.mfa?.setupRequired };
     localStorage.setItem(ORG_KEY, r.tenant.code);        // next time on this device, no code to type
     storeSession(r.token, session);
     onLogin(session);
   };
-  const submitCode = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setError('');
-    try { finish(await api<Done>('/auth/login/mfa', { method: 'POST', body: { mfaToken: mfa, code: code.trim() } })); }
-    catch (x: any) { setError(x instanceof ApiError && x.code === 'UNAUTHENTICATED' ? tr("p.Login.thisStepTimedOutGo") : x instanceof ApiError ? x.message : tr("p.Login.signInFailed")); setCode(''); } finally { setBusy(false); }
-  };
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
     try {
       // mfaCapable: this app can ask for the second step, so an account with two-step sign-in is answered with a request for the code instead of being refused
-      const r = await api<Done | { mfaRequired: true; mfaToken: string }>('/auth/login', { method: 'POST', body: { tenant: orgCode || undefined, username: username.trim(), password, mfaCapable: true } });
-      if ('mfaRequired' in r) { setMfa(r.mfaToken); setPassword(''); return; }
+      const r = await api<Done | ({ mfaRequired: true } & SecondStep)>('/auth/login', { method: 'POST', body: { tenant: orgCode || undefined, username: username.trim(), password, mfaCapable: true } });
+      if ('mfaRequired' in r) { setMfa(r); setPassword(''); return; }
       finish(r);
     } catch (e: any) {
       setError(e instanceof ApiError ? e.message : tr("p.Login.signInFailed"));
@@ -133,29 +127,28 @@ export const Login: React.FC<{ onLogin: (s: Session) => void; initialError?: str
 
   if (mfa) return (
     <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
-      <form onSubmit={submitCode} className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4" data-testid="mfa-step">
-        <div><h2 className="text-[15px] font-semibold text-[#171717]">{tr("p.Login.enterYourCode")}</h2>
-          <p className="text-[12px] text-[#6B6B6B] mt-0.5">{tr("p.Login.openYourAuthenticatorAppAnd")}</p></div>
-        <label className="block text-[12px] font-semibold text-[#171717]">{tr("p.Login.code")}<input value={code} onChange={(e) => setCode(e.target.value)} autoFocus inputMode="text" autoComplete="one-time-code" maxLength={24} aria-label={tr("p.Login.code")} className="mt-1 w-full rounded border border-[#E5E5E0] px-3 py-2 font-mono tracking-widest text-[14px]" />
-        </label>
-        {error && <div className="text-[12px] text-[#BC3F3F] bg-[#FCEBEC] border border-[#C84A4A]/20 rounded px-3 py-2" role="alert">{error}</div>}
-        <button disabled={busy || code.trim().length < 6} className="w-full rounded bg-brand text-white py-2 text-[13px] font-semibold disabled:opacity-50">{busy ? tr("p.Login.checking") : tr("p.Login.signIn")}</button>
-        <button type="button" onClick={() => { setMfa(null); setCode(''); setError(''); }} className="block w-full text-center text-[12px] text-[#6B6B6B] underline">{tr("p.Login.back")}</button>
-      </form>
+      <SecondStepForm<Done> step={mfa} onBack={() => { setMfa(null); setError(''); }} onDone={(r) => { try { finish(r); } catch (e: any) { setMfa(null); setError(e.message); } }} />
     </div>);
 
   return (
     <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4">
+        {!theme.logo && !theme.productName ? (
+          <div className="space-y-2 mb-2">
+            <div className="text-[#171717]"><BrandLogo className="h-10" /></div>
+            <div className="text-[11px] text-[#6B6B6B]">{tr("p.Login.yourScheduleTimeOffSwaps")}</div>
+          </div>
+        ) : (
         <div className="flex items-center gap-2 mb-2">
           {theme.logo
             ? <img src={theme.logo} alt={`${theme.productName || known?.name || 'Organisation'} logo`} className="h-8 max-w-[130px] object-contain" />
-            : <div className="w-8 h-8 rounded-md bg-brand text-white flex items-center justify-center text-[12px] font-bold">W</div>}
+            : <BrandMark className="h-8 shrink-0 text-[#171717]" />}
           <div>
             <div className="font-semibold text-[15px] text-[#171717]">{theme.productName || tr("p.Login.agnowfm")}</div>
             <div className="text-[11px] text-[#6B6B6B]">{tr("p.Login.yourScheduleTimeOffSwaps")}</div>
           </div>
         </div>
+        )}
         {done && !error && <Banner kind="ok" onClose={() => setDone('')}>{done}</Banner>}
         {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
         {mode === 'blocked' && <Banner kind="err">{tr("p.Login.yourOrganisationSignsInWith")}</Banner>}
@@ -209,7 +202,6 @@ export const Login: React.FC<{ onLogin: (s: Session) => void; initialError?: str
         {mode === 'sso-only' && !adminForm && <button type="button" onClick={() => setAdminForm(true)} className="block w-full text-center text-[12px] text-[#6B6B6B] hover:text-accent underline">{tr("p.Login.administratorSignIn")}</button>}
         {mode === 'blocked' && !adminForm && <button type="button" onClick={() => setAdminForm(true)} className="block w-full text-center text-[12px] text-[#6B6B6B] hover:text-accent underline">{tr("p.Login.administratorSignIn")}</button>}
         {showForm && <button type="button" onClick={() => setForgot(true)} className="block w-full text-center text-[12px] text-[#6B6B6B] hover:text-accent underline">{tr("p.Login.forgotYourPassword")}</button>}
-      <LanguagePicker />
       </form>
       {forgot && <ForgotPassword org={orgCode} username={username} onClose={() => setForgot(false)} onDone={(u) => { setForgot(false); setUsername(u); setPassword(''); setError(''); setDone(tr("p.Login.yourPasswordIsChangedSign")); }} />}
     </div>

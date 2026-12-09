@@ -13,7 +13,8 @@ import { Banner, Btn, Select } from '../forecasting/ui';
 import { Confirm } from '../configuration/groups/shared';
 
 import { t as tr } from '../../i18n';
-const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+import { loc } from '../../i18n/locale';
+const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString(loc('en-US'))} ${n === 1 ? one : many}`;
 
 /** The teams that need a lead: active ones with none. (An inactive team is not routed to.) */
 export const withoutLead = (teams: Team[]) => teams.filter((t) => t.status === 'ACTIVE' && !t.managerId);
@@ -70,7 +71,7 @@ export const SpreadNotice: React.FC<{ teams: Team[] }> = ({ teams }) => {
   const p = spreadProblem(teams);
   if (!p) return null;
   return (
-    <Banner kind="info">{p.inIt.toLocaleString('en-US')}{' '}{tr("a.TeamsExtras.ofThe")}{' '}{p.total.toLocaleString('en-US')}{' '}{tr("a.TeamsExtras.peopleWhoAreInA", { name: p.team.name })}</Banner>
+    <Banner kind="info">{p.inIt.toLocaleString(loc('en-US'))}{' '}{tr("a.TeamsExtras.ofThe")}{' '}{p.total.toLocaleString(loc('en-US'))}{' '}{tr("a.TeamsExtras.peopleWhoAreInA", { name: p.team.name })}</Banner>
   );
 };
 
@@ -128,7 +129,7 @@ export const DeleteTeamDialog: React.FC<{ team: Team; others: Team[]; onCancel: 
     <Confirm title={tr("a.TeamsExtras.deleteTheTeam", { name: team.name })} danger reason busy={busy} disabled={!who || (total > 0 && !target)} error={error} confirmLabel={total > 0 ? `Move ${plural(total, 'person', 'people')} and delete` : tr("a.TeamsExtras.deleteTeam")} onCancel={onCancel} onConfirm={go}>
       {!who ? <p>{tr("a.TeamsExtras.checkingWhoIsInIt")}</p> : total === 0 ? <p>{tr("a.TeamsExtras.nobodyIsInThisTeam")}</p> : (
         <>
-          <p><b>{plural(total, 'person is', 'people are')}</b>{' '}{tr("a.TeamsExtras.inThisTeam")}{' '}{who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString('en-US')} more` : ''}. A team that still has people cannot be deleted, so they are moved first. Nobody is deleted.</p>
+          <p><b>{plural(total, 'person is', 'people are')}</b>{' '}{tr("a.TeamsExtras.inThisTeam")}{' '}{who.names.join(', ')}{total > who.names.length ? ` and ${(total - who.names.length).toLocaleString(loc('en-US'))} more` : ''}. A team that still has people cannot be deleted, so they are moved first. Nobody is deleted.</p>
           {choices.length === 0 ? <Banner kind="warn">{tr("a.TeamsExtras.thereIsNoOtherActive")}</Banner> : (
             <label className="block text-[12px] font-semibold text-[#171717]">{tr("a.TeamsExtras.moveThemTo")}<Select className="mt-1" value={target} onChange={(e) => setTarget(e.target.value)} aria-label={tr("a.TeamsExtras.moveThemTo")}><option value="">{tr("a.TeamsExtras.chooseATeam")}</option>{choices.map((t) => <option key={t.id} value={t.id}>{t.name}{t.managerName ? tr("a.TeamsExtras.lead", { managerName: t.managerName }) : tr("a.TeamsExtras.noLead2")}</option>)}</Select>
             </label>

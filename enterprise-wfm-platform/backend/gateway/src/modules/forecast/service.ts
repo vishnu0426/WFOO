@@ -38,6 +38,7 @@ export const dowOf = (s: string) => (utc(s).getUTCDay() + 6) % 7;
 export interface GQueue { id: string; idx: number; name: string; channel: 'voice' | 'video' | 'chat' | 'messaging' | 'sms' | 'email' | 'backoffice'; ahtDefault: number; concurrency: number; openSlot: number; closeSlot: number; turnaroundHours: number | null }
 export interface Group {
   id: string; name: string; timezone: string; serviceLevel: number; answerSec: number; shrinkage: number; occupancyCap: number; chatEfficiency: number;
+  /** live channels that have their own answer-time target; service level as a share */ channelTargets?: Partial<Record<GQueue['channel'], { answerSec?: number; serviceLevel?: number }>>;
   method: 'erlang_c' | 'erlang_a'; patienceSec: number; blended: boolean; model: string; fteHoursWeek: number; /** allocation is on and the group plans its people needed for it (see allocationPlan.ts) */ allocationAdjust?: boolean; queues: GQueue[];
 }
 const ENG: Record<string, GQueue['channel']> = { VOICE: 'voice', VIDEO: 'video', CHAT: 'chat', MESSAGING: 'messaging', SMS: 'sms', EMAIL: 'email', BACKOFFICE: 'backoffice' };
@@ -54,11 +55,17 @@ export async function loadGroup(tx: Tx, id: string): Promise<Group> {
   return {
     id: g.id, name: g.name, timezone: g.timezone, serviceLevel: g.serviceLevel, answerSec: g.answerSec, shrinkage, occupancyCap: g.occupancyCap, chatEfficiency: Number(g.chatEfficiency ?? 0.85),
     method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, allocationAdjust: !!(g.allocationEnabled && g.allocationAdjust),
+    channelTargets: Object.fromEntries(Object.entries((g.channelTargets ?? {}) as Record<string, { answerSec?: number; serviceLevelGoal?: number }>).map(([c, v]) => [engCh(c), { answerSec: v.answerSec, serviceLevel: v.serviceLevelGoal == null ? undefined : v.serviceLevelGoal / 100 }])),
     queues: qs.map((q, i) => ({ id: q.id, idx: i + 1, name: q.name, channel: engCh(q.channel), ahtDefault: q.ahtDefault, concurrency: q.concurrency, openSlot: q.openSlot, closeSlot: q.closeSlot, turnaroundHours: q.turnaroundHours ?? null })),
   };
 }
 
 export interface Overrides { volumePct?: number; ahtPct?: number; serviceLevel?: number; answerSec?: number; shrinkage?: number; occupancyCap?: number; method?: string; blended?: boolean }
+
+/** The answer-time target of one channel: the channel's own where the group set one, else the group's. */
+export const targetFor = (group: Pick<Group, 'serviceLevel' | 'answerSec' | 'channelTargets'>, channel: GQueue['channel']) => ({
+  serviceLevel: group.channelTargets?.[channel]?.serviceLevel ?? group.serviceLevel, answerSec: group.channelTargets?.[channel]?.answerSec ?? group.answerSec,
+});
 
 function channelParams(group: Group, over: Overrides = {}) {
   return [...new Set(group.queues.map((q) => q.channel))].map((channel) => {
@@ -67,7 +74,7 @@ function channelParams(group: Group, over: Overrides = {}) {
     // since staffing to a looser average would risk breaching the queue that promised the fastest turnaround.
     const turnarounds = qs.map((q) => q.turnaroundHours).filter((h): h is number => h !== null && h > 0);
     return {
-      channel, service_level: num(over.serviceLevel, group.serviceLevel), answer_sec: num(over.answerSec, group.answerSec), occupancy_cap: num(over.occupancyCap, group.occupancyCap),
+      channel, service_level: num(over.serviceLevel, targetFor(group, channel).serviceLevel), answer_sec: num(over.answerSec, targetFor(group, channel).answerSec),      // a what-if target applies to every channel occupancy_cap: num(over.occupancyCap, group.occupancyCap),
       method: over.method || group.method, patience_sec: group.patienceSec,
       concurrency: channel === 'voice' || channel === 'video' ? 1 : sum(qs.map((q) => q.concurrency)) / qs.length,   // live text and work worked later: the queues' own capacity, averaged chat_efficiency: group.chatEfficiency,
       open_slot: Math.min(...qs.map((q) => q.openSlot)), close_slot: Math.max(...qs.map((q) => q.closeSlot)),
@@ -231,7 +238,7 @@ async function versionRecordsRaw(tenantId: string, v: any, queueId: string | nul
   const group = await withTenant(tenantId, (tx) => loadGroup(tx, v.wfmGroupId));
   const windows = v.kind === 'SHORT' ? await staffingWindows(tenantId, v.wfmGroupId) : [];
   // targets feed the staffing numbers, so they are part of the cache key
-  const ck = key(tenantId, 'fv', v.id, v.rev, [group.serviceLevel, group.answerSec, group.shrinkage, group.occupancyCap, group.chatEfficiency, group.method, group.patienceSec, group.blended, group.queues.map((q) => `${q.id}${q.concurrency}${q.openSlot}${q.closeSlot}`).join(''), queueId ?? 'all', windows.map((w) => `${w.kind[0]}${w.dow}.${w.startSlot}.${w.endSlot}.${w.headcount}`).join(',')].join('-'));
+  const ck = key(tenantId, 'fv', v.id, v.rev, [JSON.stringify(group.channelTargets ?? {}), group.serviceLevel, group.answerSec, group.shrinkage, group.occupancyCap, group.chatEfficiency, group.method, group.patienceSec, group.blended, group.queues.map((q) => `${q.id}${q.concurrency}${q.openSlot}${q.closeSlot}`).join(''), queueId ?? 'all', windows.map((w) => `${w.kind[0]}${w.dow}.${w.startSlot}.${w.endSlot}.${w.headcount}`).join(',')].join('-'));
   const compute = async () => {
     const { rows, drows } = await withTenant(tenantId, async (tx) => ({ rows: await versionRows(tx, v.id, { queueId }), drows: await versionRows(tx, v.id, { queueId, slots: false }) }));
     const out: { records: Rec[]; daily: Daily[] } = { records: [], daily: [] };
@@ -296,7 +303,7 @@ export async function riskRequired(tenantId: string, v: any, level: number): Pro
   const out = new Map<string, number>();
   if (f <= 0 || v.kind !== 'SHORT') return out;
   const group = await withTenant(tenantId, (tx) => loadGroup(tx, v.wfmGroupId));
-  const ck = key(tenantId, 'fvrisk', v.id, v.rev, [level, group.serviceLevel, group.answerSec, group.shrinkage, group.occupancyCap, group.chatEfficiency, group.method, group.patienceSec, group.blended, group.queues.map((q) => `${q.id}${q.concurrency}${q.openSlot}${q.closeSlot}`).join('')].join('-'));
+  const ck = key(tenantId, 'fvrisk', v.id, v.rev, [level, JSON.stringify(group.channelTargets ?? {}), group.serviceLevel, group.answerSec, group.shrinkage, group.occupancyCap, group.chatEfficiency, group.method, group.patienceSec, group.blended, group.queues.map((q) => `${q.id}${q.concurrency}${q.openSlot}${q.closeSlot}`).join('')].join('-'));
   const entries = await cached(ck, 3600, async () => {
     const rows = await withTenant(tenantId, (tx) => versionRows(tx, v.id, {}));
     const lifted = rows.map((r) => {
@@ -589,13 +596,21 @@ export async function holdout(p: Principal, groupId: string, span: number) {
   });
 }
 
+/**
+ * Where several published forecasts cover the same day, the one that counts is the latest published before that day began (what people were working to);
+ * for a day nothing was published ahead of, the latest published. Expects forecast_versions `v` and its wfm_groups row `g`. Drafts that were only archived never count.
+ */
+export const EVER_PUBLISHED = `(v.status = 'PUBLISHED' OR (v.status = 'ARCHIVED' AND v.published_at IS NOT NULL))`;
+export const inForceOrder = (day: string) => `((v.published_at AT TIME ZONE coalesce(g.timezone, 'UTC'))::date < ${day}) DESC NULLS LAST, v.published_at DESC NULLS LAST, v.seq DESC`;
+
 /** Realised accuracy: published/archived short-term forecasts against the actuals that have arrived since. */
 export async function realised(tx: Tx, groupId: string, today: string) {
   const rows = await tx.q<any>(
-    `WITH v AS (SELECT id FROM forecast_versions WHERE tenant_id = :t AND wfm_group_id = $1 AND kind = 'SHORT' AND status IN ('PUBLISHED','ARCHIVED')),
+    `WITH
           f AS (SELECT DISTINCT ON (fi.queue_id, fi.day, fi.slot) fi.queue_id, fi.day, fi.slot, coalesce(fi.manual, fi.volume)::float8 AS f
-                FROM forecast_intervals fi JOIN v ON v.id = fi.version_id WHERE fi.tenant_id = :t AND fi.slot >= 0 AND fi.day <= $2
-                ORDER BY fi.queue_id, fi.day, fi.slot, fi.version_id DESC)
+                FROM forecast_intervals fi JOIN forecast_versions v ON v.id = fi.version_id JOIN wfm_groups g ON g.id = v.wfm_group_id
+                WHERE fi.tenant_id = :t AND v.wfm_group_id = $1 AND v.kind = 'SHORT' AND ${EVER_PUBLISHED} AND fi.slot >= 0 AND fi.day <= $2
+                ORDER BY fi.queue_id, fi.day, fi.slot, ${inForceOrder('fi.day')})
      SELECT f.day::text AS day, sum(${DEMAND_SQL})::float8 AS actual, sum(f.f)::float8 AS forecast, sum(abs(${DEMAND_SQL} - f.f))::float8 AS abs_err, count(*)::int AS intervals
      FROM f JOIN interval_history h ON h.queue_id = f.queue_id AND h.day = f.day AND h.slot = f.slot JOIN queues q ON q.id = h.queue_id GROUP BY f.day ORDER BY f.day`, [groupId, today]);
   return rows.map((r) => ({ day: r.day, actual: r2(r.actual), forecast: r2(r.forecast), wape15: r.actual ? r2(r.absErr / r.actual) : 0, bias: r.actual ? r2((r.forecast - r.actual) / r.actual) : 0, intervals: r.intervals }));

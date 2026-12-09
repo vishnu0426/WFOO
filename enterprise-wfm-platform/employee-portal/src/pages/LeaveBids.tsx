@@ -7,9 +7,10 @@ import { api } from '../api';
 import { Banner, Btn, Busy, Card, Empty, useLoad } from '../ui';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 type Pick = { rank: number; weeks: string[]; result: 'AWARDED' | 'DENIED' | null; why: string | null };
 type Round = { id: string; year: number; name: string; status: 'OPEN' | 'CLOSED' | 'AWARDED'; maxWeeks: number; closesOn: string | null; picks: Pick[]; weeks: string[] };
-const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-GB'), { day: 'numeric', month: 'short' });
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 
 const RoundCard: React.FC<{ r: Round; onSaved: () => void }> = ({ r, onSaved }) => {

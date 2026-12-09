@@ -5,6 +5,8 @@ import QRCode from 'qrcode';
 
 import { t as tx } from './i18n';
 import { LanguagePicker } from './LanguagePicker';
+import { loc } from './i18n/locale';
+import { isDark, setDark } from './displayMode';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 interface Me {
@@ -33,7 +35,7 @@ const deviceName = (ua?: string | null) => {
   const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad|iOS/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Unknown system';
   return `${browser} on ${os}`;
 };
-const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : 'Never');
+const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(loc()) : 'Never');
 
 const RULES: [string, (p: string) => boolean][] = [
   ['At least 12 characters', (p) => p.length >= 12],
@@ -45,6 +47,7 @@ const RULES: [string, (p: string) => boolean][] = [
 export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: string) => void; setupRequired?: boolean; onMfaChanged?: () => void }> = ({ api, onProfileSaved, setupRequired, onMfaChanged }) => {
   const [me, setMe] = useState<Me | null>(null);
   const [name, setName] = useState('');
+  const [dark, setDarkState] = useState(isDark);
   const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
@@ -153,7 +156,7 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
     <div className="space-y-5 max-w-4xl">
       <section className={card}>
         <div className="px-5 py-3.5 border-b border-[#E5E5E0]"><h2 className="text-[14px] font-semibold text-[#171717]">{tx("s.AccountPage.profile")}</h2></div>
-        <div className="px-5 pt-4"><LanguagePicker /></div>
+        <div className="px-5 pt-4 flex flex-wrap items-center gap-4"><LanguagePicker /><label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={dark} onChange={(e) => { setDark(e.target.checked); setDarkState(e.target.checked); }} />Dark mode</label></div>
         <form onSubmit={saveProfile} className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-[12px] font-semibold text-[#171717] mb-1" htmlFor="acc-email">{tx("s.AccountPage.email")}</label>
@@ -273,7 +276,7 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
           <h2 className="text-[14px] font-semibold text-[#171717]">{tx("s.AccountPage.signedInDevices")}</h2>
           <button onClick={revokeOthers} disabled={busy === 'others' || sessions.filter((s) => !s.current).length === 0} className="px-3 py-1.5 rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] disabled:opacity-50 text-[12px] font-semibold">{tx("s.AccountPage.signOutAllOtherDevices")}</button>
         </div>
-        <table className="w-full text-left text-[13px]">
+        <table className="w-full text-start text-[13px]">
           <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
             <tr><th className="px-5 py-2">{tx("s.AccountPage.device")}</th><th className="px-5 py-2">{tx("s.AccountPage.ipAddress")}</th><th className="px-5 py-2">{tx("s.AccountPage.signedIn")}</th><th className="px-5 py-2">{tx("s.AccountPage.lastActive")}</th><th className="px-5 py-2" /></tr>
           </thead>
@@ -281,11 +284,11 @@ export const AccountPage: React.FC<{ api: Api; onProfileSaved: (displayName: str
             {sessions.length === 0 && <tr><td colSpan={5} className="px-5 py-6 text-[#737373]">{tx("s.AccountPage.noSessionsRecordedSessionsStarted")}</td></tr>}
             {sessions.map((s) => (
               <tr key={s.id}>
-                <td className="px-5 py-2.5 text-[#171717]">{deviceName(s.userAgent)} {s.current && <span className="ml-1.5 text-[11px] font-semibold px-2 py-0.5 rounded border bg-[#EAF5EF] text-[#2A7553] border-[#2F7D5A]/20">{tx("s.AccountPage.thisDevice")}</span>}</td>
+                <td className="px-5 py-2.5 text-[#171717]">{deviceName(s.userAgent)} {s.current && <span className="ms-1.5 text-[11px] font-semibold px-2 py-0.5 rounded border bg-[#EAF5EF] text-[#2A7553] border-[#2F7D5A]/20">{tx("s.AccountPage.thisDevice")}</span>}</td>
                 <td className="px-5 py-2.5 text-[#525252]">{s.ipAddress || tx("s.AccountPage.unknown")}</td>
                 <td className="px-5 py-2.5 text-[#525252] whitespace-nowrap">{when(s.createdAt)}</td>
                 <td className="px-5 py-2.5 text-[#525252] whitespace-nowrap">{when(s.lastSeenAt)}</td>
-                <td className="px-5 py-2.5 text-right">{!s.current && <button onClick={() => revoke(s.id)} disabled={busy === s.id} className="text-[12px] font-semibold text-[#BC3F3F] hover:underline">{tx("s.AccountPage.signOut")}</button>}</td>
+                <td className="px-5 py-2.5 text-end">{!s.current && <button onClick={() => revoke(s.id)} disabled={busy === s.id} className="text-[12px] font-semibold text-[#BC3F3F] hover:underline">{tx("s.AccountPage.signOut")}</button>}</td>
               </tr>
             ))}
           </tbody>

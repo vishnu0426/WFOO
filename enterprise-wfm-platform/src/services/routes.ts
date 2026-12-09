@@ -4,13 +4,13 @@
  * browser's back and forward buttons work. Plain History API: no router library.
  */
 
-export const MODULES = ['overview', 'workforce', 'forecasting', 'scheduling', 'intraday', 'configuration', 'data-management', 'audit', 'administration'] as const;
+export const MODULES = ['overview', 'workforce', 'forecasting', 'scheduling', 'intraday', 'reports', 'configuration', 'data-management', 'audit', 'administration', 'profile'] as const;
 export type ModuleId = (typeof MODULES)[number];
 
 /** The section a module opens on: the first item under it in the sidebar. */
 export const DEFAULT_SUB: Record<ModuleId, string> = {
   overview: '', workforce: 'employees', forecasting: 'forecast-dashboard', scheduling: 'schedule-timeline', intraday: 'live-coverage',
-  configuration: 'wfm-groups', 'data-management': 'staged-imports', audit: '', administration: 'workspaces',
+  reports: 'report-library', configuration: 'wfm-groups', 'data-management': 'staged-imports', audit: '', administration: 'workspaces', profile: '',
 };
 
 /** Where signing in, signing out and a bare "/" land: the Overview. */

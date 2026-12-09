@@ -79,7 +79,7 @@ export function parseSeconds(raw: string): number {
 }
 
 export interface QueueRef { id: string; name: string; code: string; ahtDefault: number; aliases?: string[]; channel?: string }
-export interface StagedRecord { line: number; queueId: string; day: string; slot: number; volume: number; ahtSec: number; abandoned: number }
+export interface StagedRecord { line: number; queueId: string; day: string; slot: number; volume: number; ahtSec: number; /** null when the file does not say */ abandoned: number | null }
 export interface RowIssue { line: number; message: string }
 
 export interface NormaliseOptions {
@@ -161,7 +161,7 @@ export function normalise(matrix: string[][], o: NormaliseOptions): NormaliseRes
     if (!Number.isFinite(volume) || volume < 0) { fail(`Bad volume '${r[col.volume]}'`); continue; }
     const aht = col.aht >= 0 && (r[col.aht] ?? '') !== '' ? parseSeconds(r[col.aht]) : q.ahtDefault;
     if (!Number.isFinite(aht) || aht <= 0) { fail(`Bad AHT '${r[col.aht]}'`); continue; }
-    const ab = col.abandoned >= 0 && (r[col.abandoned] ?? '') !== '' ? Math.max(0, Math.round(Number(r[col.abandoned]) || 0)) : 0;
+    const ab = col.abandoned >= 0 && (r[col.abandoned] ?? '') !== '' ? Math.max(0, Math.round(Number(r[col.abandoned]) || 0)) : null;
     const first = Math.floor(min / 15);
     if (first + step > 96) { fail(`Interval ${tsrc} runs past midnight`); continue; }
     if (col.channel >= 0 && (r[col.channel] ?? '').trim() !== '') {
@@ -179,7 +179,7 @@ export function normalise(matrix: string[][], o: NormaliseOptions): NormaliseRes
       const key = `${q.id}|${at.day}|${at.slot}`;
       if (seen.has(key)) { dup = true; if (k === 0) fail(`Duplicate row for ${q.name} ${day} ${tsrc}`); break; }
       seen.add(key);
-      records.push({ line, queueId: q.id, day: at.day, slot: at.slot, volume: Math.round(volume / step), ahtSec: Math.round(aht), abandoned: Math.round(ab / step) });
+      records.push({ line, queueId: q.id, day: at.day, slot: at.slot, volume: Math.round(volume / step), ahtSec: Math.round(aht), abandoned: ab === null ? null : Math.round(ab / step) });
     }
     if (!dup) rowsOk++;
   }

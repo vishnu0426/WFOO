@@ -1,15 +1,17 @@
 /**
- * The planner assistant: POST /assistant/ask { groupId, question }. It reads the question (assistantCore.ts), works the answer out from the group's own data with the same functions the screens use,
- * and replies with a sentence, the rows behind it, and where to go to act on it. It says what it understood, so a wrong reading is easy to spot. No outside service is called.
+ * The planner assistant: POST /assistant/ask { groupId, question, previous? }. It reads the question (assistantCore.ts), works the answer out from the group's own data with the same functions the screens use,
+ * and replies with a sentence, the rows behind it, and where to go to act on it. It says what it understood, so a wrong reading is easy to spot.
+ * `previous` is what the last answer was about ({ intent, when }, as returned), so "and next week?" can be understood; nothing about the conversation is kept here. No outside service is called.
  */
 import { Router } from 'express';
 import { z } from 'zod';
 import { withTenant } from '../db.ts';
 import { me, requires } from '../auth.ts';
+import { parse } from '../http.ts';
 import { healthOf } from './allocationRoutes.ts';
 import { absenceDays } from './capacityPlanRoutes.ts';
 import { absenceProfile, attritionCurve } from './capacityPlan.ts';
-import { readQuestion, shortByDay, slotTime, SUGGESTIONS, type Intent, type When } from './assistantCore.ts';
+import { BY_DATE, readFollowUp, shortByDay, slotTime, SUGGESTIONS, type Intent, type Previous, type When } from './assistantCore.ts';
 import { headlineFor } from './forecast/routes.ts';
 import { loadGroup, todayIn } from './forecast/service.ts';
 import { yearWeeks } from './leavePlanRoutes.ts';
@@ -19,21 +21,31 @@ import { weekOf } from './leavePlan.ts';
 
 export const assistant = Router();
 type Link = { label: string; module: string; sub: string };
-interface Answer { intent: Intent; understood: string; answer: string; rows?: { label: string; value: string }[]; links: Link[]; suggestions?: string[] }
+interface Answer { intent: Intent; /** the time the question was about, when it named one */ when: When | null; understood: string; answer: string; rows?: { label: string; value: string }[]; links: Link[]; suggestions?: string[] }
 
 const f1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const addDays = (s: string, n: number) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const span = (w: When) => (w.from === w.to ? w.from : `${w.from} to ${w.to}`);
 
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)));
+const INTENTS = ['WHO_OFF', 'NEED', 'SHORT_DAYS', 'ACCURACY', 'ALLOCATION', 'LEAVE_ROOM', 'ATTRITION', 'ABSENCE', 'EXPLAIN', 'HELP'] as const;
+const Ask = z.object({
+  groupId: z.string().uuid(), question: z.string().trim().min(1).max(300),
+  previous: z.object({ intent: z.enum(INTENTS), when: z.object({ from: day, to: day, label: z.string().max(60) }).refine((w) => w.from <= w.to && Date.parse(w.to) - Date.parse(w.from) <= 366 * 86_400_000).nullable() }).nullish(),
+});
+
 assistant.post('/ask', requires('workforce:read'), async (req, res) => {
-  const p = me(req), b = z.object({ groupId: z.string().uuid(), question: z.string().trim().min(1).max(300) }).parse(req.body);
+  const p = me(req), b = parse(Ask, req.body);
   const group = await withTenant(p.tenantId, (tx) => loadGroup(tx, b.groupId));
   const today = todayIn(group.timezone);
-  const read = readQuestion(b.question, today);
+  const read = readFollowUp(b.question, today, 0, b.previous as Previous | null | undefined);
   const understood = `${{ WHO_OFF: 'Who is off', NEED: 'People needed', SHORT_DAYS: 'Where the schedule is short', ACCURACY: 'Forecast accuracy', ALLOCATION: 'Allocation of people', LEAVE_ROOM: 'Room for leave', ATTRITION: 'Attrition', ABSENCE: 'Unplanned absence', EXPLAIN: 'How staffing is worked out', HELP: 'Not sure' }[read.intent]}${read.when ? `, ${read.when.label}` : ''} (${group.name})`;
-  const base = { intent: read.intent, understood, links: [] as Link[] };
+  const base = { intent: read.intent, when: read.when, understood, links: [] as Link[] };
   const done = (a: Partial<Answer> & { answer: string }): Answer => ({ ...base, ...a });
+
+  // "and next week?" after a figure that is not worked out by date: say so rather than repeat the same number as if it were for next week
+  if (read.followUp && !BY_DATE.has(read.intent)) return res.json(done({ answer: 'That figure is not broken down by date, so I cannot give it for another time. Ask about who is off, people needed, short days or room for leave to compare times.', suggestions: SUGGESTIONS.slice(0, 3) }));
 
   switch (read.intent) {
     case 'WHO_OFF': {

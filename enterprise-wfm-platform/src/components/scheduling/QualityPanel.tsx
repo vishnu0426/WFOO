@@ -16,16 +16,17 @@ import { StressTest } from './StressTest';
 import { TemplatesUsed } from './TemplatesUsed';
 
 import { t as tx } from '../../i18n';
+import { soft } from '../../services/softColor';
 const GRADE: Record<Evaluation['grade'], { label: string; tone: 'good' | 'warn' | 'bad' }> = { EXCELLENT: { label: 'Excellent', tone: 'good' }, GOOD: { label: 'Good', tone: 'good' }, FAIR: { label: 'Fair', tone: 'warn' }, POOR: { label: 'Poor', tone: 'bad' } };
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** One colour per kind of fix, so the choices are told apart at a glance. */
 const FIX: Record<string, { color: string; bg: string; cta: string }> = {
-  ASSIGN: { color: '#2A7553', bg: '#EAF5EF', cta: 'Open the day' },
-  OVERTIME: { color: '#2B6CB0', bg: '#EBF2FB', cta: 'Offer overtime…' },
-  ADD_TEMPLATE: { color: '#6B4FA3', bg: '#F2EEFA', cta: 'Review the template…' },
-  RELAX: { color: '#8F6200', bg: '#FFF5DD', cta: 'Open shift templates' },
-  TEMP: { color: '#737373', bg: '#F3F3F0', cta: '' },
+  ASSIGN: { color: '#2A7553', bg: soft('#EAF5EF'), cta: 'Open the day' },
+  OVERTIME: { color: '#2B6CB0', bg: soft('#EBF2FB'), cta: 'Offer overtime…' },
+  ADD_TEMPLATE: { color: '#6B4FA3', bg: soft('#F2EEFA'), cta: 'Review the template…' },
+  RELAX: { color: '#8F6200', bg: soft('#FFF5DD'), cta: 'Open shift templates' },
+  TEMP: { color: '#737373', bg: soft('#F3F3F0'), cta: '' },
 };
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -52,7 +53,7 @@ const AddTemplateHere: React.FC<{ groupId: string; proposal: TemplateProposal; c
         </>
       ) : (
         <>
-          <div className="font-semibold" style={{ color: FIX.ADD_TEMPLATE.color }}>{tx("a.QualityPanel.newShiftTemplate", { name: p.name })}</div>
+          <div className="font-semibold" style={{ color: soft(FIX.ADD_TEMPLATE.color, 'text') }}>{tx("a.QualityPanel.newShiftTemplate", { name: p.name })}</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[12px]">
             <div><div className="font-semibold">{tx("a.QualityPanel.theShape")}</div>{tx("a.QualityPanel.startsHours", { earliestStart: p.earliestStart, durationHours: p.durationHours })}{p.mealMinutes ? tx("a.QualityPanel.minuteMeal", { mealMinutes: p.mealMinutes }) : ''}{p.breakCount ? `, ${p.breakCount} × ${p.breakMinutes}-minute ${p.breakCount === 1 ? 'break' : 'breaks'}` : ''}. Runs on {p.workDays.map((d) => DOW[d]).join(', ')}{tx("a.QualityPanel.forThisGroupOnly")}</div>
             <div><div className="font-semibold">{tx("a.QualityPanel.whatItWouldDo")}</div>{tx("a.QualityPanel.upTo", { eligible })}{' '}{eligible === 1 ? 'person' : 'people'}{' '}{tx("a.QualityPanel.whoCannotCoverThisToday", { gainPeopleHours: p.gainPeopleHours, coverageBefore: p.coverageBefore, coverageAfter: p.coverageAfter })}</div>
@@ -237,7 +238,7 @@ export const QualityPanel: React.FC<{ versions: ScheduleVersion[]; version: Sche
                     {openFix === `${b.day}${b.from}|ADD_TEMPLATE` && version && b.actions.find((x) => x.type === 'ADD_TEMPLATE')?.proposal && <AddTemplateHere groupId={version.wfmGroupId} proposal={b.actions.find((x) => x.type === 'ADD_TEMPLATE')!.proposal!} canEdit={can('workforce:write')} onClose={() => setOpenFix(null)} onTemplates={() => go('shift-templates')} onGenerate={() => go('generate-schedule')} />}
                     {openFix === `${b.day}${b.from}|RELAX` && (
                       <div className="rounded-lg border p-3 space-y-2 text-[13px]" style={{ background: FIX.RELAX.bg, borderColor: FIX.RELAX.color + '55' }}>
-                        <div className="font-semibold" style={{ color: FIX.RELAX.color }}>{tx("a.QualityPanel.relaxARule")}</div>
+                        <div className="font-semibold" style={{ color: soft(FIX.RELAX.color, 'text') }}>{tx("a.QualityPanel.relaxARule")}</div>
                         <div className="text-[12px] text-[#404040]">{b.actions.find((x) => x.type === 'RELAX')?.detail}{' '}{tx("a.QualityPanel.rulesAreChangedUnderShift")}</div>
                         <div className="flex gap-2"><Btn variant="primary" onClick={() => go('shift-templates')}>{tx("a.QualityPanel.openShiftTemplates")}</Btn><Btn onClick={() => setOpenFix(null)}>{tx("a.QualityPanel.close")}</Btn></div>
                       </div>

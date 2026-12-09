@@ -87,9 +87,9 @@ export function readColumns(raw: string | null): Record<OptionalColumn, boolean>
 
 // ---------------------------------------------------------------- what the row menu offers
 
-export type RowAction = 'open' | 'compare' | 'submit' | 'approve' | 'publish' | 'return' | 'clone' | 'withdraw' | 'export' | 'archive' | 'delete';
+export type RowAction = 'open' | 'compare' | 'submit' | 'approve' | 'publish' | 'return' | 'clone' | 'withdraw' | 'export' | 'archive' | 'unarchive' | 'delete';
 /** The actions a version's menu offers: what its status allows and what the person may do (the gateway checks both again). */
-export function rowActions(status: VersionStatus, can: (permission: string) => boolean, o: { comparable: boolean }): RowAction[] {
+export function rowActions(status: VersionStatus, can: (permission: string) => boolean, o: { comparable: boolean; everLive?: boolean }): RowAction[] {
   const a: RowAction[] = ['open'];
   if (o.comparable) a.push('compare');
   if (status === 'DRAFT' && can('forecast:submit')) a.push('submit');
@@ -100,6 +100,7 @@ export function rowActions(status: VersionStatus, can: (permission: string) => b
   if (status === 'PUBLISHED' && (can('forecast:publish') || can('forecast:delete'))) a.push('withdraw');       // a live version is taken out of use (archived) before it can be deleted
   a.push('export');
   if ((status === 'DRAFT' || status === 'SUBMITTED' || status === 'APPROVED') && (can('forecast:approve') || can('forecast:delete'))) a.push('archive');
+  if (status === 'ARCHIVED' && o.everLive === false && (can('forecast:approve') || can('forecast:delete'))) a.push('unarchive');          // a version that was live is history: clone it instead
   if (status !== 'PUBLISHED' && can('forecast:delete')) a.push('delete');
   return a;
 }
@@ -127,6 +128,37 @@ export function shortWhen(iso: string, now = new Date()): string {
   if (sameDay(d, now)) return `Today ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   if (sameDay(d, yesterday)) return 'Yesterday';
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+}
+
+// ---------------------------------------------------------------- what needs a person, and the order of the list
+
+/** A live forecast that ends within this many days needs the next one. */
+export const ENDING_SOON_DAYS = 7;
+export interface Attention { code: 'ENDED' | 'ENDING' | 'NOTHING_LIVE' | 'WAITING'; label: string; tone: 'critical' | 'warning' | 'info' }
+
+/** Days from `today` to the last day any live version of the forecast covers (0 = ends today, negative = ended); null when nothing is live. */
+export function endsInDays<V extends VersionLike>(f: Family<V>, today: string): number | null {
+  const live = f.members.filter((v) => v.status === 'PUBLISHED').map((v) => v.toDay).sort().at(-1);
+  return live ? daysBetween(today, live) - 1 : null;
+}
+
+/** What a forecast needs from someone, most urgent first. A forecast with nothing wrong has nothing here: the list stays quiet. */
+export function attentionOf<V extends VersionLike>(f: Family<V>, today: string): Attention[] {
+  const out: Attention[] = [];
+  const left = endsInDays(f, today);
+  if (left !== null && left < 0) out.push({ code: 'ENDED', label: `Live forecast ended ${-left} d ago`, tone: 'critical' });
+  else if (left !== null && left <= ENDING_SOON_DAYS) out.push({ code: 'ENDING', label: left === 0 ? 'Ends today' : `Ends in ${left} d`, tone: 'warning' });
+  if (left === null && f.members.some((v) => v.status !== 'ARCHIVED')) out.push({ code: 'NOTHING_LIVE', label: 'Nothing live', tone: 'warning' });
+  const waiting = f.members.filter((v) => v.status === 'SUBMITTED' || v.status === 'APPROVED').length;
+  if (waiting) out.push({ code: 'WAITING', label: `${waiting} waiting for approval or publishing`, tone: 'info' });
+  return out;
+}
+
+export type FamilySort = 'default' | 'updated' | 'ending' | 'name';
+export function sortFamilies<V extends VersionLike>(list: Family<V>[], sort: FamilySort, o: { today: string; name: (f: Family<V>) => string }): Family<V>[] {
+  if (sort === 'default') return list;                                        // live first, then newest change (what groupFamilies gives)
+  const left = (f: Family<V>) => endsInDays(f, o.today) ?? Number.MAX_SAFE_INTEGER;
+  return [...list].sort((a, b) => (sort === 'updated' ? b.updatedAt.localeCompare(a.updatedAt) : sort === 'ending' ? left(a) - left(b) : o.name(a).localeCompare(o.name(b))) || (a.key < b.key ? -1 : 1));
 }
 
 /** The versions of a forecast that can be deleted in one go: everything that is not live. */

@@ -7,8 +7,8 @@ import { HttpError, bad, conflict, isoDay, notFound, parse } from '../../http.ts
 import { cached, dropCache, engine, key, peekCache, publish, storeCache } from '../../infra.ts';
 import { allocationFactor, allocationPlan } from './allocationPlan.ts';
 import {
-  MODELS, SLOT_H, addDays, aggregateStaff, bucketRecords, capacityFor, createVersion, dayRange, erlangFactor, holdout, loadGroup, loadVersion, num, realised, rollup,
-  runStaffing, scenarioResult, shortLabel, staffingHealth, todayIn, versionDto, versionRecords, versionRows, type Daily, type Group, type Overrides, type QRow, type Rec,
+  EVER_PUBLISHED, inForceOrder, MODELS, SLOT_H, addDays, aggregateStaff, bucketRecords, capacityFor, createVersion, dayRange, erlangFactor, holdout, loadGroup, loadVersion, num, realised, rollup,
+  runStaffing, scenarioResult, shortLabel, staffingHealth, targetFor, todayIn, versionDto, versionRecords, versionRows, type Daily, type Group, type Overrides, type QRow, type Rec,
 } from './service.ts';
 import { LEARNING, evaluate, learn } from './learning.ts';
 import { WINDOW_DAYS, headlineFrom, versionAccuracies } from './accuracyHeadline.ts';
@@ -19,7 +19,7 @@ import { MIN_OWN_DAYS } from './borrowShape.ts';
 import { advise, analyseQueue, type QueueQuality } from './historyQuality.ts';
 import { BIAS, GOOD, POOR, trendOf } from './accuracyTrend.ts';
 import { payWeekFor } from '../payWeek.ts';
-import { compareDays } from './compare.ts';
+import { compareDays, compareQueues } from './compare.ts';
 import { MAX_LIVE_PER_GROUP, publishEffect } from './liveSelection.ts';
 
 export const forecast = Router();
@@ -333,7 +333,7 @@ forecast.get('/versions/:id/data', requires('forecast:read'), async (req, res) =
   if (['15', '30', '60', 'day'].includes(grain) && buckets.every((b) => b.day)) {
     const { act, sch } = await withTenant(p.tenantId, async (tx) => ({
       act: await tx.q<any>(
-        `SELECT h.day::text AS day, h.slot, sum(h.volume + CASE WHEN qu.volume_basis = 'ANSWERED' THEN round(h.abandoned * (100 - qu.abandon_repeat_pct) / 100.0)::int ELSE 0 END)::int AS vol FROM interval_history h JOIN queues qu ON qu.id = h.queue_id
+        `SELECT h.day::text AS day, h.slot, sum(h.volume + CASE WHEN qu.volume_basis = 'ANSWERED' THEN round(coalesce(h.abandoned, 0) * (100 - qu.abandon_repeat_pct) / 100.0)::int ELSE 0 END)::int AS vol FROM interval_history h JOIN queues qu ON qu.id = h.queue_id
          WHERE h.tenant_id = :t AND qu.wfm_group_id = $1 AND ($2::uuid IS NULL OR h.queue_id = $2) AND h.day BETWEEN ($3::date - 7) AND $4 GROUP BY h.day, h.slot`, [v.wfmGroupId, q.queueId ?? null, from, to]),
       sch: await tx.q<any>(
         `SELECT s.day::text AS day, s.start_slot, s.length_slots FROM schedule_shifts s JOIN schedule_versions sv ON sv.id = s.version_id
@@ -513,23 +513,52 @@ forecast.post('/versions/delete', requires('forecast:delete'), async (req, res) 
 });
 /** Put a version that is not live away without deleting it (a reason is required; the live version cannot be archived, publish another to replace it). Clone it to work on it again. */
 forecast.post('/versions/:id/archive', requiresAny('forecast:approve', 'forecast:delete'), (req, res) => move(req, res, ['DRAFT', 'SUBMITTED', 'APPROVED'], 'ARCHIVED', 'ARCHIVE', true));
+/**
+ * Bring an archived version back as a draft. Only for one that was never live: a version that was published is history (schedules may be built on it), so it is cloned instead.
+ */
+forecast.post('/versions/:id/unarchive', requiresAny('forecast:approve', 'forecast:delete'), async (req, res) => {
+  const p = me(req), id = String(req.params.id), reason = String(req.body?.reason ?? '').trim();
+  if (reason.length < 3) throw bad('A reason is required');
+  const out = await withTenant(p.tenantId, async (tx) => {
+    const v = await tx.one<any>('SELECT * FROM forecast_versions WHERE tenant_id = :t AND id = $1 FOR UPDATE', [id]);
+    if (!v) throw notFound('Forecast version');
+    if (v.status !== 'ARCHIVED') throw conflict('Only an archived forecast can be restored.');
+    if (v.publishedAt) throw conflict('This version was live once, so it is kept as it was. Clone it to work on it again.');
+    await tx.exec(`UPDATE forecast_versions SET status = 'DRAFT', submitted_by = NULL, submitted_by_id = NULL, submitted_at = NULL, approved_by = NULL, approved_at = NULL WHERE tenant_id = :t AND id = $1`, [id]);
+    await audit(tx, p, req, { action: 'UPDATE', entityType: 'FORECAST_VERSION', entityId: id, entityName: v.name, reason, before: { status: 'ARCHIVED' }, after: { status: 'DRAFT' }, diffSummary: 'restored from the archive' });
+    return tx.one<any>('SELECT * FROM forecast_versions WHERE tenant_id = :t AND id = $1', [id]);
+  });
+  publish(p.tenantId, ['forecast', 'unarchive'], { id, name: out.name, status: out.status, by: p.name });
+  res.json(versionDto(out));
+});
 
 /**
  * One version set against another of the same forecast (the same group and type), day by day. `with` is the version compared against (the baseline, usually the live one); the answer
  * is the version in the address minus the baseline. Totals are over the days both cover.
  */
 forecast.get('/versions/:id/compare', requires('forecast:read'), async (req, res) => {
-  const p = me(req), id = String(req.params.id), base = parse(uuid, req.query.with);
+  const p = me(req), id = String(req.params.id), base = parse(uuid, req.query.with), queueId = req.query.queueId ? parse(uuid, req.query.queueId) : null;
   if (base === id) throw bad('Choose a different version to compare with');
   const { v, w, adj } = await withTenant(p.tenantId, async (tx) => ({
     v: await loadVersion(tx, id), w: await loadVersion(tx, base),
     adj: await tx.q<any>('SELECT version_id, count(*)::int AS n FROM forecast_intervals WHERE tenant_id = :t AND version_id = ANY($1::uuid[]) AND manual IS NOT NULL GROUP BY version_id', [[id, base]]),
   }));
   if (v.wfmGroupId !== w.wfmGroupId || v.kind !== w.kind) throw bad('Only versions of the same forecast (the same group and type) can be compared');
-  const [dv, dw] = await Promise.all([versionRecords(p.tenantId, v), versionRecords(p.tenantId, w)]);
+  const [dv, dw] = await Promise.all([versionRecords(p.tenantId, v, queueId), versionRecords(p.tenantId, w, queueId)]);
+  const days = compareDays(dw.daily, dv.daily);
+  // each queue's contacts and handle time over the days both cover, so it is plain which queue a difference comes from
+  const queues = days.overlap ? await withTenant(p.tenantId, async (tx) => {
+    const totals = await tx.q<any>(
+      `SELECT fi.version_id, fi.queue_id, q.name AS queue_name, sum(coalesce(fi.manual, fi.volume))::float8 AS volume, sum(coalesce(fi.manual, fi.volume) * fi.aht_sec)::float8 AS work
+         FROM forecast_intervals fi JOIN queues q ON q.id = fi.queue_id
+        WHERE fi.tenant_id = :t AND fi.version_id = ANY($1::uuid[]) AND ${v.kind === 'SHORT' ? 'fi.slot >= 0' : 'fi.slot < 0'}
+          AND fi.day IN (SELECT day FROM forecast_intervals WHERE tenant_id = :t AND version_id = $2 INTERSECT SELECT day FROM forecast_intervals WHERE tenant_id = :t AND version_id = $3)
+        GROUP BY fi.version_id, fi.queue_id, q.name`, [[id, base], id, base]);
+    return compareQueues(totals.filter((t: any) => t.versionId === base), totals.filter((t: any) => t.versionId === id));
+  }) : [];
   const edits = (vid: string) => adj.find((x: any) => x.versionId === vid)?.n ?? 0;
   // in the answer: a is the baseline, b is the version asked about
-  res.json({ base: withModel(w), version: withModel(v), adjusted: { base: edits(base), version: edits(id) }, ...compareDays(dw.daily, dv.daily) });
+  res.json({ base: withModel(w), version: withModel(v), adjusted: { base: edits(base), version: edits(id) }, queueId, queues, ...days });
 });
 
 forecast.post('/versions/:id/clone', requires('forecast:create'), async (req, res) => {
@@ -721,10 +750,11 @@ export async function accuracyTrendFor(tenantId: string, groupId: string, weeks:
     const group = await loadGroup(tx, q.groupId), today = todayIn(group.timezone ?? 'UTC'), from = addDays(today, -q.weeks * 7 - 7);
     const weekStart = (await payWeekFor(tx, q.groupId)).start;
     const rows = await tx.q<any>(
-      `WITH v AS (SELECT id FROM forecast_versions WHERE tenant_id = :t AND wfm_group_id = $1 AND kind = 'SHORT' AND status IN ('PUBLISHED','ARCHIVED')),
+      `WITH
             f AS (SELECT DISTINCT ON (fi.queue_id, fi.day, fi.slot) fi.queue_id, fi.day, fi.slot, coalesce(fi.manual, fi.volume)::float8 AS f
-                  FROM forecast_intervals fi JOIN v ON v.id = fi.version_id WHERE fi.tenant_id = :t AND fi.slot >= 0 AND fi.day < $2::date AND fi.day >= $3::date
-                  ORDER BY fi.queue_id, fi.day, fi.slot, fi.version_id DESC)
+                  FROM forecast_intervals fi JOIN forecast_versions v ON v.id = fi.version_id JOIN wfm_groups g ON g.id = v.wfm_group_id
+                  WHERE fi.tenant_id = :t AND v.wfm_group_id = $1 AND v.kind = 'SHORT' AND ${EVER_PUBLISHED} AND fi.slot >= 0 AND fi.day < $2::date AND fi.day >= $3::date
+                  ORDER BY fi.queue_id, fi.day, fi.slot, ${inForceOrder('fi.day')})
        SELECT f.queue_id, qu.name, f.day::text AS day, sum(${DEMAND_SQL})::float8 AS actual, sum(f.f)::float8 AS forecast, sum(abs(${DEMAND_SQL} - f.f))::float8 AS abs_err, count(*)::int AS intervals
        FROM f JOIN interval_history h ON h.queue_id = f.queue_id AND h.day = f.day AND h.slot = f.slot JOIN queues q ON q.id = h.queue_id JOIN queues qu ON qu.id = f.queue_id
        GROUP BY f.queue_id, qu.name, f.day ORDER BY f.day`, [q.groupId, today, from]);
@@ -744,7 +774,7 @@ forecast.post('/trace-staffing', requires('forecast:read'), async (req, res) => 
   const group = await withTenant(p.tenantId, (tx) => loadGroup(tx, b.groupId));
   const chat = group.queues.filter((q) => q.channel === 'chat' || q.channel === 'messaging' || q.channel === 'sms');
   const base = {
-    channel: b.channel, service_level: b.serviceLevel ?? group.serviceLevel, answer_sec: b.answerSec ?? group.answerSec, occupancy_cap: b.occupancyCap ?? group.occupancyCap,
+    channel: b.channel, service_level: b.serviceLevel ?? targetFor(group, b.channel).serviceLevel, answer_sec: b.answerSec ?? targetFor(group, b.channel).answerSec, occupancy_cap: b.occupancyCap ?? group.occupancyCap,
     method: b.method ?? group.method, patience_sec: group.patienceSec, chat_efficiency: group.chatEfficiency, concurrency: b.channel === 'chat' ? (chat.length ? sum(chat.map((q) => q.concurrency)) / chat.length : 2) : 1, open_slot: 0, close_slot: 96,
   };
   const shrink = b.shrinkage ?? group.shrinkage;

@@ -11,16 +11,18 @@ import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { PageSkeleton } from './components/common/loading';
 import { ShieldAlert } from 'lucide-react';
 import { AppHeader } from './components/layout/AppHeader';
-import { NavigationSidebar, NavigationModule } from './components/layout/NavigationSidebar';
+import { NavigationSidebar, NavigationModule, NAV_ITEMS } from './components/layout/NavigationSidebar';
 import { CommandPalette } from './components/common/CommandPalette';
 import { LoginView } from './components/auth/LoginView';
 import { ChangePasswordView } from './components/auth/ChangePasswordView';
 import { SetPasswordView } from './components/auth/SetPasswordView';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NotFoundPage, StatePage } from './components/common/StatePage';
 import { ForecastProvider, useForecast } from './services/forecastStore';
 import { api, getStoredSession, Session, storeSession } from './services/api';
 import { useLiveEvents } from './services/live';
 import { fromPath, HOME, toPath } from './services/routes';
+import { canSee } from './services/screens';
 
 import { t as tr } from './i18n';
 // each module loads when first opened, so the first screen does not wait for all of them
@@ -31,13 +33,28 @@ const WorkforceHub = lazy(() => import('./components/workforce/WorkforceHub').th
 const IntradayView = lazy(() => import('./components/intraday/IntradayView').then((m) => ({ default: m.IntradayView })));
 const ConfigurationView = lazy(() => import('./components/configuration/ConfigurationView').then((m) => ({ default: m.ConfigurationView })));
 const DataManagementView = lazy(() => import('./components/data/DataManagementView').then((m) => ({ default: m.DataManagementView })));
+const ProfileView = lazy(() => import('./components/auth/ProfileView').then((m) => ({ default: m.ProfileView })));
 const AuditView = lazy(() => import('./components/audit/AuditView').then((m) => ({ default: m.AuditView })));
 const UsersAndRolesView = lazy(() => import('./components/admin/UsersAndRolesView').then((m) => ({ default: m.UsersAndRolesView })));
 const WorkspacesView = lazy(() => import('./components/admin/WorkspacesView').then((m) => ({ default: m.WorkspacesView })));
 const LicenseSubscriptionView = lazy(() => import('./components/admin/LicenseSubscriptionView').then((m) => ({ default: m.LicenseSubscriptionView })));
 const ApiAccessView = lazy(() => import('./components/admin/ApiAccessView').then((m) => ({ default: m.ApiAccessView })));
 const AlertsReportsView = lazy(() => import('./components/admin/AlertsReportsView').then((m) => ({ default: m.AlertsReportsView })));
+const ReportsView = lazy(() => import('./components/reports/ReportsView').then((m) => ({ default: m.ReportsView })));
 const StaffingTraceabilityModal = lazy(() => import('./components/staffing/StaffingTraceabilityModal').then((m) => ({ default: m.StaffingTraceabilityModal })));
+
+/** An address typed or bookmarked that matches no screen (aliases of moved screens count as known). Screens opened from inside the app never go through this. */
+const OLD_SUBS = new Set(['site-loans', 'sites-skills', 'holiday-calendar']);
+function unknownAddress(pathname: string): boolean {
+  const [m, s, ...rest] = pathname.split('/').filter(Boolean);
+  if (!m) return false;
+  if (m === 'login' || m === 'org' || m === 'platform' || m === 'reset-password') return false;
+  const item = NAV_ITEMS.find((n) => n.id === m);
+  if (!item) return m !== 'profile';
+  if (rest.length) return true;
+  if (!s) return false;
+  return !(item.subItems?.some((x) => x.id === s) || OLD_SUBS.has(s));
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => getStoredSession());
@@ -46,6 +63,7 @@ export default function App() {
   // the address bar is the source of truth: /<module>/<section>, for example /workforce/employees
   const [route, setRoute] = useState(() => fromPath(location.pathname));
   const { module, sub } = route;
+  const [lost, setLost] = useState(() => !!getStoredSession() && unknownAddress(location.pathname));   // the address matches no screen: say so instead of quietly showing the Overview
 
   // signing in always starts at the Overview, whatever address the sign-in screen was opened on
   const signedIn = useCallback((s: Session) => { setSession(s); setRoute(HOME); history.replaceState(null, '', toPath(HOME.module, HOME.sub)); }, []);
@@ -66,6 +84,7 @@ export default function App() {
     const onPop = () => {
       setPathname(location.pathname);
       setRoute(fromPath(location.pathname));
+      setLost(unknownAddress(location.pathname));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -77,16 +96,19 @@ export default function App() {
     api<Session>('/auth/me').then((s) => { storeSession(localStorage.getItem('wfm_token'), s); setSession(s); }).catch(() => {});
   }, []);
 
-  // a bare "/" or an unknown address becomes the real address of the screen shown
+  // a bare "/" or an unknown address becomes the real address of the screen shown; before signing in that is /login
   useEffect(() => {
     if (location.pathname.startsWith('/platform') || location.pathname.startsWith('/reset-password')) return;
-    const want = toPath(route.module, route.sub);
+    if (session && lost) return;
+    // an organisation's own sign-in address (/org/CODE) is left as it is: it says which organisation is meant
+    const want = session ? toPath(route.module, route.sub) : /^\/org\//i.test(location.pathname) ? location.pathname : '/login';
     // the query stays (a sign-in link names its organisation as ?org=CODE: dropping it made a refresh forget which organisation the link was for)
     if (location.pathname !== want) history.replaceState(null, '', want + location.search);
-  }, [route]);
+  }, [route, session, lost]);
 
   const navigate = useCallback((m: string, s?: string) => {
     const next = fromPath(toPath(m, s));
+    setLost(false);
     setRoute(next);
     const path = toPath(next.module, next.sub);
     if (location.pathname !== path) history.pushState(null, '', path);
@@ -131,7 +153,7 @@ export default function App() {
   if (session.mfa?.setupRequired) return <MfaSetupView session={session} onSignOut={signOut} onDone={() => { api<Session>('/auth/me').then((s) => { storeSession(localStorage.getItem('wfm_token'), s); setSession(s); }).catch(() => {}); }} />;
   return (
     <ForecastProvider key={session.workspace?.id || session.tenant.id} session={session} onNavigate={navigate}>
-      <Shell session={session} module={module} sub={sub} navigate={navigate} onSignOut={signOut} onSwitchWorkspace={switchWs} />
+      <Shell session={session} module={module} sub={sub} lostPath={lost ? pathname : null} navigate={navigate} onSignOut={signOut} onSwitchWorkspace={switchWs} />
     </ForecastProvider>
   );
 }
@@ -140,11 +162,13 @@ const Shell: React.FC<{
   session: Session;
   module: NavigationModule;
   sub: string;
+  lostPath: string | null;
   navigate: (m: string, s?: string) => void;
   onSignOut: () => void;
   onSwitchWorkspace: (s: Session) => void;
-}> = ({ session, module, sub, navigate, onSignOut, onSwitchWorkspace }) => {
-  const { group } = useForecast();
+}> = ({ session, module, sub, lostPath, navigate, onSignOut, onSwitchWorkspace }) => {
+  const { group, can } = useForecast();
+  const allowed = canSee(module, sub, can);
   useEffect(() => reloadOrgTheme(), [session.tenant.id]);
   useEffect(() => { const on = () => reloadOrgTheme(); window.addEventListener('wfm:theme-changed', on); return () => window.removeEventListener('wfm:theme-changed', on); }, []);
   const live = useLiveEvents(true);
@@ -174,10 +198,19 @@ const Shell: React.FC<{
       />
       <div className="flex-1 flex">
         <NavigationSidebar session={session} activeModule={module} activeSubSection={sub} onNavigate={navigate} />
-        <main className="flex-1 flex flex-col overflow-hidden bg-[#FFFFFF]">
+        {/* small text is one step larger on every screen (.text-larger in index.css) */}
+        <main className="text-larger flex-1 flex flex-col overflow-hidden bg-[#FFFFFF]">
           <ErrorBoundary resetKey={`${session.workspace?.id}/${module}/${sub}`}>
           <Suspense fallback={<PageSkeleton />}>
+          {lostPath && <NotFoundPage path={lostPath} onHome={() => navigate('overview')} onSearch={() => setPaletteOpen(true)} onBack={() => history.back()} />}
+          {!lostPath && !allowed && (
+            <StatePage kind="forbidden" title="Your role cannot open this screen" actions={[{ label: 'Go to Overview', onClick: () => navigate('overview'), primary: true }]}>
+              Ask an administrator to change your role under Security &amp; Access, RBAC Matrix.
+            </StatePage>
+          )}
+          {!lostPath && allowed && <>
           {module === 'overview' && <OverviewDashboard onNavigate={navigate} />}
+          {module === 'reports' && <ReportsView activeSubSection={sub} onNavigate={navigate} />}
           {module === 'scheduling' && (
             isModuleActive('SCHEDULING') ? (
               <SchedulingHub activeSubSection={sub} onNavigateSubSection={(s) => navigate('scheduling', s)} />
@@ -245,6 +278,7 @@ const Shell: React.FC<{
           {module === 'configuration' && <ConfigurationView activeSubSection={sub} />}
           {module === 'data-management' && <DataManagementView activeSubSection={sub} />}
           {module === 'audit' && <AuditView />}
+          {module === 'profile' && <ProfileView session={session} />}
           {module === 'administration' && (
             sub === 'workspaces' ? (
               <WorkspacesView session={session} onSwitchWorkspace={onSwitchWorkspace} />
@@ -254,6 +288,7 @@ const Shell: React.FC<{
               <UsersAndRolesView activeSubSection={sub} />
             )
           )}
+          </>}
           </Suspense>
           </ErrorBoundary>
         </main>

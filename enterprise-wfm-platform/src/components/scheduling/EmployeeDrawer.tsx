@@ -8,6 +8,7 @@ import { addDays, DOW, Employee, weekFloor } from '../../services/api';
 import { useApi, usePayWeek } from '../forecasting/hooks';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 export type HistoryShift = {
   id: string; day: string; startTime: string; endTime: string; startSlot: number; lengthSlots: number; templateName: string | null; source: string;
   versionId: string; versionName: string; versionStatus: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'; versionSeq: number;
@@ -92,7 +93,7 @@ export const EmployeeDrawer: React.FC<{
             return (
               <div key={d} className={`flex items-center justify-between px-3 py-2.5 ${isToday ? 'bg-[#EAF5EF]' : ''}`}>
                 <span className={isToday ? 'font-semibold text-[#2A7553]' : dayShifts.length ? 'text-[#171717]' : 'text-[#6B6B6B]'}>
-                  {DOW[dowOf(d)]}, {new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}{isToday ? tr("a.EmployeeDrawer.today2") : ''}
+                  {DOW[dowOf(d)]}, {new Date(`${d}T00:00:00Z`).toLocaleDateString(loc('en-US'), { month: 'short', day: 'numeric', timeZone: 'UTC' })}{isToday ? tr("a.EmployeeDrawer.today2") : ''}
                 </span>
                 {dayShifts.length
                   ? <span className={`font-mono ${isToday ? 'font-bold text-[#2A7553]' : ''}`}>{dayShifts.map((s) => `${s.startTime} – ${s.endTime}`).join(', ')}</span>

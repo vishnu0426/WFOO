@@ -28,8 +28,10 @@ import { mapFields, suggestEntityMatches, type FieldMap } from './mapping.ts';
 import { forgetRules, startSubscription, stopSubscription, testNatsConnection } from './natsSubscriber.ts';
 import { currentError, WAITING_RULE_SQL } from './staleError.ts';
 import { applyLiveRows, loadFieldMaps, pullSupport, recordRun, runConnector, stageBackfillRows, summariseLive, testDatabaseQuery, testRestPull } from './runner.ts';
-import { checkPresetConfig, relayIntervalMinutes } from './pullRules.ts';
+import { backfillStart } from './backfillWindow.ts';
+import { checkPresetConfig, relayIntervalMinutes, minRepeatFor, volumeSwitches, isDirectDatabase } from './pullRules.ts';
 import { readinessOf } from './readiness.ts';
+import { testGenesys } from './genesys.ts';
 import { readFeed } from './feedLog.ts';
 import { checkSchedule, firstRunAt, type Schedule } from './schedule.ts';
 import { openFields } from '../../secrets.ts';
@@ -44,6 +46,8 @@ const connectorDto = (c: any, memberCount?: number) => ({
   config: redactConfig(c.config), lastReceivedAt: c.lastReceivedAt, lastError: c.pendingRules === undefined ? c.lastError : currentError(c.lastError, c.pendingRules), lastSample: c.lastSample ?? null, connectedAt: c.connectedAt ?? null,
   backfillStatus: c.backfillStatus, backfillThrough: c.backfillThrough, hasWebhookSecret: !!c.webhookSecret, createdBy: c.createdBy, createdAt: c.createdAt,
   scheduleMin: c.scheduleMin ?? null, scheduleAt: c.scheduleAt ?? null, scheduleDays: c.scheduleDays ?? null, nextRunAt: c.nextRunAt ?? null, ...pullSupport(presetById(c.preset), c.config ?? {}),
+  switches: volumeSwitches(presetById(c.preset), c.config ?? {}, c),
+  historyPending: !!c.historyFrom,
 });
 /** Secrets go into `config` (client secrets, DB creds where present) but never come back out once saved. */
 function redactConfig(config: Record<string, any>) {
@@ -114,18 +118,18 @@ integrationsAdmin.get('/:id', requires('config:read'), async (req, res) => {
 
 
 const ScheduleFields = {
-  scheduleMin: z.number().int().min(5).max(1440).nullable().optional(),
+  scheduleMin: z.number().int().min(1).max(1440).nullable().optional(),
   scheduleAt: z.string().regex(/^\d{2}:\d{2}$/, 'The time must look like 02:00').nullable().optional(),
   scheduleDays: z.array(z.number().int().min(1).max(7)).max(7).nullable().optional(),
 };
 /** The whole schedule is sent together: an interval (scheduleMin) or a daily time (scheduleAt), and optionally weekdays. scheduleMin: null clears it. */
-function scheduleFromBody(b: { scheduleMin?: number | null; scheduleAt?: string | null; scheduleDays?: number[] | null }): { touched: boolean; schedule: Schedule | null } {
+function scheduleFromBody(b: { scheduleMin?: number | null; scheduleAt?: string | null; scheduleDays?: number[] | null }, presetId: string): { touched: boolean; schedule: Schedule | null } {
   if (b.scheduleMin === undefined && b.scheduleAt === undefined && b.scheduleDays === undefined) return { touched: false, schedule: null };
   const at = b.scheduleAt ?? null;
   const everyMin = at ? 1440 : b.scheduleMin ?? null;
   if (everyMin === null) return { touched: true, schedule: null };
   const schedule: Schedule = { everyMin, at, days: b.scheduleDays && b.scheduleDays.length < 7 ? [...new Set(b.scheduleDays)].sort((x, y) => x - y) : null };
-  const err = checkSchedule(schedule);
+  const err = checkSchedule(schedule, minRepeatFor(presetId));
   if (err) throw bad(err);
   return { touched: true, schedule };
 }
@@ -133,7 +137,7 @@ const tzOf = (tx: Tx) => tx.one<{ timezone: string }>('SELECT timezone FROM tena
 
 const CreateBody = z.object({
   category: z.enum(['ACD', 'CRM', 'HRMS', 'DATABASE', 'ONPREM', 'SFTP']), preset: z.string().min(1), name: z.string().trim().min(1).max(100),
-  wfmGroupId: uuid.nullable().optional(), config: z.record(z.string(), z.string()).default({}), ...ScheduleFields,
+  wfmGroupId: uuid.nullable().optional(), config: z.record(z.string(), z.string()).default({}), historyOn: z.boolean().optional(), todayOn: z.boolean().optional(), historyFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), ...ScheduleFields,
 });
 
 integrationsAdmin.post('/', requires('config:write'), async (req, res) => {
@@ -155,7 +159,20 @@ integrationsAdmin.post('/', requires('config:write'), async (req, res) => {
       `INSERT INTO integration_connectors (tenant_id, wfm_group_id, category, method, preset, name, config, api_key_hash, webhook_secret, created_by)
        VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *, backfill_through::text AS backfill_through`,
       [b.wfmGroupId ?? null, b.category, preset.method, preset.id, b.name, JSON.stringify(lockFields(b.config, CONFIG_SECRET_KEYS)), apiKey ? await hashPassword(apiKey, 10) : null, webhookSecret ? encrypt(webhookSecret) : null, p.name]);
-    const sched = scheduleFromBody(b);
+    if (b.historyOn !== undefined || b.todayOn !== undefined) {
+      const sw = volumeSwitches(preset, b.config, {});
+      if (!sw || sw.kind === 'pull') throw bad('This source has no switches to set: load its history with the button, and set a schedule to keep today up to date.');
+      await tx.exec('UPDATE integration_connectors SET history_on = $2, today_on = $3 WHERE tenant_id = :t AND id = $1', [c!.id, b.historyOn ?? sw.historyOn, b.todayOn ?? sw.todayOn]);
+      Object.assign(c!, { historyOn: b.historyOn ?? sw.historyOn, todayOn: b.todayOn ?? sw.todayOn });
+    }
+    if (b.historyFrom) {
+      if (volumeSwitches(preset, b.config, {})?.kind !== 'pull') throw bad('A history start day only applies to a source we fetch from.');
+      const window = backfillStart(new Date().toISOString().slice(0, 10), b.historyFrom, 8);
+      if ('error' in window) throw bad(window.error);
+      await tx.exec('UPDATE integration_connectors SET history_from = $2 WHERE tenant_id = :t AND id = $1', [c!.id, b.historyFrom]);
+      Object.assign(c!, { historyFrom: b.historyFrom });
+    }
+    const sched = scheduleFromBody(b, preset.id);
     if (sched.schedule) {
       if (!pullSupport(preset, b.config).canPull) throw bad('This connector is not pulled by the server, so it cannot be scheduled. The source sends its data to us.');
       await tx.exec('UPDATE integration_connectors SET schedule_min = $2, schedule_at = $3, schedule_days = $4::smallint[], next_run_at = $5 WHERE tenant_id = :t AND id = $1',
@@ -176,24 +193,42 @@ integrationsAdmin.post('/', requires('config:write'), async (req, res) => {
 
 integrationsAdmin.put('/:id', requires('config:write'), async (req, res) => {
   const p = me(req), id = parse(uuid, req.params.id);
-  const b = parse(z.object({ name: z.string().trim().min(1).max(100).optional(), status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'ERROR']).optional(), config: z.record(z.string(), z.string()).optional(), ...ScheduleFields }), req.body);
+  const b = parse(z.object({ name: z.string().trim().min(1).max(100).optional(), status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'ERROR']).optional(), config: z.record(z.string(), z.string()).optional(), historyOn: z.boolean().optional(), todayOn: z.boolean().optional(), ...ScheduleFields }), req.body);
   const out = await withTenant(p.tenantId, async (tx) => {
     const before = await tx.one<any>('SELECT * FROM integration_connectors WHERE tenant_id = :t AND id = $1', [id]);
     if (!before) throw notFound('Connector');
     if (b.config) { parse(configSchemaFor(presetById(before.preset)!), b.config); try { checkPresetConfig(presetById(before.preset)!, b.config); } catch (e: any) { throw bad(e.message); } await checkConnectorTargets(b.config); }
-    const sched = scheduleFromBody(b);
+    const sched = scheduleFromBody(b, before.preset);
     if (sched.schedule && !pullSupport(presetById(before.preset), b.config ?? before.config ?? {}).canPull) throw bad('This connector is not pulled by the server, so it cannot be scheduled. The source sends its data to us.');
     const nextRun = sched.schedule ? firstRunAt(sched.schedule, new Date(), await tzOf(tx)) : null;
+    const switching = b.historyOn !== undefined || b.todayOn !== undefined;
+    if (switching) {
+      const sw = volumeSwitches(presetById(before.preset), b.config ?? before.config ?? {}, before);
+      if (!sw || sw.kind === 'pull') throw bad('This source has no switches to set: load its history with the button, and set a schedule to keep today up to date.');
+      // files left unread while history was off are picked up again on the next run
+      if (b.historyOn === true) await tx.exec(`DELETE FROM integration_files WHERE tenant_id = :t AND connector_id = $1 AND status = 'SKIPPED'`, [id]);
+      await tx.exec('UPDATE integration_connectors SET history_on = coalesce($2, history_on), today_on = coalesce($3, today_on), last_error = NULL WHERE tenant_id = :t AND id = $1', [id, b.historyOn ?? null, b.todayOn ?? null]);
+    }
     const c = await tx.one<any>(
       `UPDATE integration_connectors SET name = coalesce($2, name), status = coalesce($3, status), config = coalesce($4, config), updated_at = now(),
          schedule_min = CASE WHEN $5 THEN $6::int ELSE schedule_min END, schedule_at = CASE WHEN $5 THEN $7 ELSE schedule_at END,
          schedule_days = CASE WHEN $5 THEN $8::smallint[] ELSE schedule_days END, next_run_at = CASE WHEN $5 THEN $9::timestamptz ELSE next_run_at END
        WHERE tenant_id = :t AND id = $1 RETURNING *, backfill_through::text AS backfill_through`,
       [id, b.name ?? null, b.status ?? null, b.config ? JSON.stringify(lockFields(b.config, CONFIG_SECRET_KEYS)) : null, sched.touched, sched.schedule?.everyMin ?? null, sched.schedule?.at ?? null, sched.schedule?.days ?? null, nextRun]);
-    await audit(tx, p, req, { action: 'UPDATE', entityType: 'INTEGRATION_CONNECTOR', entityId: id, entityName: c!.name, before: { status: before.status }, after: { status: c!.status } });
+    await audit(tx, p, req, { action: 'UPDATE', entityType: 'INTEGRATION_CONNECTOR', entityId: id, entityName: c!.name, before: { status: before.status, ...(switching ? { historyOn: before.historyOn, todayOn: before.todayOn } : {}) }, after: { status: c!.status, ...(switching ? { historyOn: c!.historyOn, todayOn: c!.todayOn } : {}) } });
     return c;
   });
   if (out!.status === 'ACTIVE') await startSubscription(out); else await stopSubscription(id);
+  // "Load past history" ticked at set-up: done once, the first time the source is Active. It can take minutes, so nobody waits for it.
+  if (out!.status === 'ACTIVE' && out!.historyFrom) {
+    const from = await withTenant(p.tenantId, async (tx) => {
+      const row = await tx.one<{ day: string | null }>('SELECT history_from::text AS day FROM integration_connectors WHERE tenant_id = :t AND id = $1 FOR UPDATE', [id]);
+      if (row?.day) await tx.exec('UPDATE integration_connectors SET history_from = NULL WHERE tenant_id = :t AND id = $1', [id]);
+      return row?.day ?? null;
+    });
+    out!.historyFrom = null;
+    if (from) setImmediate(() => void runConnector(out, 'MANUAL', { backfill: true, fromDay: from }));
+  }
   res.json(connectorDto(out));
 });
 
@@ -230,8 +265,8 @@ integrationsAdmin.post('/:id/test-pull', requires('config:write'), async (req, r
   const c = await withTenant(p.tenantId, (tx) => tx.one<any>('SELECT * FROM integration_connectors WHERE tenant_id = :t AND id = $1', [id]));
   if (!c) throw notFound('Connector');
   const preset = presetById(c.preset);
-  if (c.preset !== 'DATABASE_POSTGRES_PULL' && !(preset?.method === 'API_PULL' && pullSupport(preset, openFields(c.config, CONFIG_SECRET_KEYS)).canPull)) throw bad('This connector has nothing to test from here: the source sends its data to us.');
-  try { res.json(c.preset === 'DATABASE_POSTGRES_PULL' ? await testDatabaseQuery(c, openFields(c.config, CONFIG_SECRET_KEYS)) : await testRestPull(c, preset!)); }
+  if (!isDirectDatabase(c.preset) && !(preset?.method === 'API_PULL' && pullSupport(preset, openFields(c.config, CONFIG_SECRET_KEYS)).canPull)) throw bad('This connector has nothing to test from here: the source sends its data to us.');
+  try { res.json(isDirectDatabase(c.preset) ? await testDatabaseQuery(c, openFields(c.config, CONFIG_SECRET_KEYS)) : c.preset.startsWith('GENESYS_CLOUD') ? await testGenesys(c, openFields(c.config, CONFIG_SECRET_KEYS)) : await testRestPull(c, preset!)); }
   catch (e: any) { throw bad(e.message); }
 });
 
@@ -319,7 +354,7 @@ integrationsAdmin.post('/:id/field-maps/test', requires('config:read'), async (r
       if (!state && !skipped && !issues.length) issues.push('State is not mapped, and this event type carries no state of its own.');
       resolved = { employeeNumber: mapped.employeeNumber ?? null, state: state ?? null, reason: reason ?? null, at: mapped.at ?? null, eventType: mapped.eventType ?? null };
     } else if (preset.writesTo === 'interval_history') {
-      const parsed = LiveRows.safeParse({ rows: [{ queueId: mapped.queueId, queue: mapped.queue, day: String(mapped.day ?? ''), time: mapped.time ? String(mapped.time) : undefined, slot: mapped.slot !== undefined ? Number(mapped.slot) : undefined, volume: Number(mapped.volume ?? 0), ahtSec: mapped.ahtSec !== undefined ? Number(mapped.ahtSec) : undefined, abandoned: mapped.abandoned !== undefined ? Number(mapped.abandoned) : undefined }] });
+      const parsed = LiveRows.safeParse({ rows: [{ queueId: mapped.queueId, queue: mapped.queue, day: String(mapped.day ?? ''), time: mapped.time ? String(mapped.time) : undefined, slot: mapped.slot !== undefined ? Number(mapped.slot) : undefined, volume: Number(mapped.volume ?? 0), ahtSec: mapped.ahtSec !== undefined ? Number(mapped.ahtSec) : undefined, abandoned: mapped.abandoned != null && mapped.abandoned !== '' ? Number(mapped.abandoned) : undefined }] });
       if (!parsed.success) issues.push(parsed.error.issues[0]?.message ?? 'Does not match the shape interval history needs');
     }
     return { raw, mapped, resolved, issues, notes, ok: issues.length === 0 };
@@ -434,6 +469,17 @@ function requireBearer(req: any): string {
 }
 
 const RawRows = z.object({ rows: z.array(z.record(z.string(), z.unknown())).min(1).max(5000) });
+// history is reviewed one request at a time, so one request may carry more: a year of data should not become dozens of imports
+const HistoryRows = z.object({ rows: z.array(z.record(z.string(), z.unknown())).min(1).max(50_000) });
+
+/** Turns a delivery away when its switch is off, and notes why on the source so the planner is not left guessing. */
+async function requireSwitch(connector: any, which: 'historyOn' | 'todayOn') {
+  const sw = volumeSwitches(presetById(connector.preset), connector.config ?? {}, connector);
+  if (!sw || sw.kind !== 'push' || sw[which]) return;
+  const message = `"${which === 'historyOn' ? 'Load past history' : 'Keep today up to date'}" is switched off for this source, so these rows were not accepted.`;
+  await withWorkspace(connector.tenantId, connector.workspaceId, (tx) => tx.exec('UPDATE integration_connectors SET last_error = $2 WHERE tenant_id = :t AND id = $1', [connector.id, message]));
+  throw conflict(message);
+}
 
 /** Historical backfill: raw vendor rows -> field map -> entity map -> staged for review, exactly like a manual CSV upload. */
 integrationsPublic.post('/:id/backfill', async (req, res) => {
@@ -441,7 +487,8 @@ integrationsPublic.post('/:id/backfill', async (req, res) => {
   const key = requireBearer(req);
   const connector = await connectorByKey(id, key);
   if (!connector) throw notFound('Connector');
-  const b = parse(RawRows.extend({ through: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), req.body);
+  await requireSwitch(connector, 'historyOn');
+  const b = parse(HistoryRows.extend({ through: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), req.body);
   const started = new Date();
   const out = await stageBackfillRows(connector, b.rows, b.through, { intervalMin: relayIntervalMinutes(connector.config) }).catch(async (e: any) => {
     await recordRun(connector, 'PUSH', 'BACKFILL', started, { rowsIn: b.rows.length, rowsOk: 0, rowsRejected: b.rows.length, message: e.message, failed: true }).catch(() => {});
@@ -459,6 +506,7 @@ integrationsPublic.post('/:id/live', async (req, res) => {
   if (!connector) throw notFound('Connector');
   const preset = presetById(connector.preset);
   if (!preset) throw bad('Unknown preset');
+  await requireSwitch(connector, 'todayOn');
   const b = parse(RawRows, req.body);
 
   const started = new Date();

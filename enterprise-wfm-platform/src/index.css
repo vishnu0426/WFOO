@@ -209,3 +209,20 @@
 :root[data-font='source-sans'] body { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
 :root[data-font='atkinson'] body { font-family: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
 :root[data-font='noto'] body { font-family: 'Noto Sans Variable', 'Noto Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+
+/* ---------------------------------------------------------------- larger small text
+   The small sizes are one step up and nothing is under 12px: 9-11 -> 12, 12 -> 13, 13 -> 14. Headings, colours and spacing are unchanged.
+   .text-larger is on <main> (every screen) and on the pop-ups drawn outside it. To undo, delete this block. */
+.text-larger :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]), .text-larger:is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) { font-size: 12px; }
+.text-larger :is(.text-\[12px\], .text-xs), .text-larger:is(.text-\[12px\], .text-xs) { font-size: 13px; }
+.text-larger .text-\[13px\], .text-larger.text-\[13px\] { font-size: 14px; }
+/* the data grids and charts set their own sizes */
+.text-larger .ag-root-wrapper :is(.ag-cell, .ag-header-cell) { font-size: 14px; }
+.text-larger .recharts-cartesian-axis-tick-value { font-size: 12px; }
+.text-larger .recharts-legend-wrapper { font-size: 13px !important; }
+
+/* release notes: Ocean blue, whatever the organisation's colour */
+.news-accent { color: #1d4ed8; }
+.news-card { border-inline-start: 3px solid #1d4ed8; }
+:root[data-mode='dark'] .news-accent { color: #93b4fd; }
+:root[data-mode='dark'] .news-card { border-inline-start-color: #93b4fd; }

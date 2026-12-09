@@ -3,17 +3,17 @@
  * command palette trigger, live notifications and sign-out.
  */
 
-import { LanguagePicker } from '../common/LanguagePicker';
 import { useT } from '../../i18n';
-import { MfaSettings } from '../auth/MfaPanels';
-import { DisplaySettings } from '../common/DisplaySettings';
+import { ROLE_LABEL } from '../auth/ProfileView';
 import { useAppTheme } from '../../services/themeApply';
 import React, { useState } from 'react';
-import { Search, Command, Bell, ChevronDown, Layers, LogOut, ShieldCheck, Building2, Check, Plus, Globe } from 'lucide-react';
+import { Search, Command, Bell, ChevronDown, Layers, LogOut, UserRound, Building2, Check, Plus, Globe } from 'lucide-react';
 import { Session, switchWorkspace } from '../../services/api';
 import { LiveEvent } from '../../services/live';
+import { WhatsNew } from './WhatsNew';
 
 import { t as tr } from '../../i18n';
+import { BrandMark } from './BrandLogo';
 interface AppHeaderProps {
   session: Session;
   events: LiveEvent[];
@@ -25,16 +25,12 @@ interface AppHeaderProps {
   onSwitchWorkspace?: (newSession: Session) => void;
 }
 
-const ROLE_LABEL: Record<string, string> = {
-  WFM_ADMIN: 'WFM Administrator', SCHEDULER: 'Workforce Scheduler', FORECAST_PLANNER: 'Forecast Planner', SUPERVISOR_RTA: 'Supervisor / RTA', ANALYST: 'Analyst', AGENT: 'Agent',
-};
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`; };
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 
 export const AppHeader: React.FC<AppHeaderProps> = ({ session, events, unread, onMarkRead, onOpenCommandPalette, onNavigate, onSignOut, onSwitchWorkspace }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [showBell, setShowBell] = useState(false);
-  const [showMfa, setShowMfa] = useState(false);
   const [showWorkspaceMenu, setShowWorkspaceMenu] = useState(false);
   const { user, tenant } = session;
   const theme = useAppTheme();
@@ -46,7 +42,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ session, events, unread, o
         <div className="flex items-center gap-2 pe-3 border-e border-[#E5E5E0]">
           {theme.logo
             ? <img src={theme.logo} alt={`${theme.productName || tenant.name} logo`} className="h-8 max-w-[120px] object-contain" />
-            : <div className="w-8 h-8 rounded bg-brand flex items-center justify-center text-white font-bold text-sm tracking-wider">WFM</div>}
+            : <BrandMark className="h-8 shrink-0 text-[#171717]" />}
           <div>
             <div className="flex items-center gap-1.5 font-semibold text-[14px] text-[#171717] leading-tight">
               <span>{tenant.name}</span>
@@ -54,7 +50,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ session, events, unread, o
             </div>
             <div className="text-[11px] text-[#6B6B6B] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#2F7D5A] inline-block"></span>
-              <span>{tr("a.AppHeader.connected")}</span><span>·</span><span>{tenant.timezone}</span>
+              <span>{tr("a.AppHeader.connected")}</span><span>·</span><span title={tr("a.AppHeader.orgTimeHint")}>{tr("a.AppHeader.orgTime", { zone: tenant.timezone })}</span>
             </div>
           </div>
         </div>
@@ -147,6 +143,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ session, events, unread, o
       </div>
 
       <div className="flex items-center gap-2.5">
+        <WhatsNew userId={user.id} workspaceId={session.workspace?.id} onNavigate={onNavigate} />
         <div className="relative">
           <button onClick={() => { setShowBell(!showBell); setShowMenu(false); if (!showBell) onMarkRead(); }} className="p-2 text-[#525252] hover:text-[#171717] hover:bg-[#F5F5F2] rounded relative transition-colors" title={tr("a.AppHeader.notifications")} aria-label={unread > 0 ? `${unread > 9 ? '9+' : unread} unread notifications` : tr("a.AppHeader.notifications")}>
             <Bell className="w-4 h-4" />
@@ -177,7 +174,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ session, events, unread, o
             <div className="w-7 h-7 rounded-full bg-[#FAFAF8] border border-[#D6D6D0] flex items-center justify-center text-[12px] font-semibold text-[#171717]">{initials(user.userName)}</div>
             <div className="hidden xl:block text-start">
               <div className="text-[12px] font-semibold text-[#171717] leading-none">{user.userName}</div>
-              <div className="text-[11px] text-[#6B6B6B] leading-tight">{ROLE_LABEL[user.role] ?? user.role}</div>
+              <div className="text-[11px] text-[#6B6B6B] leading-tight">{user.roleName ?? ROLE_LABEL[user.role] ?? user.role}</div>
             </div>
             <span className="sr-only">{t('menu.account')}</span>
             <ChevronDown className="w-3 h-3 text-[#6B6B6B]" />
@@ -187,24 +184,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ session, events, unread, o
               <div className="px-2.5 py-2 border-b border-[#E5E5E0] mb-1">
                 <div className="text-[12px] font-semibold text-[#171717]">{user.userName}</div>
                 <div className="text-[11px] text-[#6B6B6B]">{user.email ?? user.username}</div>
-                <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#2A7553]"><ShieldCheck className="w-3 h-3" />{ROLE_LABEL[user.role] ?? user.role}{' '}{tr("a.AppHeader.permissions", { length: session.permissions.length })}</div>
+                <div className="text-[11px] text-[#2A7553]">{user.roleName ?? ROLE_LABEL[user.role] ?? user.role}</div>
               </div>
-              <LanguagePicker />
-              <DisplaySettings />
-              <button onClick={() => { setShowMfa(true); setShowMenu(false); }} className="w-full flex items-center gap-2 px-2.5 py-2 rounded text-[12px] text-[#171717] hover:bg-[#FAFAF8]"><ShieldCheck className="w-3.5 h-3.5" />{session.mfa?.enabled ? t('mfa.menuOn') : t('mfa.menu')}</button>
+              <button onClick={() => { setShowMenu(false); onNavigate('profile'); }} className="w-full flex items-center gap-2 px-2.5 py-2 rounded text-[12px] text-[#171717] hover:bg-[#FAFAF8]"><UserRound className="w-3.5 h-3.5" />{t('menu.myProfile')}</button>
               <button onClick={onSignOut} className="w-full flex items-center gap-2 px-2.5 py-2 rounded text-[12px] text-[#171717] hover:bg-[#FAFAF8]"><LogOut className="w-3.5 h-3.5" />{t('menu.signOut')}</button>
             </div>
           )}
         </div>
       </div>
-      {showMfa && (
-        <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("a.AppHeader.twoStepSignIn")} onClick={() => setShowMfa(false)}>
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-lg border border-[#E5E5E0] shadow-lg p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3"><h2 className="text-[15px] font-semibold text-[#171717]">{t('mfa.menu')}</h2><button className="text-[13px] text-[#6B6B6B] hover:text-[#171717]" onClick={() => setShowMfa(false)}>{t('common.close')}</button></div>
-            <MfaSettings />
-          </div>
-        </div>
-      )}
     </header>
   );
 };

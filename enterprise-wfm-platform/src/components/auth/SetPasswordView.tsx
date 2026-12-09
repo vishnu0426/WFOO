@@ -8,6 +8,7 @@ import { PasswordInput } from '../common/PasswordInput';
 import { api } from '../../services/api';
 
 import { t as tr } from '../../i18n';
+import { BrandLogo } from '../layout/BrandLogo';
 interface Link { valid: boolean; username?: string; name?: string; organisation?: string; code?: string }
 
 export const SetPasswordView: React.FC = () => {
@@ -46,10 +47,7 @@ export const SetPasswordView: React.FC = () => {
   const shell = (children: React.ReactNode) => (
     <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded bg-brand flex items-center justify-center text-white font-bold text-[11px] tracking-wider">WFM</div>
-          <div className="text-[15px] font-bold text-[#171717] tracking-tight">{tr("a.SetPasswordView.enterpriseWfm")}</div>
-        </div>
+        <div className="text-[#171717]"><BrandLogo className="h-10" /></div>
         {children}
       </div>
     </div>

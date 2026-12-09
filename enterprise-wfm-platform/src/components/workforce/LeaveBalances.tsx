@@ -11,20 +11,22 @@ import { PersonPicker } from '../common/PersonPicker';
 import { Banner, Btn, Card, Field, Input, Select } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const TYPES: Record<string, string> = { VACATION: 'Vacation', SICK: 'Sick leave', PERSONAL: 'Personal', HOLIDAY: 'Holiday', TRAINING: 'Training', LEAVE: 'Other leave', OTHER: 'Other' };
 const KINDS = [['GRANT', 'Add days (a grant)'], ['DEDUCT', 'Take days off'], ['PAYOUT', 'Paid out in cash'], ['CORRECTION', 'Correction (plus or minus)']] as const;
 type Balance = { type: string; entitledDays: number; accruedDays: number; carriedOverDays: number; expiredDays: number; adjustedDays: number; usedDays: number; remainingDays: number; carryExpiresOn: string | null; estimated: boolean };
 type Adjustment = { id: string; type: string; year: number; days: number; kind: string; reason: string; createdBy: string; createdAt: string };
-type CloseState = { year: number; canClose: boolean; closed: { people: number; closedAt: string; closedBy: string } | null; preview: { people: number; byType: { type: string; people: number; carriedOut: number; lapsed: number; expired: number; used: number }[] } };
+type CloseState = { year: number; currentYear: number; from: string; to: string; canClose: boolean; closed: { people: number; closedAt: string; closedBy: string } | null; preview: { people: number; byType: { type: string; people: number; carriedOut: number; lapsed: number; expired: number; used: number }[] } };
 const thisYear = new Date().getFullYear();
-const num = (n: number) => (Math.round(n * 100) / 100).toLocaleString('en-US');
+const num = (n: number) => (Math.round(n * 100) / 100).toLocaleString(loc('en-US'));
 
 const PersonBalances: React.FC = () => {
   const { can } = useForecast();
   const [person, setPerson] = useState('');
-  const [year, setYear] = useState(thisYear);
+  const [picked, setYear] = useState<number | null>(null);      // null: the current leave year, which the server knows
   const [tick, setTick] = useState(0);
-  const data = useApi<{ year: number; balances: Balance[]; adjustments: Adjustment[] }>(person ? `/self-service/leave/balances?employeeId=${person}&year=${year}` : null, [person, year, tick]);
+  const data = useApi<{ year: number; currentYear: number; from: string; to: string; balances: Balance[]; adjustments: Adjustment[] }>(person ? `/self-service/leave/balances?employeeId=${person}${picked ? `&year=${picked}` : ''}` : null, [person, picked, tick]);
+  const current = data.data?.currentYear ?? thisYear, year = picked ?? current;
   const [f, setF] = useState({ type: 'VACATION', kind: 'GRANT', days: '', reason: '' });
   const [err, setErr] = useState(''); const [ok, setOk] = useState(''); const [busy, setBusy] = useState(false);
   const canWrite = can('workforce:write');
@@ -42,8 +44,9 @@ const PersonBalances: React.FC = () => {
     <Card title={tx("a.LeaveBalances.aPersonSLeaveBalance")} sub={tx("a.LeaveBalances.whatTheyHaveWhatCarried")}>
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,320px)_120px] gap-3 items-end">
         <Field label={tx("a.LeaveBalances.person")}><PersonPicker value={person} onChange={(id) => { setPerson(id); setErr(''); setOk(''); }} /></Field>
-        <Field label={tx("a.LeaveBalances.year")}><Select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field>
+        <Field label={tx("a.LeaveBalances.year")}><Select value={year} onChange={(e) => setYear(Number(e.target.value))}>{[current + 1, current, current - 1, current - 2].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field>
       </div>
+      {person && data.data && !data.data.from.endsWith('-01-01') && <p className="text-[11px] text-[#6B6B6B]">{data.data.from} to {data.data.to}</p>}
       {!person ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.chooseAPersonToSee")}</p> : data.error ? <Banner kind="err">{data.error}</Banner> : !data.data ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.loading")}</p> : (
         <>
           {data.data.balances.length === 0 ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.noLeaveAllowanceIsSet")}</p> : (
@@ -87,7 +90,7 @@ const PersonBalances: React.FC = () => {
                   <span className="font-semibold tabular-nums w-14">{a.days > 0 ? '+' : ''}{num(a.days)} d</span>
                   <span>{TYPES[a.type] ?? a.type} · {KINDS.find(([k]) => k === a.kind)?.[1] ?? a.kind}</span>
                   <span className="text-[#525252]">“{a.reason}”</span>
-                  <span className="text-[#6B6B6B]">{a.createdBy}, {new Date(a.createdAt).toLocaleDateString('en-GB')}</span>
+                  <span className="text-[#6B6B6B]">{a.createdBy}, {new Date(a.createdAt).toLocaleDateString(loc('en-GB'))}</span>
                 </li>
               ))}</ul>
             </div>
@@ -100,9 +103,10 @@ const PersonBalances: React.FC = () => {
 
 const YearEnd: React.FC = () => {
   const { can } = useForecast();
-  const [year, setYear] = useState(thisYear - 1);
+  const [picked, setYear] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
-  const s = useApi<CloseState>(`/self-service/leave/year-close?year=${year}`, [year, tick]);
+  const s = useApi<CloseState>(`/self-service/leave/year-close${picked ? `?year=${picked}` : ''}`, [picked, tick]);
+  const current = s.data?.currentYear ?? thisYear, year = picked ?? current - 1;
   const [reason, setReason] = useState(''); const [err, setErr] = useState(''); const [ok, setOk] = useState(''); const [busy, setBusy] = useState(false); const [confirm, setConfirm] = useState(false);
   const canWrite = can('workforce:write');
 
@@ -114,20 +118,20 @@ const YearEnd: React.FC = () => {
 
   return (
     <Card title={tx("a.LeaveBalances.closeALeaveYear")} sub={tx("a.LeaveBalances.atTheEndOfThe")}>
-      <div className="max-w-[160px]"><Field label={tx("a.LeaveBalances.year")}><Select value={year} onChange={(e) => { setYear(Number(e.target.value)); setOk(''); setErr(''); setConfirm(false); }}>{[thisYear - 1, thisYear - 2, thisYear - 3].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field></div>
+      <div className="max-w-[160px]"><Field label={tx("a.LeaveBalances.year")}><Select value={year} onChange={(e) => { setYear(Number(e.target.value)); setOk(''); setErr(''); setConfirm(false); }}>{[current - 1, current - 2, current - 3].map((y) => <option key={y} value={y}>{y}</option>)}</Select></Field></div>
       {err && <Banner kind="err" onClose={() => setErr('')}>{err}</Banner>}
       {ok && <Banner kind="ok" onClose={() => setOk('')}>{ok}</Banner>}
       {!s.data ? <p className="text-[12px] text-[#6B6B6B]">{s.error ?? tx("a.LeaveBalances.loading")}</p> : (
         <>
           {s.data.closed
-            ? <Banner kind="ok">{tx("a.LeaveBalances.wasClosedOn", { year })}{' '}{new Date(s.data.closed.closedAt).toLocaleDateString('en-GB')}{' '}{tx("a.LeaveBalances.byFor", { closedBy: s.data.closed.closedBy })}{' '}{s.data.closed.people.toLocaleString('en-US')}{' '}{tx("a.LeaveBalances.peopleClosingAgainRecalculatesIt")}</Banner>
+            ? <Banner kind="ok">{tx("a.LeaveBalances.wasClosedOn", { year })}{' '}{new Date(s.data.closed.closedAt).toLocaleDateString(loc('en-GB'))}{' '}{tx("a.LeaveBalances.byFor", { closedBy: s.data.closed.closedBy })}{' '}{s.data.closed.people.toLocaleString(loc('en-US'))}{' '}{tx("a.LeaveBalances.peopleClosingAgainRecalculatesIt")}</Banner>
             : <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.hasNotBeenClosedUntil", { year })}</p>}
           {s.data.preview.byType.length === 0 ? <p className="text-[12px] text-[#6B6B6B]">{tx("a.LeaveBalances.noLeaveAllowanceIsSet2")}</p> : (
             <table className="w-full text-[12px]">
               <thead className="text-start text-[#6B6B6B]"><tr><th className="py-1">{tx("a.LeaveBalances.leave")}</th><th className="text-end">{tx("a.LeaveBalances.people")}</th><th className="text-end">{tx("a.LeaveBalances.daysUsed")}</th><th className="text-end">{tx("a.LeaveBalances.carriedForward")}</th><th className="text-end">{tx("a.LeaveBalances.lapseAtYearEnd")}</th><th className="text-end">{tx("a.LeaveBalances.carriedDaysNotUsedIn")}</th></tr></thead>
               <tbody>{s.data.preview.byType.map((t) => (
                 <tr key={t.type} className="border-t border-[#E5E5E0]">
-                  <td className="py-1.5 font-semibold">{TYPES[t.type] ?? t.type}</td><td className="text-end tabular-nums">{t.people.toLocaleString('en-US')}</td><td className="text-end tabular-nums">{num(t.used)}</td>
+                  <td className="py-1.5 font-semibold">{TYPES[t.type] ?? t.type}</td><td className="text-end tabular-nums">{t.people.toLocaleString(loc('en-US'))}</td><td className="text-end tabular-nums">{num(t.used)}</td>
                   <td className="text-end tabular-nums">{num(t.carriedOut)}</td><td className="text-end tabular-nums">{num(t.lapsed)}</td><td className="text-end tabular-nums">{num(t.expired)}</td>
                 </tr>
               ))}</tbody>
@@ -138,7 +142,7 @@ const YearEnd: React.FC = () => {
               <Field label={tx("a.LeaveBalances.whyAreYouClosingIt")} hint={tx("a.LeaveBalances.keptInTheAuditTrail")}><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tx("a.LeaveBalances.forExampleYearEnd")} /></Field>
               {!confirm ? <Btn variant="primary" disabled={reason.trim().length < 3} onClick={() => setConfirm(true)}>{s.data.closed ? tx("a.LeaveBalances.recalculate", { year }) : tx("a.LeaveBalances.close", { year })}</Btn> : (
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[12px]">{tx("a.LeaveBalances.thisWritesTheBalancesAbove")}{' '}{s.data.preview.people.toLocaleString('en-US')}{' '}{tx("a.LeaveBalances.peopleContinue")}</span>
+                  <span className="text-[12px]">{tx("a.LeaveBalances.thisWritesTheBalancesAbove")}{' '}{s.data.preview.people.toLocaleString(loc('en-US'))}{' '}{tx("a.LeaveBalances.peopleContinue")}</span>
                   <Btn variant="primary" disabled={busy} onClick={close}>{busy ? tx("a.LeaveBalances.closing") : tx("a.LeaveBalances.yesClose", { year })}</Btn><Btn disabled={busy} onClick={() => setConfirm(false)}>{tx("a.LeaveBalances.notYet")}</Btn>
                 </div>
               )}

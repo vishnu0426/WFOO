@@ -1,0 +1,181 @@
+{
+  "version": "2026.12",
+  "title": "Reports, pay amounts and safer sign-in",
+  "summary": "A new Reports area, pay amounts in Payroll, attendance disputes, more ways to confirm it is you at sign-in, and fixes to pay, leave and scheduling.",
+  "checks": [
+    {
+      "text": "Leave is now counted in working days, following each person’s own rest days. Approved pay runs and closed leave years are not recalculated.",
+      "screen": "workforce/time-off"
+    },
+    {
+      "text": "Report timetables are now set up under Alerts & Messaging, not inside Reports.",
+      "screen": "administration/alerts-reports"
+    },
+    {
+      "text": "A plan change that removes anything now takes effect at the licence end date.",
+      "screen": "administration/license"
+    },
+    {
+      "text": "Database connections now check the server certificate, so a self-signed certificate may be refused.",
+      "screen": "data-management/scheduled-syncs"
+    }
+  ],
+  "items": [
+    {
+      "kind": "NEW",
+      "title": "Reports",
+      "body": "Ready-made reports and a report builder. You can also export them or connect your own reporting tools; the builder and tool access depend on your licence.",
+      "screen": "reports/report-library",
+      "area": "REPORTS",
+      "highlight": true
+    },
+    {
+      "kind": "NEW",
+      "title": "Reports by email on a timetable",
+      "body": "Choose a report, when it is sent and who gets it.",
+      "screen": "administration/alerts-reports",
+      "area": "REPORTS"
+    },
+    {
+      "kind": "NEW",
+      "title": "Pay amounts in Payroll",
+      "body": "Add pay rates and multipliers, and see amounts. A split shift premium is included; amounts are visible only to people who can approve schedules.",
+      "screen": "workforce/payroll",
+      "area": "PAY",
+      "highlight": true
+    },
+    {
+      "kind": "NEW",
+      "title": "Automatic meal deduction",
+      "body": "Take the unpaid meal off clocked time. It is off until you turn it on, and a meal that was worked can be marked.",
+      "screen": "workforce/payroll",
+      "area": "PAY"
+    },
+    {
+      "kind": "NEW",
+      "title": "Leave year rules",
+      "body": "Choose when the leave year starts, give joiners a share of the allowance, add extra days for length of service and close the year automatically.",
+      "screen": "workforce/time-off",
+      "area": "PAY"
+    },
+    {
+      "kind": "NEW",
+      "title": "Attendance month view and disputes",
+      "body": "See a month at a glance. Employees can question a day from their portal and you decide it here.",
+      "screen": "workforce/attendance",
+      "area": "PAY"
+    },
+    {
+      "kind": "NEW",
+      "title": "Training and coaching in spare time",
+      "body": "Place training and coaching on draft schedules when there are more people than needed.",
+      "screen": "scheduling/schedule-timeline",
+      "area": "SCHEDULING"
+    },
+    {
+      "kind": "NEW",
+      "title": "More ways to confirm it is you",
+      "body": "Use a code by email or SMS, or a passkey. This is besides an authenticator app. Passkeys need a secure (https) address.",
+      "screen": "",
+      "area": "ACCOUNT",
+      "highlight": true
+    },
+    {
+      "kind": "NEW",
+      "title": "My profile page",
+      "body": "Your password, two-step sign-in, language and display settings in one place, from the account menu.",
+      "screen": "",
+      "area": "ACCOUNT"
+    },
+    {
+      "kind": "NEW",
+      "title": "What’s new",
+      "body": "See what has changed under the gift icon at the top. Menu items with changes carry a New tag.",
+      "screen": "",
+      "area": "OTHER"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "Quick answers works like a chat",
+      "body": "Ask a follow-up such as “and tomorrow?” and clear the conversation when you are done.",
+      "screen": "overview",
+      "area": "OTHER"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "Easier to read",
+      "body": "Larger text across the app and the employee portal.",
+      "screen": "",
+      "area": "OTHER"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "Forecasts list",
+      "body": "See which forecasts need attention, filter and sort them, and compare queue by queue.",
+      "screen": "forecasting/all-forecasts",
+      "area": "FORECASTING"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "History imports in the background",
+      "body": "Start a large import, carry on working and get a notification.",
+      "screen": "data-management/staged-imports",
+      "area": "FORECASTING"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "Changing your plan",
+      "body": "Extras you bought carry over to the new plan, and every change is recorded.",
+      "screen": "administration/license",
+      "area": "ACCOUNT"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "A new logo and clearer error pages",
+      "body": "AgnoWFM has a new logo, and a missing page or a fault now explains what to do next.",
+      "screen": "",
+      "area": "OTHER"
+    },
+    {
+      "kind": "FIXED",
+      "title": "Pay calculations",
+      "body": "Overtime is no longer lost at the edge of a pay period, paid leave is correct for compressed weeks, and a holiday of one group no longer applies to everyone.",
+      "screen": "workforce/payroll",
+      "area": "PAY"
+    },
+    {
+      "kind": "FIXED",
+      "title": "Publishing a shorter schedule",
+      "body": "Days it does not cover stay on the earlier published schedule.",
+      "screen": "scheduling/all-schedules",
+      "area": "SCHEDULING"
+    },
+    {
+      "kind": "FIXED",
+      "title": "Weekends off and hand-made shifts",
+      "body": "Schedules longer than a week now keep the weekends-off rule, and building again counts the shifts you added by hand.",
+      "screen": "scheduling/generate-schedule",
+      "area": "SCHEDULING"
+    },
+    {
+      "kind": "FIXED",
+      "title": "Decided time off",
+      "body": "A decided request can no longer be decided again. An approved one can only be cancelled.",
+      "screen": "workforce/time-off",
+      "area": "PAY"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "Time off is easier to decide",
+      "body": "The list opens on what is waiting, with separate Upcoming and History tabs. Each waiting request shows whether it passes the checks, and the name stays in view.",
+      "screen": "workforce/time-off",
+      "area": "PAY"
+    },
+    {
+      "kind": "IMPROVED",
+      "title": "Password reset links arrive by email",
+      "body": "When your platform provider resets an administrator's password, the link to choose a new one is now emailed to that administrator. Make sure each administrator account has an email address.",
+      "area": "ACCOUNT"
+    }
+  ]
+}

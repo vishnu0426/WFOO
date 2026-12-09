@@ -9,6 +9,7 @@
  */
 import { CONFIG_SECRET_KEYS, openFields } from '../../secrets.ts';
 import type { Preset } from './presets.ts';
+import { genesysDomain } from './genesysRegions.ts';
 
 export type FetchFn = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json: () => Promise<any>; text: () => Promise<string> }>;
 
@@ -17,7 +18,7 @@ const tokenCache = new Map<string, TokenCache>();
 /** Test-only: clears the in-memory OAuth token cache between test cases. */
 export const _resetTokenCacheForTests = () => tokenCache.clear();
 
-const genesysTokenUrl = (region: string) => `https://login.${region}.mypurecloud.com/oauth/token`;
+const genesysTokenUrl = (region: string) => `https://login.${genesysDomain(region)}/oauth/token`;
 
 export async function oauthToken(connectorId: string, tokenUrl: string, clientId: string, clientSecret: string, fetchImpl: FetchFn): Promise<string> {
   const cached = tokenCache.get(connectorId);
@@ -40,7 +41,7 @@ export async function authHeaders(connectorId: string, preset: Preset, storedCon
     case 'API_KEY_HEADER': return { [config.headerName || 'X-Api-Key']: config.apiKey };
     case 'BASIC': return { Authorization: `Basic ${Buffer.from(`${config.username}:${config.password}`).toString('base64')}` };
     case 'OAUTH2_CLIENT_CREDENTIALS': {
-      const tokenUrl: string = config.tokenUrl || (preset.id === 'GENESYS_CLOUD' ? genesysTokenUrl(config.region) : '');
+      const tokenUrl: string = config.tokenUrl || (preset.id.startsWith('GENESYS_CLOUD') ? genesysTokenUrl(config.region) : '');
       if (!tokenUrl) throw new Error('No OAuth token URL is known for this connector; set one in its configuration.');
       return { Authorization: `Bearer ${await oauthToken(connectorId, tokenUrl, config.clientId, config.clientSecret, fetchImpl)}` };
     }

@@ -2,6 +2,7 @@
  * Rules behind the Generate Schedule checklist, with no React and no browser so they are tested on their own: when the forecast does not cover the dates picked, what would put it right
  * (start on a day it does cover, open the draft that does, or build one), how a shift template is named so its start window is not read as its hours, and how long a build is said to take.
  */
+import { loc } from '../i18n/locale';
 export interface Fc { id: string; seq: number; name: string; status: string; kind: string; fromDay: string; toDay: string }
 export type ForecastFix =
   | { kind: 'NONE' }
@@ -62,7 +63,7 @@ export function crewNote(a: { people: number; contractHours: number; neededHours
   if (a.neededHours <= 0 || a.contractHours <= 0 || a.people <= 0 || a.contractHours / a.neededHours < 1.25) return null;
   const surplusPct = Math.round((1 - a.neededHours / a.contractHours) * 100);
   const neededPeople = Math.ceil((a.neededHours * a.people) / a.contractHours);
-  const n = (x: number) => Math.round(x).toLocaleString('en-US');
+  const n = (x: number) => Math.round(x).toLocaleString(loc('en-US'));
   return { surplusPct, neededPeople, text: `Contracts give ${n(a.contractHours)} h but the forecast needs about ${n(a.neededHours)} h: about ${surplusPct}% of the paid time has no demand behind it. About ${neededPeople} of these ${a.people} people would cover it, so not everyone can reach their full contract without being overstaffed.` };
 }
 
@@ -79,7 +80,7 @@ export function optionEstimate(a: { people: number; days: number; templates: { e
 /** Above this many shift choices the optimiser stopped improving on its starting roster in our tests (355 people: tuned at 29,820 by this estimate, not at 59,640). */
 export const OPTION_LIMIT = 45_000;
 export const optionsNote = (n: number): string | null => (n > OPTION_LIMIT
-  ? `About ${n.toLocaleString('en-US')} shift choices to search (people x days x start times). Above about ${OPTION_LIMIT.toLocaleString('en-US')} the optimiser tends to stop at its starting roster, which is valid but may be far from the best, whatever the solver time. Choose fewer templates or start times, or fewer people.`
+  ? `About ${n.toLocaleString(loc('en-US'))} shift choices to search (people x days x start times). Above about ${OPTION_LIMIT.toLocaleString(loc('en-US'))} the optimiser tends to stop at its starting roster, which is valid but may be far from the best, whatever the solver time. Choose fewer templates or start times, or fewer people.`
   : null);
 
 /** How much more paid time a schedule has than the forecast needs on shift, in whole percent (0 when it is not more). */

@@ -12,6 +12,7 @@ import { useApi } from '../../forecasting/hooks';
 import { Confirm, useDebounced } from './shared';
 
 import { t as tx } from '../../../i18n';
+import { loc } from '../../../i18n/locale';
 type Page = {
   enabled: boolean; group: { id: string; name: string };
   queues: { id: string; name: string; channel: string; people: number; fte: number }[];
@@ -160,7 +161,7 @@ export const AllocationTab: React.FC<{ group: GroupDto; canWrite: boolean; onCha
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6B6B]">
-              <span>{d.total === 0 ? tx("a.AllocationTab.noPeople") : `${from}–${to} of ${d.total.toLocaleString()}`}</span>
+              <span>{d.total === 0 ? tx("a.AllocationTab.noPeople") : `${from}–${to} of ${d.total.toLocaleString(loc())}`}</span>
               <div className="flex gap-1">
                 <Btn disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))} aria-label={tx("a.AllocationTab.previousPage")}><ChevronLeft className="w-3.5 h-3.5" /></Btn>
                 <Btn disabled={offset + limit >= d.total} onClick={() => setOffset(offset + limit)} aria-label={tx("a.AllocationTab.nextPage")}><ChevronRight className="w-3.5 h-3.5" /></Btn>

@@ -7,12 +7,12 @@ import { useApi } from '../../forecasting/hooks';
 import { Confirm } from './shared';
 
 import { t as tx } from '../../../i18n';
-type Form = { id: string | null; name: string; channel: Channel; ahtDefault: number; concurrency: number; turnaroundHours: number; skills: { skillId: string; minProficiency: number }[]; aliases: string };
+type Form = { id: string | null; name: string; channel: Channel; ahtDefault: number; concurrency: number; turnaroundHours: number; skills: { skillId: string; minProficiency: number }[]; skillMatch: 'ALL' | 'ANY'; aliases: string };
 /** What a new queue of this channel starts with: the group's own setting for it. */
 const groupCapacity = (g: GroupDto, c: Channel): number =>
   c === 'CHAT' ? g.chatConcurrency ?? 2 : c === 'MESSAGING' ? g.messagingConcurrency ?? 3 : c === 'SMS' ? g.smsConcurrency ?? 4 : c === 'EMAIL' || c === 'BACKOFFICE' ? g.deferrableConcurrency ?? 1 : 1;
-const blank = (): Form => ({ id: null, name: '', channel: 'VOICE', ahtDefault: 300, concurrency: 2, turnaroundHours: 24, skills: [], aliases: '' });
-const fromQueue = (q: Queue): Form => ({ id: q.id, name: q.name, channel: q.channel, ahtDefault: q.ahtDefault, concurrency: q.concurrency, turnaroundHours: q.turnaroundHours ?? 24, skills: (q.skills?.length ? q.skills : q.skillId ? [{ skillId: q.skillId, minProficiency: 1 }] : []).map((x) => ({ skillId: x.skillId, minProficiency: x.minProficiency })), aliases: (q.aliases ?? []).join(', ') });
+const blank = (): Form => ({ id: null, name: '', channel: 'VOICE', ahtDefault: 300, concurrency: 2, turnaroundHours: 24, skills: [], skillMatch: 'ALL', aliases: '' });
+const fromQueue = (q: Queue): Form => ({ skillMatch: q.skillMatch ?? 'ALL', id: q.id, name: q.name, channel: q.channel, ahtDefault: q.ahtDefault, concurrency: q.concurrency, turnaroundHours: q.turnaroundHours ?? 24, skills: (q.skills?.length ? q.skills : q.skillId ? [{ skillId: q.skillId, minProficiency: 1 }] : []).map((x) => ({ skillId: x.skillId, minProficiency: x.minProficiency })), aliases: (q.aliases ?? []).join(', ') });
 const turnaroundLabel = (h: number | null, email = false) => (!h || h === 24 ? 'same day' : h < 24 ? `reply within ${h}h` : h % 24 === 0 ? `${h / 24}d turnaround` : `${h}h turnaround`);
 
 export const QueuesTab: React.FC<{ group: GroupDto; queues: Queue[]; canWrite: boolean; onChange: () => Promise<void> }> = ({ group, queues, canWrite, onChange }) => {
@@ -25,7 +25,7 @@ export const QueuesTab: React.FC<{ group: GroupDto; queues: Queue[]; canWrite: b
   /** "Swahili 3+ and Billing": what a queue needs, in words. Level 1 is not written: it means any level. */
   const needsText = (q: Queue) => {
     const list = q.skills?.length ? q.skills : q.skillId ? [{ skillId: q.skillId, name: skillName(q.skillId), minProficiency: 1 }] : [];
-    return list.length ? list.map((x) => (x.minProficiency > 1 ? `${x.name} ${x.minProficiency}+` : x.name)).join(' and ') : 'Any skill';
+    return list.length ? list.map((x) => (x.minProficiency > 1 ? `${x.name} ${x.minProficiency}+` : x.name)).join(q.skillMatch === 'ANY' ? ' or ' : ' and ') : 'Any skill';
   };
 
   const save = async () => {
@@ -33,8 +33,8 @@ export const QueuesTab: React.FC<{ group: GroupDto; queues: Queue[]; canWrite: b
     setBusy(true); setError('');
     const aliases = f.aliases.split(/[,\n]/).map((a) => a.trim()).filter(Boolean);
     try {
-      if (f.id) await api(`/config/queues/${f.id}`, { method: 'PUT', body: { name: f.name, ahtDefault: f.ahtDefault, skills: f.skills.filter((x) => x.skillId), aliases, ...(hasCapacity(f.channel) ? { concurrency: f.concurrency } : {}), ...(f.channel === 'BACKOFFICE' || f.channel === 'EMAIL' ? { turnaroundHours: f.turnaroundHours } : {}) } });
-      else await api('/config/queues', { method: 'POST', body: { name: f.name, channel: f.channel, ahtDefault: f.ahtDefault, wfmGroupId: group.id, aliases, ...(hasCapacity(f.channel) ? { concurrency: f.concurrency } : {}), ...(f.channel === 'BACKOFFICE' || f.channel === 'EMAIL' ? { turnaroundHours: f.turnaroundHours } : {}), ...(f.skills.some((x) => x.skillId) ? { skills: f.skills.filter((x) => x.skillId) } : {}) } });
+      if (f.id) await api(`/config/queues/${f.id}`, { method: 'PUT', body: { name: f.name, ahtDefault: f.ahtDefault, skills: f.skills.filter((x) => x.skillId), skillMatch: f.skillMatch, aliases, ...(hasCapacity(f.channel) ? { concurrency: f.concurrency } : {}), ...(f.channel === 'BACKOFFICE' || f.channel === 'EMAIL' ? { turnaroundHours: f.turnaroundHours } : {}) } });
+      else await api('/config/queues', { method: 'POST', body: { name: f.name, channel: f.channel, skillMatch: f.skillMatch, ahtDefault: f.ahtDefault, wfmGroupId: group.id, aliases, ...(hasCapacity(f.channel) ? { concurrency: f.concurrency } : {}), ...(f.channel === 'BACKOFFICE' || f.channel === 'EMAIL' ? { turnaroundHours: f.turnaroundHours } : {}), ...(f.skills.some((x) => x.skillId) ? { skills: f.skills.filter((x) => x.skillId) } : {}) } });
       setF(null); await onChange();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -76,6 +76,12 @@ export const QueuesTab: React.FC<{ group: GroupDto; queues: Queue[]; canWrite: b
               <Field label={tx("a.QueuesTab.skillsNeeded")} tip={tx("a.QueuesTab.everythingThePersonTakingThese")}>
                 <div className="space-y-2">
                   {f.skills.length === 0 && <div className="text-[13px] text-[#6B6B6B]">{tx("a.QueuesTab.anySkillAnyoneInThe")}</div>}
+                  {f.skills.length > 1 && (
+                    <Select className="!w-72" aria-label="How the skills count" value={f.skillMatch} onChange={(e) => setF({ ...f, skillMatch: e.target.value as 'ALL' | 'ANY' })}>
+                      <option value="ALL">The person needs all of these</option>
+                      <option value="ANY">Any one of these is enough</option>
+                    </Select>
+                  )}
                   {f.skills.map((row, i) => (
                     <div key={i} className="flex flex-wrap items-center gap-2">
                       <Select className="!w-56" aria-label={`Skill ${i + 1}`} value={row.skillId} onChange={(e) => setF({ ...f, skills: f.skills.map((x, j) => (j === i ? { ...x, skillId: e.target.value } : x)) })}>

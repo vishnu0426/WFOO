@@ -227,6 +227,7 @@ export const DEFAULT_SCHEDULING = {
   targetCoverage: 90,            // % of the requirement a schedule should cover
   enforcePublishChecks: false,   // when true, publishing below target coverage or on a stale forecast needs an acknowledged reason
   breakSlackMin: 60,             // how far a meal or break may move from its default place to improve coverage
+  breakMinGapMin: 60,            // least working time between a meal and a break, or two breaks
   payWeekStart: 0,               // weekday a pay week begins on, Monday 0 ... Sunday 6. A WFM group can override it
   weekendDays: [5, 6] as number[],   // weekdays that count as the weekend (Monday 0 ... Sunday 6): weekend pay, weekend fairness, leave that skips them
   overtime: 'FREE' as 'FREE' | 'WHEN_SHORT' | 'NEVER',     // planned overtime (hours past the contract): used freely up to the person's maximum / only to fill a shortage, at a price / never
@@ -238,7 +239,7 @@ export const DEFAULT_SCHEDULING = {
 const Tol = z.number().int().min(0).max(240);
 const SchedDefaults = z.object({
   consistentTimes: z.object({ mode: z.enum(['OFF', 'PREFER', 'REQUIRE']), startToleranceMin: Tol, endToleranceMin: Tol }),
-  targetCoverage: z.number().int().min(50).max(100), enforcePublishChecks: z.boolean(), breakSlackMin: z.number().int().min(0).max(240),
+  targetCoverage: z.number().int().min(50).max(100), enforcePublishChecks: z.boolean(), breakSlackMin: z.number().int().min(0).max(240), breakMinGapMin: z.number().int().min(0).max(240).optional(),
   payWeekStart: z.number().int().min(0).max(6).optional(),   // omitted by older clients: the saved value stays
   weekendDays: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one weekend day').max(3, 'A weekend is at most three days').refine((a) => new Set(a).size === a.length, 'Each weekend day once').optional(),
   partTimeToleranceHours: z.number().min(0).max(24).nullable().optional(),

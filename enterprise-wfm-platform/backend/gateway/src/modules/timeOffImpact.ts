@@ -2,6 +2,7 @@
  * Time off, decided with the facts in front of you.
  *
  *   GET  /workforce/time-off/:id/impact   : the person's balance, the rules, the team's daily limit and what approving does to cover on each day
+ *   POST /workforce/time-off/checks       : pass, or what is in the way, for up to 20 waiting requests (shown on the list)
  *   POST /workforce/time-off/bulk-decide  : approve (or decline) many waiting requests at once; "only the ones that pass" leaves the rest for a person to look at
  *
  * The arithmetic is in timeOffMath.ts. Approving goes through the same decideTimeOff() as one-at-a-time approval, so every rule (double booking, who may decide, the schedule being
@@ -20,6 +21,7 @@ import { ruleVerdict } from './timeOffRules.ts';
 import { requirementFor, requirementForManual } from './scheduleRoutes.ts';
 import { loadPolicy } from './policyRoutes.ts';
 import { addDays } from './forecast/service.ts';
+import { leaveCost } from './leaveDays.ts';
 import { addShiftCoverage } from './shiftCoverage.ts';
 import { SPD, dayImpact, headline, passes, clock, dayName } from './timeOffMath.ts';
 
@@ -54,9 +56,10 @@ async function gather(tx: Tx, req: any): Promise<Facts> {
 
   let balance: any = null;
   if (pol.entitlements[req.type] !== undefined) {
-    const b = (await balances(tx, req.employeeId, pol, req.startDay.slice(0, 4), Number(req.startDay.slice(5, 7)), req.startDay)).find((x) => x.type === req.type);
+    const b = (await balances(tx, req.employeeId, pol, req.startDay)).find((x) => x.type === req.type);
+    const cost = await leaveCost(tx, req.employeeId, { type: req.type, startDay: req.startDay, endDay: req.endDay }, req.id);
     // a request that is already approved is already inside "used"; do not take its days off twice
-    if (b) balance = { type: b.type, entitledDays: b.entitledDays, remainingDays: b.remainingDays, usedDays: b.usedDays, asksFor: n, afterDays: Math.round((b.remainingDays - (req.status === 'APPROVED' ? 0 : n)) * 100) / 100, mode: pol.accrualMode };
+    if (b) balance = { type: b.type, entitledDays: b.entitledDays, remainingDays: b.remainingDays, usedDays: b.usedDays, asksFor: cost, afterDays: Math.round((b.remainingDays - (req.status === 'APPROVED' ? 0 : cost)) * 100) / 100, mode: pol.accrualMode };
   }
 
   const names = new Map((await tx.q<any>('SELECT id, name FROM wfm_groups WHERE tenant_id = :t AND id = ANY($1::uuid[])', [groupIds])).map((r) => [r.id as string, r.name as string]));
@@ -146,6 +149,34 @@ export async function impactOf(p: Principal, id: string) {
 
 timeOffImpact.get('/time-off/:id/impact', requiresAny('workforce:read', 'requests:approve'), async (req, res) => {
   res.json(await impactOf(me(req), parse(uuid, req.params.id)));
+});
+
+/** In a word or two, what is in the way: shown on each waiting row. The full sentences stay in `why` and in the drawer. */
+export type Issue = 'RULE' | 'BALANCE' | 'TEAM_LIMIT' | 'SHORT_COVER' | 'COVER_UNKNOWN' | 'OTHER';
+export function issuesOf(i: Awaited<ReturnType<typeof impactOf>>): Issue[] {
+  if (i.passes.ok) return [];
+  const out: Issue[] = [];
+  if (i.rules.blockers.length || i.rules.reasons.length) out.push('RULE');
+  if (i.balance && i.balance.afterDays < 0) out.push('BALANCE');
+  if (i.cap?.breach) out.push('TEAM_LIMIT');
+  const worked = i.coverage.days.filter((d) => d.scheduled);
+  if (worked.some((d) => d.judged && (d.afterPercent ?? 100) < i.target)) out.push('SHORT_COVER');
+  if (worked.some((d) => !d.judged)) out.push('COVER_UNKNOWN');
+  return out.length ? out : ['OTHER'];
+}
+
+/** The same checks as the drawer, for the rows of the waiting list. A few at a time, so a long list does not take every database connection. */
+timeOffImpact.post('/time-off/checks', requiresAny('workforce:read', 'requests:approve'), async (req, res) => {
+  const p = me(req), ids = [...new Set(parse(z.object({ ids: z.array(uuid).min(1).max(20) }), req.body).ids)];
+  const out: { id: string; ok: boolean; issues: Issue[]; why: string[] }[] = [];
+  for (let at = 0; at < ids.length; at += 4) {
+    const done = await Promise.all(ids.slice(at, at + 4).map(async (id) => {
+      try { const i = await impactOf(p, id); return { id, ok: i.passes.ok, issues: issuesOf(i), why: i.passes.why }; }
+      catch { return null; }          // not theirs to see, or gone since the list was read: that row simply shows no result
+    }));
+    for (const d of done) if (d) out.push(d);
+  }
+  res.json(out);
 });
 
 const BulkBody = z.object({ ids: z.array(uuid).min(1).max(50), status: z.enum(['APPROVED', 'REJECTED']), reason: z.string().max(300).optional(), onlyIfPasses: z.boolean().default(true) });

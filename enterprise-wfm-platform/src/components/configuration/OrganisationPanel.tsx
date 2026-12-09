@@ -14,6 +14,7 @@ import { Banner, Btn, Busy, Card, Empty, Field, Input, Kpi, KpiRow, Pill, Select
 import { HelpSection, PageHelp } from '../common/HelpTip';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Site = {
   id: string; name: string; code: string; timezone: string; country: string; countryCode: string; regionId: string | null; regionName: string | null; address: string; status: 'ACTIVE' | 'CLOSED'; closedOn: string | null;
   managerId: string | null; managerName: string | null; packName: string | null; holidays: number; groups: { id: string; name: string }[]; people: number;
@@ -376,16 +377,16 @@ const Overview: React.FC<{ c: Ctx }> = ({ c }) => {
   const active = d.sites.filter((s) => s.status === 'ACTIVE');
   const noSite = groupsAt(d, null);
   const attention = [
-    ...(noSite.length ? [{ text: `${plural(noSite.length, 'WFM group')} ${noSite.length === 1 ? 'is' : 'are'} not at a site, so no site holidays or labour-law rules apply to ${noSite.length === 1 ? 'it' : 'them'}.`, action: 'Review', run: () => select({ kind: 'noSite' }) }] : []),
-    ...(active.filter((s) => s.countryCode && s.holidays === 0).length ? [{ text: `${plural(active.filter((s) => s.countryCode && s.holidays === 0).length, 'site')} with no public holidays set.`, action: 'Open the first', run: () => select({ kind: 'site', id: active.find((s) => s.countryCode && s.holidays === 0)!.id }) }] : []),
-    ...(active.filter((s) => !s.packName).length ? [{ text: `${plural(active.filter((s) => !s.packName).length, 'site')} without a labour-law pack of its own.`, action: 'Open the first', run: () => select({ kind: 'site', id: active.find((s) => !s.packName)!.id }) }] : []),
-    ...(active.filter((s) => groupsAt(d, s.id).length === 0).length ? [{ text: `${plural(active.filter((s) => groupsAt(d, s.id).length === 0).length, 'site')} with no WFM group yet.`, action: 'Open the first', run: () => select({ kind: 'site', id: active.find((s) => groupsAt(d, s.id).length === 0)!.id }) }] : []),
+    ...(noSite.length ? [{ text: `${plural(noSite.length, 'WFM group')} ${noSite.length === 1 ? 'is' : 'are'} not at a site, so no site holidays or labour-law rules apply to ${noSite.length === 1 ? 'it' : 'them'}.`, action: 'Assign to a site', run: () => select({ kind: 'noSite' }) }] : []),
+    ...(active.filter((s) => s.countryCode && s.holidays === 0).length ? [{ text: `${plural(active.filter((s) => s.countryCode && s.holidays === 0).length, 'site')} with no public holidays set.`, action: `Open ${active.find((s) => s.countryCode && s.holidays === 0)!.name}`, run: () => select({ kind: 'site', id: active.find((s) => s.countryCode && s.holidays === 0)!.id }) }] : []),
+    ...(active.filter((s) => !s.packName).length ? [{ text: `${plural(active.filter((s) => !s.packName).length, 'site')} without a labour-law pack of ${active.filter((s) => !s.packName).length === 1 ? 'its' : 'their'} own.`, action: `Open ${active.find((s) => !s.packName)!.name}`, run: () => select({ kind: 'site', id: active.find((s) => !s.packName)!.id }) }] : []),
+    ...(active.filter((s) => groupsAt(d, s.id).length === 0).length ? [{ text: `${plural(active.filter((s) => groupsAt(d, s.id).length === 0).length, 'site')} with no WFM group yet.`, action: `Open ${active.find((s) => groupsAt(d, s.id).length === 0)!.name}`, run: () => select({ kind: 'site', id: active.find((s) => groupsAt(d, s.id).length === 0)!.id }) }] : []),
     ...(d.unplacedPeople ? [{ text: `${plural(d.unplacedPeople, 'person', 'people')} not in a WFM group yet.`, action: 'Open Employees', run: () => go('employees', 'workforce') }] : []),
   ];
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-3">
-        <div><h2 className="text-[20px] font-semibold text-[#171717]">{tr("a.OrganisationPanel.yourOrganisation")}</h2><p className="text-[13px] text-[#6B6B6B]">{plural(d.regions.length, 'region')} · {plural(active.length, 'site')} · {plural(d.groups.length, 'WFM group')} · {(d.groups.reduce((n, g) => n + g.people, 0) + d.unplacedPeople).toLocaleString()} people</p></div>
+        <div><h2 className="text-[20px] font-semibold text-[#171717]">{tr("a.OrganisationPanel.yourOrganisation")}</h2><p className="text-[13px] text-[#6B6B6B]">{d.regions.length > 0 && `${plural(d.regions.length, 'region')} · `}{plural(active.length, 'site')} · {plural(d.groups.length, 'WFM group')} · {(d.groups.reduce((n, g) => n + g.people, 0) + d.unplacedPeople).toLocaleString(loc())} people</p></div>
         {canWrite && <Btn variant="primary" onClick={() => select({ kind: 'newSite' })}><Plus className="w-3.5 h-3.5" />{tr("a.OrganisationPanel.addSite")}</Btn>}
       </div>
 
@@ -400,29 +401,32 @@ const Overview: React.FC<{ c: Ctx }> = ({ c }) => {
         </Card>
       ) : (
         <>
+          {attention.length > 0 && (
+            <Card title={tr("a.OrganisationPanel.needsAttention")}>
+              <ul className="divide-y divide-[#F0F0EC]">{attention.map((a, i) => <li key={i} className="flex items-center gap-3 py-2.5 text-[13px]"><span className="w-1.5 h-1.5 rounded-full bg-[#B7791F] shrink-0" /><span className="flex-1 text-[#171717]">{a.text}</span><Btn onClick={a.run}>{a.action}</Btn></li>)}</ul>
+            </Card>)}
+
           <section aria-label={tr("a.OrganisationPanel.sites")} className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3">
             {d.sites.slice().sort((a, b) => Number(a.status === 'CLOSED') - Number(b.status === 'CLOSED') || a.name.localeCompare(b.name)).slice(0, 12).map((s) => {
               const steps = setupSteps(s, d), done = steps.filter((x) => x.done).length;
               return (
                 <button key={s.id} onClick={() => select({ kind: 'site', id: s.id })} className={`text-start rounded-xl border bg-white p-4 hover:shadow-sm hover:border-[#A3A3A3] transition ${s.status === 'CLOSED' ? 'opacity-60' : ''} border-[#E5E5E0]`}>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><div className="text-[14px] font-semibold text-[#171717] truncate">{s.name}</div><div className="text-[12px] text-[#6B6B6B] truncate">{s.country || tr("a.OrganisationPanel.noCountry")}{s.regionName ? ` · ${s.regionName}` : ''} · {localTime(s.timezone)}</div></div>
-                    {s.status === 'CLOSED' ? <Pill>{tr("a.OrganisationPanel.closed")}</Pill> : <span className="text-[11px] font-mono text-[#6B6B6B] bg-[#F0F0EC] rounded px-1.5 py-0.5">{s.countryCode || '--'}</span>}
+                    <div className="min-w-0"><div className="text-[14px] font-semibold text-[#171717] truncate">{s.name}</div><div className="text-[12px] text-[#6B6B6B] truncate">{s.country || tr("a.OrganisationPanel.noCountry")}{s.regionName ? ` · ${s.regionName}` : ''} · {localTime(s.timezone)} local</div></div>
+                    {s.status === 'CLOSED' ? <Pill>{tr("a.OrganisationPanel.closed")}</Pill> : s.countryCode && <span className="text-[11px] font-mono text-[#6B6B6B] bg-[#F0F0EC] rounded px-1.5 py-0.5">{s.countryCode}</span>}
                   </div>
-                  <div className="mt-3 flex gap-4 text-[12px] text-[#525252]"><span><b className="text-[#171717]">{groupsAt(d, s.id).length}</b> {groupsAt(d, s.id).length === 1 ? 'group' : 'groups'}</span><span><b className="text-[#171717]">{s.people.toLocaleString()}</b> {s.people === 1 ? 'person' : 'people'}</span></div>
-                  <div className="mt-3"><div className="h-1 rounded-full bg-[#EDEDE8] overflow-hidden"><div className={`h-full ${done === steps.length ? 'bg-[#2F7D5A]' : 'bg-[#B7791F]'}`} style={{ width: `${(done / steps.length) * 100}%` }} /></div><div className="mt-1 text-[11px] text-[#6B6B6B]">{done === steps.length ? tr("a.OrganisationPanel.fullySetUp") : tr("a.OrganisationPanel.setupOf", { done, length: steps.length })}</div></div>
+                  <div className="mt-3 flex gap-4 text-[12px] text-[#525252]"><span><b className="text-[#171717]">{groupsAt(d, s.id).length}</b> {groupsAt(d, s.id).length === 1 ? 'group' : 'groups'}</span><span><b className="text-[#171717]">{s.people.toLocaleString(loc())}</b> {s.people === 1 ? 'person' : 'people'}</span></div>
+                  {/* one segment per setup step, and the first step still to do (opening the site shows the checklist) */}
+                  <div className="mt-3">
+                    <div className="flex gap-1" aria-hidden="true" title={steps.filter((x) => !x.done).map((x) => x.label).join(', ')}>{steps.map((x, k) => <span key={x.id} className={`h-1 flex-1 rounded-full ${k >= done ? 'bg-[#EDEDE8]' : done === steps.length ? 'bg-[#2F7D5A]' : 'bg-[#B7791F]'}`} />)}</div>
+                    <div className="mt-1 text-[11px] text-[#6B6B6B]">{done === steps.length ? tr("a.OrganisationPanel.fullySetUp") : tr("a.OrganisationPanel.setupOf", { done, length: steps.length })}</div>
+                    {done < steps.length && s.status !== 'CLOSED' && <div className="mt-0.5 text-[12px] font-medium text-[#8F6200]">Next: {steps.find((x) => !x.done)!.action.replace(/^./, (c) => c.toLowerCase())} →</div>}
+                  </div>
                 </button>
               );
             })}
-            {canWrite && <button onClick={() => select({ kind: 'newSite' })} className="rounded-xl border border-dashed border-[#C4C4BD] p-4 text-[13px] text-[#525252] hover:bg-[#FAFAF8] flex items-center justify-center gap-2"><Plus className="w-4 h-4" />{tr("a.OrganisationPanel.addASite")}</button>}
           </section>
           {d.sites.length > 12 && <p className="text-[12px] text-[#6B6B6B]">{tr("a.OrganisationPanel.showing12OfSitesUse", { length: d.sites.length })}</p>}
-
-          <Card title={tr("a.OrganisationPanel.needsAttention")}>
-            {attention.length === 0 ? <div className="flex items-center gap-2 text-[13px] text-[#2A7553]"><Check className="w-4 h-4" />{tr("a.OrganisationPanel.everythingIsSetUp")}</div> : (
-              <ul className="divide-y divide-[#F0F0EC]">{attention.map((a, i) => <li key={i} className="flex items-center gap-3 py-2.5 text-[13px]"><span className="w-1.5 h-1.5 rounded-full bg-[#B7791F] shrink-0" /><span className="flex-1 text-[#171717]">{a.text}</span><Btn onClick={a.run}>{a.action}</Btn></li>)}</ul>
-            )}
-          </Card>
         </>
       )}
     </div>
@@ -434,7 +438,7 @@ const RegionView: React.FC<{ r: Region; c: Ctx }> = ({ r, c }) => {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2"><h2 className="text-[20px] font-semibold">{r.name}</h2><Pill tone="info">{tr("a.OrganisationPanel.region")}</Pill></div>
-      <KpiRow><Kpi label={tr("a.OrganisationPanel.sites")} value={sites.length} /><Kpi label={tr("a.OrganisationPanel.wfmGroups")} value={sites.reduce((n, s) => n + groupsAt(c.d, s.id).length, 0)} /><Kpi label={tr("a.OrganisationPanel.people")} value={sites.reduce((n, s) => n + s.people, 0).toLocaleString()} /></KpiRow>
+      <KpiRow><Kpi label={tr("a.OrganisationPanel.sites")} value={sites.length} /><Kpi label={tr("a.OrganisationPanel.wfmGroups")} value={sites.reduce((n, s) => n + groupsAt(c.d, s.id).length, 0)} /><Kpi label={tr("a.OrganisationPanel.people")} value={sites.reduce((n, s) => n + s.people, 0).toLocaleString(loc())} /></KpiRow>
       <Card title={tr("a.OrganisationPanel.sitesInThisRegion")} sub={tr("a.OrganisationPanel.aLabourLawPackSet")}>
         {sites.length === 0 ? <Empty title={tr("a.OrganisationPanel.noSitesInThisRegion")}>{tr("a.OrganisationPanel.addTheFirstOne")}</Empty> : (
           <ul className="divide-y divide-[#F0F0EC] border border-[#E5E5E0] rounded-lg max-w-xl">{sites.map((s) => <li key={s.id}><button className="w-full flex items-center gap-3 px-3 py-2.5 text-[13px] text-start hover:bg-[#FAFAF8]" onClick={() => c.select({ kind: 'site', id: s.id })}><MapPin className="w-4 h-4 text-[#6B6B6B]" /><span className="font-medium">{s.name}</span><span className="ms-auto text-[12px] text-[#6B6B6B]">{s.country || '–'} · {plural(s.people, 'person', 'people')}</span></button></li>)}</ul>
@@ -560,12 +564,12 @@ export const OrganisationPanel: React.FC = () => {
   const hasRegions = d.regions.length > 0;
   const noSiteGroups = groupsAt(d, null);
 
-  const Row: React.FC<{ id: string; depth: number; label: string; count?: number | string; icon?: React.ReactNode; expandable?: boolean; selected: boolean; onPick: () => void; muted?: boolean; strong?: boolean }> = ({ id, depth, label, count, icon, expandable, selected, onPick, muted, strong }) => (
+  const Row: React.FC<{ id: string; depth: number; label: string; count?: number | string; icon?: React.ReactNode; expandable?: boolean; selected: boolean; onPick: () => void; muted?: boolean; strong?: boolean; warn?: boolean }> = ({ id, depth, label, count, icon, expandable, selected, onPick, muted, strong, warn }) => (
     <div className={`flex items-center rounded-md border-s-2 ${selected ? 'bg-[#EEF3F8] border-brand' : 'border-transparent hover:bg-[#F5F5F2]'}`} style={{ paddingLeft: 2 + depth * 14 }}>
       {expandable ? <button type="button" aria-label={isOpen(id) ? tr("a.OrganisationPanel.collapse", { label }) : tr("a.OrganisationPanel.expand", { label })} aria-expanded={isOpen(id)} className="p-1 text-[#6B6B6B] hover:text-[#171717]" onClick={() => toggle(id)}>{isOpen(id) ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}</button> : <span className="w-[22px]" />}
       <button type="button" aria-current={selected ? 'true' : undefined} onClick={onPick} className={`flex-1 min-w-0 flex items-center gap-2 py-1.5 pe-2 text-start text-[13px] text-[#171717] ${muted ? 'opacity-60' : ''}`}>
         {icon}<span className={`truncate ${strong || selected ? 'font-semibold' : 'font-medium'}`}>{label}</span>
-        {count !== undefined && <span className="ms-auto text-[11px] text-[#525252] bg-[#F0F0EC] rounded-full px-1.5 py-px tabular-nums">{count}</span>}
+        {count !== undefined && <span className={`ms-auto text-[11px] rounded-full px-1.5 py-px tabular-nums ${warn ? 'bg-[#FFF5DD] text-[#8F6200] font-semibold' : 'bg-[#F0F0EC] text-[#525252]'}`}>{count}</span>}
       </button>
     </div>
   );
@@ -577,7 +581,7 @@ export const OrganisationPanel: React.FC = () => {
     return (
       <div key={s.id}>
         <Row id={`s:${s.id}`} depth={depth} label={s.name} icon={<MapPin className="w-3.5 h-3.5 shrink-0 text-[#4F6F8F]" />} count={s.status === 'CLOSED' ? 'closed' : groupsAt(d, s.id).length} expandable={expandable} selected={pick.kind === 'site' && pick.id === s.id} onPick={() => select({ kind: 'site', id: s.id })} muted={s.status === 'CLOSED'} />
-        {expandable && (isOpen(`s:${s.id}`) || !!q) && gs.slice(0, 40).map((g) => <Row key={g.id} id={`g:${g.id}`} depth={depth + 1} label={g.name} icon={<Users className="w-3.5 h-3.5 shrink-0 text-[#6B6B6B]" />} count={g.people.toLocaleString()} selected={pick.kind === 'group' && pick.id === g.id} onPick={() => select({ kind: 'group', id: g.id })} muted={g.status !== 'ACTIVE'} />)}
+        {expandable && (isOpen(`s:${s.id}`) || !!q) && gs.slice(0, 40).map((g) => <Row key={g.id} id={`g:${g.id}`} depth={depth + 1} label={g.name} icon={<Users className="w-3.5 h-3.5 shrink-0 text-[#6B6B6B]" />} count={g.people.toLocaleString(loc())} selected={pick.kind === 'group' && pick.id === g.id} onPick={() => select({ kind: 'group', id: g.id })} muted={g.status !== 'ACTIVE'} />)}
         {expandable && isOpen(`s:${s.id}`) && gs.length > 40 && <div className="text-[11px] text-[#6B6B6B] py-1" style={{ paddingLeft: 24 + (depth + 1) * 14 }}>and {gs.length - 40}{' '}{tr("a.OrganisationPanel.moreOpenTheSiteTo")}</div>}
       </div>
     );
@@ -617,7 +621,6 @@ export const OrganisationPanel: React.FC = () => {
         <aside className="border border-[#E5E5E0] rounded-xl bg-white lg:sticky lg:top-4" aria-label={tr("a.OrganisationPanel.organisationTree")}>
           <div className="p-3 border-b border-[#E5E5E0] space-y-2">
             <div className="flex gap-2">
-              {canWrite && <Btn variant="primary" onClick={() => select({ kind: 'newSite' })}><Plus className="w-3.5 h-3.5" />{tr("a.OrganisationPanel.addSite")}</Btn>}
               {canWrite && <Btn onClick={() => select({ kind: 'newRegion' })}>{tr("a.OrganisationPanel.addRegion")}</Btn>}
             </div>
             <Input aria-label={tr("a.OrganisationPanel.searchTheOrganisation")} placeholder={tr("a.OrganisationPanel.searchSitesAndGroups")} value={find} onChange={(e) => setFind(e.target.value)} />
@@ -636,7 +639,7 @@ export const OrganisationPanel: React.FC = () => {
               );
             })}
             {siteRows(sitesOf(null), 1)}
-            {noSiteGroups.length > 0 && !q && <Row id="nosite" depth={1} label={tr("a.OrganisationPanel.groupsNotAtASite")} count={noSiteGroups.length} selected={pick.kind === 'noSite'} onPick={() => select({ kind: 'noSite' })} muted />}
+            {noSiteGroups.length > 0 && !q && <Row id="nosite" depth={1} label={tr("a.OrganisationPanel.groupsNotAtASite")} count={noSiteGroups.length} selected={pick.kind === 'noSite'} onPick={() => select({ kind: 'noSite' })} warn />}
           </div>
         </aside>
         <section aria-live="polite" className="min-w-0">{body}</section>

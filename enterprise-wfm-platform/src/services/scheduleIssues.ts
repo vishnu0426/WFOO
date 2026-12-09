@@ -2,6 +2,7 @@
  * Rules behind the Schedule Timeline workspace, with no React and no browser so they are tested on their own: sorting people the way a person reads them (Agent 2 before Agent 10), fitting a day to the
  * width of the screen, which rows of a long list are on screen, the windows where cover is short, and the issues panel (what to list, in what order, and the words around it).
  */
+import { loc } from '../i18n/locale';
 
 // ---------------------------------------------------------------- sorting
 
@@ -79,7 +80,7 @@ export function violationsNote(status: ScheduleStatus, n: number): string {
   return n ? 'These must be fixed before this schedule can be published.' : '';
 }
 /** People in the schedule and the part of them on shift today, said so the two numbers cannot be mistaken for each other. */
-export const peopleLine = (people: number, onDay: number): string => `${people.toLocaleString('en')} ${people === 1 ? 'person' : 'people'} in this schedule · ${onDay.toLocaleString('en')} on shift this day`;
+export const peopleLine = (people: number, onDay: number): string => `${people.toLocaleString(loc('en'))} ${people === 1 ? 'person' : 'people'} in this schedule · ${onDay.toLocaleString(loc('en'))} on shift this day`;
 
 // ---------------------------------------------------------------- the actual time
 

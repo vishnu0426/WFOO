@@ -16,6 +16,7 @@ COPY backend/gateway/src ./src
 COPY backend/gateway/i18n ./i18n
 COPY backend/proto /app/backend/proto
 COPY backend/db /app/backend/db
+COPY backend/releases /app/backend/releases
 COPY docker/gateway-entry.sh /app/gateway-entry.sh
 USER node
 EXPOSE 4000

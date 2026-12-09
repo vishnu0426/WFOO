@@ -10,8 +10,9 @@ import { checkTranslations, english, languages as listLanguages, languageExists,
 import { languageInfo, validLanguageId } from '../languages.ts';
 import { checkBrand, FONT_IDS, MODE_IDS, PRESETS, SIZE_IDS, type Theme } from '../theme.ts';
 import { lockFields, openFields } from '../../secrets.ts';
-import { emailProvider, emailProviders, type ProviderInfo, type Settings } from '../providers.ts';
+import { emailProvider, emailProviders, type Attachment, type ProviderInfo, type Settings } from '../providers.ts';
 import { checkSide, deliver, mergeValues, secretKeys } from '../channels.ts';
+import { recordEmail, type EmailAbout } from './emailLog.ts';
 
 type Values = Record<string, string>;
 export interface EmailSetting { enabled: boolean; provider: string; from: string; values: Values; lastTest?: { at: string; ok: boolean; error?: string; to: string; by: string } }
@@ -45,18 +46,27 @@ export async function loadEmailSetting(): Promise<EmailSetting> {
   return { ...s, values: openFields(s.values || {}, secretKeys(emailInfo(s.provider))) };
 }
 
-/** Send one email from the platform. Never throws: the reason for a failure comes back as text. */
-export async function sendPlatformEmail(to: string, subject: string, body: string): Promise<{ ok: boolean; error?: string }> {
+/** Whether the platform's own mail server is switched on. Sign-in and password-reset codes are sent only through it. */
+export const platformEmailOn = async (): Promise<boolean> => (await getSetting<EmailSetting>('email', NO_EMAIL)).enabled;
+
+/** Send one email from the platform and note it in the email log. Never throws: the reason for a failure comes back as text. */
+export async function sendPlatformEmail(about: EmailAbout, to: string, subject: string, body: string, html?: string, attachment?: Attachment): Promise<{ ok: boolean; error?: string }> {
+  const result = await send(to, subject, body, html, attachment);
+  await recordEmail(about, to, subject, result);
+  return result;
+}
+
+async function send(to: string, subject: string, body: string, html?: string, attachment?: Attachment): Promise<{ ok: boolean; error?: string }> {
   const e = await loadEmailSetting();
   if (!e.enabled) return { ok: false, error: 'Email is not set up. Add a mail server under Settings, then Email.' };
   const s: Settings = { email: { enabled: true, provider: e.provider, from: e.from, values: e.values }, sms: { enabled: false, provider: 'HTTP', values: {} }, defaults: {} };
-  return deliver('platform', s, { channel: 'EMAIL', to, subject, body });
+  return deliver('platform', s, { channel: 'EMAIL', to, subject, body, html, attachment });
 }
 
 /** Email every active Super Admin. Best effort: it never fails the request that caused it (the request also shows in the portal). */
 export async function notifyPlatformAdmins(subject: string, body: string): Promise<void> {
   const admins = await raw<any>(`SELECT email FROM wfm.platform_admins WHERE status = 'ACTIVE'`);
-  for (const a of admins) sendPlatformEmail(a.email, subject, body).catch(() => {});
+  for (const a of admins) sendPlatformEmail({ kind: 'PLATFORM_NOTICE' }, a.email, subject, body).catch(() => {});
 }
 
 const envUrl = (k: string) => (process.env[k] || '').replace(/\/+$/, '');
@@ -116,7 +126,7 @@ export function settingsRouter(audit: AuditFn, ipOf: (req: any) => string): Rout
 
   r.post('/email/test', async (req, res) => {
     const b = parse(z.object({ to: z.string().trim().email() }), req.body);
-    const result = await sendPlatformEmail(b.to, 'Test from Enterprise WFM Platform', 'This is a test message from the platform settings. If you can read it, the mail server works.');
+    const result = await sendPlatformEmail({ kind: 'TEST' }, b.to, 'Test from Enterprise WFM Platform', 'This is a test message from the platform settings. If you can read it, the mail server works.');
     const s = await getSetting<EmailSetting>('email', NO_EMAIL);
     await putSetting('email', { ...s, lastTest: { at: new Date().toISOString(), ok: result.ok, error: result.error, to: b.to, by: who(req) } }, who(req));
     await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'TEST_EMAIL', targetEntityType: 'PLATFORM_SETTINGS', targetEntityName: 'Email', ipAddress: ipOf(req), userAgent: ua(req), details: { to: b.to, error: result.error }, status: result.ok ? 'SUCCESS' : 'FAILURE' });

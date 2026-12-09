@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWhen, readQuestion, shortByDay, slotTime } from '../src/modules/assistantCore.ts';
+import { BY_DATE, onlyATime, parseWhen, readFollowUp, readQuestion, shortByDay, slotTime } from '../src/modules/assistantCore.ts';
 
 const TODAY = '2026-11-26';      // a Thursday
 
@@ -54,4 +54,39 @@ test('short days: per day need, shortfall and the worst quarter hour', () => {
   assert.deepEqual([r[0].shortSlots, r[0].coveragePct, r[0].worstSlot], [0, 100, null]);
   assert.deepEqual([r[1].needSlots, r[1].shortSlots, r[1].worstShort, r[1].worstSlot, r[1].coveragePct], [320, 16, 4, 40, 95]);
   assert.equal(slotTime(40), '10:00'); assert.equal(slotTime(95), '23:45');
+});
+
+test('follow-ups: a message that is only a time keeps the topic and takes the new time', () => {
+  const asked = readQuestion('Who is off tomorrow?', TODAY);
+  const prev = { intent: asked.intent, when: asked.when };
+  for (const text of ['and next week?', 'What about Friday?', 'next month', 'and in the next 14 days', 'how about 2026-12-24?']) {
+    const r = readFollowUp(text, TODAY, 0, prev);
+    assert.equal(r.intent, 'WHO_OFF', text);
+    assert.equal(r.followUp, true, text);
+    assert.ok(r.when, text);
+  }
+  assert.equal(readFollowUp('and next week?', TODAY, 0, prev).when!.label, 'next week');
+});
+
+test('follow-ups: "and how many do we need?" keeps the earlier time', () => {
+  const r = readFollowUp('and how many people do we need?', TODAY, 0, { intent: 'WHO_OFF', when: parseWhen('next week', TODAY) });
+  assert.equal(r.intent, 'NEED');
+  assert.equal(r.when!.label, 'next week');
+  assert.equal(r.followUp, true);
+});
+
+test('follow-ups: an unrelated sentence with a time in it is not taken for one, and a new full question stands alone', () => {
+  const prev = { intent: 'WHO_OFF' as const, when: parseWhen('tomorrow', TODAY) };
+  assert.equal(readFollowUp('what is the weather tomorrow', TODAY, 0, prev).intent, 'HELP');
+  assert.equal(readFollowUp('book a meeting next week', TODAY, 0, prev).intent, 'HELP');
+  const full = readFollowUp('How accurate is the forecast?', TODAY, 0, prev);
+  assert.deepEqual([full.intent, full.when, full.followUp], ['ACCURACY', null, false]);
+  assert.equal(readFollowUp('and next week?', TODAY, 0, null).intent, 'HELP', 'nothing to follow');
+  assert.equal(readFollowUp('and next week?', TODAY, 0, { intent: 'HELP', when: null }).intent, 'HELP');
+  assert.equal(onlyATime('and next week?'), true);
+  assert.equal(onlyATime('and the weather next week?'), false);
+});
+
+test('follow-ups: only some answers change with the dates', () => {
+  assert.deepEqual([...BY_DATE].sort(), ['LEAVE_ROOM', 'NEED', 'SHORT_DAYS', 'WHO_OFF']);
 });

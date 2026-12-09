@@ -95,6 +95,7 @@ const Unassigned: React.FC<{ groupId: string; canWrite: boolean; onChanged: () =
 };
 
 import { FromTeamsDialog, ImportDialog, SetupBanner } from './OrgSetup';
+import { loc } from '../../i18n/locale';
 
 export const OrgChartPanel: React.FC = () => {
   const { can, groups } = useForecast() as any;
@@ -119,7 +120,7 @@ export const OrgChartPanel: React.FC = () => {
         <div className="w-72"><div className="text-[12px] font-semibold mb-1">{tr("a.OrgChartPanel.findAPerson")}</div><PersonPicker ariaLabel="Find a person in the chart" value="" statuses="ONBOARDING,ACTIVE,LEAVE" placeholder={tr("a.OrgChartPanel.searchByNameOrNumber")} onChange={(id) => id && setFocus(id)} /></div>
         {Array.isArray(groups) && groups.length > 0 && <div className="w-56"><div className="text-[12px] font-semibold mb-1">{tr("a.OrgChartPanel.wfmGroup")}</div><Select value={groupId} onChange={(e) => { setGroupId(e.target.value); setFocus(null); }}><option value="">{tr("a.OrgChartPanel.everyone")}</option>{groups.map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>}
         <Btn onClick={() => download('/workforce/org-chart/export.csv', 'reporting-lines.csv').catch(() => undefined)}><Download className="w-3.5 h-3.5" />{tr("a.OrgChartPanel.exportReportingLines")}</Btn>
-        {r && <div className="ms-auto text-[12px] text-[#6B6B6B]">{r.total.toLocaleString()}{' '}{tr("a.OrgChartPanel.people")}{' '}{(r.total - r.unassigned).toLocaleString()}{' '}{tr("a.OrgChartPanel.withALine")}</div>}
+        {r && <div className="ms-auto text-[12px] text-[#6B6B6B]">{r.total.toLocaleString(loc())}{' '}{tr("a.OrgChartPanel.people")}{' '}{(r.total - r.unassigned).toLocaleString(loc())}{' '}{tr("a.OrgChartPanel.withALine")}</div>}
       </div>
 
       {showUn && <Unassigned groupId={groupId} canWrite={canWrite} onChanged={() => setTick((t) => t + 1)} />}

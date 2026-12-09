@@ -310,7 +310,9 @@ export function analyseShortage(a: { ctx: Ctx; days: string[]; shifts: QShift[];
  * people on shift minus those off for a meal or break; the aim is that they never fall below what the forecast needs on the phones. Order inside a shift
  * and the length of each activity stay as they were, so templates, pay and the shift itself are untouched. Anything that is not a meal or break stays put.
  */
-export function optimizeBreaks(a: { days: string[]; shifts: QShift[]; required: number[]; shrinkage: number; slackSlots: number; flexOf: (s: QShift) => number }) {
+export function optimizeBreaks(a: { days: string[]; shifts: QShift[]; required: number[]; shrinkage: number; slackSlots: number; flexOf: (s: QShift) => number;
+  /** least working time, in slots, between two of a shift's meals and breaks */ minGapSlots?: number;
+  /** where the template puts the meal or the k-th break (from the shift start); without it, where it is now */ usualOf?: (s: QShift, type: 'MEAL' | 'BREAK', k: number) => number | undefined }) {
   const di = new Map(a.days.map((d, i) => [d, i]));
   const total = a.days.length * SPD;
   const sched = headcount(a.days, a.shifts);
@@ -326,6 +328,15 @@ export function optimizeBreaks(a: { days: string[]; shifts: QShift[]; required: 
   const moved: { shift: QShift; activities: Activity[] }[] = [];
   const out = new Map<QShift, Activity[]>();
   for (const s of a.shifts) out.set(s, (s.activities ?? []).map((x) => ({ ...x })));
+  // each meal and break is allowed `slack` either side of its USUAL place, however many passes it takes: measured from where it last moved to, the limit would grow every pass
+  const usual = new Map<Activity, number>(), gap = a.minGapSlots ?? 0;
+  for (const s of a.shifts) {
+    let k = 0;
+    for (const x of [...out.get(s)!].sort((p, q) => p.startSlot - q.startSlot)) {
+      const rel = x.type === 'MEAL' || x.type === 'BREAK' ? a.usualOf?.(s, x.type, x.type === 'BREAK' ? ++k : 1) : undefined;
+      usual.set(x, rel === undefined ? x.startSlot : s.startSlot + rel);
+    }
+  }
   for (let pass = 0; pass < 3; pass++) {
     let changed = 0;
     for (const s of a.shifts) {
@@ -342,11 +353,12 @@ export function optimizeBreaks(a: { days: string[]; shifts: QShift[]; required: 
         for (let g = abs; g < abs + act.slots; g++) off[g]--;       // take it out, then find its best place
         const prevEnd = k > 0 ? i * SPD + acts[k - 1].startSlot + acts[k - 1].slots : lo + 1;
         const nextStart = k < acts.length - 1 ? i * SPD + acts[k + 1].startSlot : hi - 1;
+        const earliest = prevEnd + (k > 0 ? gap : 0), latestEnd = nextStart - (k < acts.length - 1 ? gap : 0), home = i * SPD + usual.get(act)!;
         let best = abs, bestCost = Infinity;
         for (let o = -slack; o <= slack; o++) {
-          const g0 = abs + o;
-          if (g0 < prevEnd || g0 + act.slots > nextStart || g0 <= lo || g0 + act.slots >= hi || g0 + act.slots > total) continue;
-          const c = cost(g0, act.slots, 1) + Math.abs(o) * 0.01;
+          const g0 = home + o;
+          if (g0 < earliest || g0 + act.slots > latestEnd || g0 <= lo || g0 + act.slots >= hi || g0 + act.slots > total) continue;
+          const c = cost(g0, act.slots, 1) + Math.abs(g0 - abs) * 0.01;
           if (c < bestCost - 1e-9) { bestCost = c; best = g0; }
         }
         for (let g = best; g < best + act.slots; g++) off[g]++;

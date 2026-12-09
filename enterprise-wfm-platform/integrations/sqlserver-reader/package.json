@@ -1,0 +1,12 @@
+{
+  "name": "wfm-sqlserver-reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads call totals from a customer's SQL Server with their own query and sends them to the WFM platform: past history for review, yesterday and today straight in.",
+  "main": "index.mjs",
+  "scripts": { "test": "node --test test.mjs" },
+  "dependencies": {
+    "mssql": "^11.0.0"
+  }
+}

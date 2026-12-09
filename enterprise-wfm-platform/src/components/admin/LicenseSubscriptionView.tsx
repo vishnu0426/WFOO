@@ -34,6 +34,7 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Field, Input } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const MODULE_META: Record<string, { label: string; desc: string; icon: LucideIcon }> = {
   FORECASTING: { label: 'Forecasting', desc: 'Forecasts from your history, with what-if scenarios', icon: TrendingUp },
   SCHEDULING: { label: 'Scheduling', desc: 'Builds schedules from the forecast and your rules', icon: CalendarDays },
@@ -45,15 +46,27 @@ const MODULE_META: Record<string, { label: string; desc: string; icon: LucideIco
   REPORTING: { label: 'Reporting', desc: 'Dashboards, shrinkage and payroll exports', icon: BarChart3 },
   AI_COPILOT: { label: 'AI assistant', desc: 'Suggests schedule repairs and intraday actions', icon: Sparkles },
 };
-const fmtDate = (d: string | Date) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const num = (n: number) => n.toLocaleString();
-const planName = (tier: string) => (tier === 'CUSTOM' ? 'Custom plan' : tier.charAt(0) + tier.slice(1).toLowerCase().replace(/_/g, ' '));
+const fmtDate = (d: string | Date) => new Date(d).toLocaleDateString(loc('en-GB'), { day: 'numeric', month: 'short', year: 'numeric' });
+const num = (n: number) => n.toLocaleString(loc());
+const planName = (tier: string) => (tier === 'CUSTOM' ? 'Custom plan' : tier.split('_').map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(' '));
+type HistoryRow = { id: string; changedAt: string; action: string; fromPlan: string | null; toPlan: string | null; actorKind: 'PROVIDER' | 'CUSTOMER' | 'SYSTEM'; actorName: string; note: string };
+const CHANGE: Record<string, (h: HistoryRow) => string> = {
+  LICENCE_ISSUED: (h) => `Licence issued on ${planName(h.toPlan ?? '')}`,
+  LICENCE_EDITED: (h) => (h.fromPlan && h.fromPlan !== h.toPlan ? `Moved from ${planName(h.fromPlan)} to ${planName(h.toPlan ?? '')}` : 'Licence updated'),
+  PLAN_CHANGED: (h) => `Moved from ${planName(h.fromPlan ?? '')} to ${planName(h.toPlan ?? '')}`,
+  PLAN_UPDATED: (h) => `${planName(h.toPlan ?? '')} plan updated`,
+  EXTRA_ADDED: () => 'Extra added',
+  CHANGE_SCHEDULED: (h) => `Move to ${planName(h.toPlan ?? '')} scheduled`,
+  CHANGE_CANCELLED: (h) => `Scheduled move to ${planName(h.toPlan ?? '')} cancelled`,
+  CHANGE_NOT_APPLIED: (h) => `Move to ${planName(h.toPlan ?? '')} not applied`,
+};
 
 export const LicenseSubscriptionView: React.FC = () => {
   const { session } = useForecast();
   const [tick, setTick] = useState(0);
   const licenseReq = useApi<LicenseUsageReport>('/license', [tick]);
   const requestsReq = useApi<LicenseCapacityRequest[]>('/license/requests', [tick]);
+  const historyReq = useApi<HistoryRow[]>('/license/history', [tick]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
@@ -93,6 +106,13 @@ export const LicenseSubscriptionView: React.FC = () => {
   const pendingKinds = new Set((requestsReq.data ?? []).filter((r) => r.status === 'PENDING').map((r) => r.resourceType));
   const pendingModules = new Set((requestsReq.data ?? []).filter((r) => r.status === 'PENDING' && r.resourceType === 'MODULES').flatMap((r) => r.requestedModules ?? []));
   const openRequest = (kind: typeof resourceType, mods: string[] = []) => { setResourceType(kind); setWantedModules(mods); setAdditionalNeeded(kind === 'EMPLOYEES' ? 25 : 1); setModalOpen(true); };
+
+  const cancelScheduled = async () => {
+    if (!confirm('Cancel the scheduled change and stay on your current plan?')) return;
+    setError(''); setNotice('');
+    try { await api('/license/scheduled-change', { method: 'DELETE' }); setNotice('The scheduled change was cancelled. You stay on your current plan.'); setTick((t) => t + 1); }
+    catch (err: any) { setError(err.message); }
+  };
 
   const submitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,6 +195,13 @@ export const LicenseSubscriptionView: React.FC = () => {
         </div>
       )}
 
+      {license.pendingPlan && license.pendingFrom && (
+        <div className="p-4 rounded-lg border border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[13px]"><span className="font-semibold">Your plan changes to {planName(license.pendingPlan)} on {fmtDate(license.pendingFrom)}.</span> You keep {planName(license.planTier)} until then.</div>
+          <Btn onClick={cancelScheduled}>Cancel this change</Btn>
+        </div>
+      )}
+
       <section aria-label={tx("a.LicenseSubscriptionView.yourPlan")} className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="border border-[#E5E5E0] bg-[#FAFAF8] p-4 rounded-lg"><div className="text-[11px] uppercase tracking-wider text-[#737373] font-semibold">{tx("a.LicenseSubscriptionView.yourPlan")}</div><div className="text-[20px] font-semibold text-[#171717] mt-1">{planName(license.planTier)}</div><div className="text-[12px] text-[#737373]">{modules.filter((m) => m.enabled).length} of {Object.keys(MODULE_META).length}{' '}{tx("a.LicenseSubscriptionView.modulesIncluded")}</div></div>
         <div className="border border-[#E5E5E0] bg-[#FAFAF8] p-4 rounded-lg"><div className="text-[11px] uppercase tracking-wider text-[#737373] font-semibold">{tx("a.LicenseSubscriptionView.validUntil")}</div><div className="text-[20px] font-semibold text-[#171717] mt-1">{fmtDate(license.endDate)}</div><div className="text-[12px] text-[#737373]">{lifecycle.daysRemaining > 0 ? `${num(lifecycle.daysRemaining)} days left` : `Ended ${num(Math.abs(lifecycle.daysRemaining))} days ago`}</div></div>
@@ -241,10 +268,10 @@ export const LicenseSubscriptionView: React.FC = () => {
                 {requestsReq.data.map((req) => (
                   <tr key={req.id}>
                     <td className="py-2.5 px-4 text-[#737373]">
-                      {new Date(req.createdAt).toLocaleDateString()}
+                      {new Date(req.createdAt).toLocaleDateString(loc())}
                     </td>
                     <td className="py-2.5 px-4 font-medium">{req.resourceType === 'PLAN' ? tx("a.LicenseSubscriptionView.planChange") : req.resourceType === 'MODULES' ? tx("a.LicenseSubscriptionView.modules") : req.resourceType === 'EMPLOYEES' ? tx("a.LicenseSubscriptionView.employees") : req.resourceType === 'USERS' ? tx("a.LicenseSubscriptionView.users") : req.resourceType === 'SITES' ? tx("a.LicenseSubscriptionView.sites") : tx("a.LicenseSubscriptionView.workspaces")}</td>
-                    <td className="py-2.5 px-4 font-medium">{req.resourceType === 'PLAN' ? tx("a.LicenseSubscriptionView.moveTo", { requestedPlan: req.requestedPlan }) : req.resourceType === 'MODULES' ? (req.requestedModules ?? []).map((m) => MODULE_META[m]?.label ?? m).join(', ') : <span className="font-mono">+{req.additionalNeeded}</span>}</td>
+                    <td className="py-2.5 px-4 font-medium">{req.resourceType === 'PLAN' ? tx("a.LicenseSubscriptionView.moveTo", { requestedPlan: planName(req.requestedPlan ?? '') }) : req.resourceType === 'MODULES' ? (req.requestedModules ?? []).map((m) => MODULE_META[m]?.label ?? m).join(', ') : <span className="font-mono">+{req.additionalNeeded}</span>}</td>
                     <td className="py-2.5 px-4 text-[#737373] max-w-xs" title={`${req.justification || ''}${req.decisionNote ? ` | Reply: ${req.decisionNote}` : ''}`}>
                       <div className="truncate">{req.justification || '—'}</div>
                       {req.decisionNote && <div className="truncate text-[#171717]">{tx("a.LicenseSubscriptionView.reply", { decisionNote: req.decisionNote })}</div>}
@@ -270,9 +297,24 @@ export const LicenseSubscriptionView: React.FC = () => {
         </div>
       )}
 
+      {historyReq.data && historyReq.data.length > 0 && (
+        <div>
+          <h2 className="text-[15px] font-semibold text-[#171717] mb-3">Licence history</h2>
+          <ul className="border border-[#E5E5E0] rounded-lg divide-y divide-[#E5E5E0] text-[13px]">
+            {historyReq.data.map((h) => (
+              <li key={h.id} className="px-4 py-2.5 flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+                <span className="text-[#737373] w-24 shrink-0">{fmtDate(h.changedAt)}</span>
+                <span className="font-medium text-[#171717]">{CHANGE[h.action]?.(h) ?? h.action}</span>
+                {h.note && <span className="text-[#737373]">{h.note}</span>}
+                <span className="ms-auto text-[12px] text-[#737373]">{h.actorKind === 'CUSTOMER' ? h.actorName : h.actorKind === 'SYSTEM' ? 'Automatic' : 'Your platform provider'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <footer className="border-t border-[#E5E5E0] pt-4 text-[12px] text-[#737373] flex flex-wrap gap-x-6 gap-y-1">
         <span>{tx("a.LicenseSubscriptionView.licenceKey")}{' '}<span className="font-mono text-[#171717]">{license.licenseKey}</span></span>
-        <span>{tx("a.LicenseSubscriptionView.edition")}{' '}{license.edition.replace(/^WFM_/, '').replace(/_/g, ' ').toLowerCase()}</span>
         <span>{tx("a.LicenseSubscriptionView.gracePeriodDays", { gracePeriodDays: license.gracePeriodDays })}</span>
         <span>{tx("a.LicenseSubscriptionView.issuedBy")}{' '}{license.issuedBy === 'PLATFORM_ADMIN' ? tx("a.LicenseSubscriptionView.yourPlatformProvider") : license.issuedBy}</span>
       </footer>

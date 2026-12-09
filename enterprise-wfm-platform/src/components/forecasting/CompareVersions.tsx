@@ -2,15 +2,17 @@
  * One version of a forecast set against another, day by day: a headline in plain words, the figures side by side, and the two daily volumes on one chart.
  * `with` is the baseline (usually the live version); every difference is "this version minus the baseline".
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { X } from 'lucide-react';
 import { dayName, int, MODEL_LABEL, STATUS_LABEL, type VersionMeta } from '../../services/api';
 import { horizonLabel } from '../../services/forecastLineage';
 import { useApi } from './hooks';
+import { useForecast } from '../../services/forecastStore';
 import { Waiting } from '../common/loading';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Side = { a: number | null; b: number | null };
 export interface CompareResp {
   base: VersionMeta & { model?: string | null; wape?: number | null }; version: VersionMeta & { model?: string | null; wape?: number | null };
@@ -19,9 +21,10 @@ export interface CompareResp {
   summary: { volume: Side & { deltaPct: number | null }; avgAht: Side; peakRequired: Side; agentHours: Side; busiestDay: { a: { day: string; volume: number } | null; b: { day: string; volume: number } | null } };
   biggest: { day: string; delta: number; deltaPct: number | null } | null;
   rows: { day: string; a: number | null; b: number | null; delta: number | null; deltaPct: number | null }[];
+  queues?: { queueId: string; name: string; a: number | null; b: number | null; delta: number | null; deltaPct: number | null; ahtA: number | null; ahtB: number | null }[];
 }
 
-const signed = (n: number, d = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('en', { maximumFractionDigits: d })}`;
+const signed = (n: number, d = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString(loc('en'), { maximumFractionDigits: d })}`;
 const label = (v: { seq: number; status: string }) => `v${v.seq}${v.status === 'PUBLISHED' ? ' (live)' : ''}`;
 const modelName = (m?: string | null) => (m ? (m === 'mixed' ? 'Mixed by queue' : MODEL_LABEL[m] ?? m) : '–');
 
@@ -34,11 +37,14 @@ export function headline(r: CompareResp): string {
   const where = r.biggest ? ` They differ most on ${dayName(r.biggest.day)} (${signed(r.biggest.delta)} contacts${r.biggest.deltaPct !== null ? `, ${signed(r.biggest.deltaPct, 1)}%` : ''}).` : '';
   if (diff === 0 && !r.biggest) return `${me} and ${base} give the same volume on every one of the ${days}.`;
   if (s.deltaPct === null) return `${me} is ${signed(diff)} contacts against ${base} over the ${days}.${where}`;
-  return `${me} is ${Math.abs(s.deltaPct).toLocaleString('en', { maximumFractionDigits: 1 })}% ${diff >= 0 ? 'higher' : 'lower'} than ${base} over the ${days} (${signed(diff)} contacts).${where}`;
+  return `${me} is ${Math.abs(s.deltaPct).toLocaleString(loc('en'), { maximumFractionDigits: 1 })}% ${diff >= 0 ? 'higher' : 'lower'} than ${base} over the ${days} (${signed(diff)} contacts).${where}`;
 }
 
 export const CompareDrawer: React.FC<{ version: VersionMeta; members: VersionMeta[]; baseId: string; onBase: (id: string) => void; onClose: () => void }> = ({ version, members, baseId, onBase, onClose }) => {
-  const res = useApi<CompareResp>(`/forecast/versions/${version.id}/compare?with=${baseId}`, [version.rev]);
+  const [queueId, setQueueId] = useState('');
+  const { groups } = useForecast();
+  const groupQueues = groups.find((g) => g.id === version.wfmGroupId)?.queues ?? [];
+  const res = useApi<CompareResp>(`/forecast/versions/${version.id}/compare?with=${baseId}${queueId ? `&queueId=${queueId}` : ''}`, [version.rev]);
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
@@ -71,6 +77,15 @@ export const CompareDrawer: React.FC<{ version: VersionMeta; members: VersionMet
           </select>
         </label>
 
+        {groupQueues.length > 1 && (
+          <label className="flex items-center gap-2 text-[13px]">
+            <span className="text-subtle-foreground">Queue</span>
+            <select value={queueId} onChange={(e) => setQueueId(e.target.value)} aria-label="Queue" className="h-9 max-w-full rounded-md border bg-background px-2">
+              <option value="">All queues together</option>
+              {groupQueues.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+            </select>
+          </label>)}
+
         {res.error && !r && <p className="text-[13px] text-critical" role="alert">{res.error}</p>}
         {!r && !res.error && <Waiting what="the comparison" shape="table" reload={res.reload} />}
         {r && (
@@ -100,7 +115,7 @@ export const CompareDrawer: React.FC<{ version: VersionMeta; members: VersionMet
             {r.rows.length > 1 && (
               <div className="h-60" aria-label={tx("a.CompareVersions.dailyVolumeOfBothVersions")}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={r.rows.map((x) => ({ ...x, label: new Date(`${x.day}T00:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }) }))} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+                  <ComposedChart data={r.rows.map((x) => ({ ...x, label: new Date(`${x.day}T00:00:00`).toLocaleDateString(loc('en'), { month: 'short', day: 'numeric' }) }))} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
                     <CartesianGrid vertical={false} stroke="var(--color-border)" />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} minTickGap={24} />
                     <YAxis tickLine={false} axisLine={false} fontSize={12} width={48} />
@@ -110,6 +125,22 @@ export const CompareDrawer: React.FC<{ version: VersionMeta; members: VersionMet
                     <Line name={label(r.version)} dataKey="b" stroke="var(--color-chart-2)" strokeWidth={2} dot={false} isAnimationActive={false} />
                   </ComposedChart>
                 </ResponsiveContainer>
+              </div>)}
+
+            {(r.queues?.length ?? 0) > 1 && (
+              <div className="overflow-auto rounded-lg border" data-testid="compare-queues">
+                <table className="w-full text-[13px]">
+                  <thead className="bg-surface text-start text-[12px] text-subtle-foreground"><tr><th className="px-3 py-2 font-medium">Queue (contacts on shared days)</th><th className="px-3 py-2 font-medium">{label(r.base)}</th><th className="px-3 py-2 font-medium">{label(r.version)}</th><th className="px-3 py-2 font-medium">Difference</th><th className="px-3 py-2 font-medium">Handle time</th></tr></thead>
+                  <tbody>
+                    {r.queues!.map((q) => (
+                      <tr key={q.queueId} className={`border-t ${q.queueId === queueId ? 'bg-surface' : ''}`}>
+                        <td className="px-3 py-1.5"><button type="button" className="hover:underline" onClick={() => setQueueId(q.queueId === queueId ? '' : q.queueId)}>{q.name}</button></td>
+                        <td className="px-3 py-1.5 num">{q.a === null ? '–' : int(q.a)}</td><td className="px-3 py-1.5 num">{q.b === null ? '–' : int(q.b)}</td>
+                        <td className={`px-3 py-1.5 num ${Math.abs(q.deltaPct ?? 0) >= 10 ? 'text-critical' : ''}`}>{q.delta === null ? '–' : `${signed(q.delta)}${q.deltaPct === null ? '' : ` (${signed(q.deltaPct, 1)}%)`}`}</td>
+                        <td className="px-3 py-1.5 num">{q.ahtA ?? '–'} → {q.ahtB ?? '–'} s</td>
+                      </tr>))}
+                  </tbody>
+                </table>
               </div>)}
 
             <details className="rounded-lg border">

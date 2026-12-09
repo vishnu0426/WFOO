@@ -9,6 +9,7 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Card, Field, Input, Select } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Settings = {
   providers: { id: string; label: string; available: boolean; note: string }[]; provider: string; url: string; hasToken: boolean; enabled: boolean;
   types: string[]; map: { type: string; code: string }[]; linked: number; last30Days: Record<string, number>;
@@ -92,7 +93,7 @@ export const HrSystemPanel: React.FC = () => {
               <thead className="bg-[#FAFAF8] text-[12px] text-[#6B6B6B]"><tr><th className="p-2 text-start font-semibold">{tx("a.HrSystemPanel.when")}</th><th className="p-2 text-start font-semibold">{tx("a.HrSystemPanel.person")}</th><th className="p-2 text-start font-semibold">{tx("a.HrSystemPanel.what")}</th><th className="p-2 text-start font-semibold">{tx("a.HrSystemPanel.state")}</th><th className="p-2" /></tr></thead>
               <tbody>{out.data.map((m) => (
                 <tr key={m.id} className="border-t border-[#F0F0EB]">
-                  <td className="p-2 whitespace-nowrap">{new Date(m.createdAt).toLocaleString()}</td><td className="p-2">{m.name ?? ''}</td>
+                  <td className="p-2 whitespace-nowrap">{new Date(m.createdAt).toLocaleString(loc())}</td><td className="p-2">{m.name ?? ''}</td>
                   <td className="p-2">{m.action === 'CREATE' ? tx("a.HrSystemPanel.recorded") : m.action === 'CHANGE' ? tx("a.HrSystemPanel.changed") : tx("a.HrSystemPanel.cancelled")}</td>
                   <td className="p-2"><span className={m.state === 'SENT' ? 'text-[#2A7553]' : m.state === 'PENDING' ? 'text-[#6B6B6B]' : 'text-[#BC3F3F]'}>{m.words}</span>{(m.why || m.lastError) && <span className="block text-[12px] text-[#6B6B6B]">{m.why ?? m.lastError}</span>}</td>
                   <td className="p-2 text-end">{m.state === 'FAILED' && <button className="underline" onClick={() => void retry(m.id)}>{tx("a.HrSystemPanel.tryAgain")}</button>}</td>

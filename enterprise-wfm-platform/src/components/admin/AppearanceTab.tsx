@@ -13,6 +13,7 @@ import type { ThemeResponse } from '../../services/themeLoad';
 import { useT, translate, loadLanguage, directionOf } from '../../i18n';
 
 import { t as tr } from '../../i18n';
+import { BrandMark } from '../layout/BrandLogo';
 const MAX_LOGO_CHARS = 300_000;
 /** The product name and logo fields are hidden for now: what is saved is kept, the preview still follows it, and this switch brings the fields back. */
 const SHOW_BRANDING_FIELDS = false;
@@ -218,7 +219,7 @@ export const AppearanceTab: React.FC = () => {
         <Card title={pt("a.AppearanceTab.preview")} sub={pt("a.AppearanceTab.thisIsHowYourChoices")}>
           <div className="rounded-lg border overflow-hidden " dir={directionOf(previewLang)} lang={previewLang} style={{ fontFamily: FONTS[shownFont].stack, borderColor: pv.line, color: pv.ink }}>
             <div className="h-12 border-b px-3 flex items-center gap-2" style={{ background: pv.bar, borderColor: pv.line }}>
-              {logo ? <img src={logo} alt={pt("a.AppearanceTab.yourLogo")} className="h-8 max-w-[120px] object-contain" style={previewDark ? { background: '#ffffff', borderRadius: 4 } : undefined} /> : <div className="w-8 h-8 rounded flex items-center justify-center font-bold text-xs tracking-wider" style={{ background: previewBrand, color: onBtn }}>WFM</div>}
+              {logo ? <img src={logo} alt={pt("a.AppearanceTab.yourLogo")} className="h-8 max-w-[120px] object-contain" style={previewDark ? { background: '#ffffff', borderRadius: 4 } : undefined} /> : <BrandMark className={`h-8 shrink-0 ${previewDark ? 'text-white' : 'text-[#171717]'}`} />}
               <div className="font-semibold" style={{ fontSize: sizeOf(14, pSize),  color: pv.ink }}>{name.trim() || pt("a.AppearanceTab.agnowfm")}</div>
             </div>
             <div className="p-4 space-y-3" style={{ background: pv.page }}>

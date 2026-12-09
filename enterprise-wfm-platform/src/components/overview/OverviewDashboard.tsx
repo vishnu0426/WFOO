@@ -6,20 +6,21 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, ChevronRight, Info } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronRight, MessageCircleQuestion } from 'lucide-react';
 import { dec } from '../../services/api';
 import { useForecast } from '../../services/forecastStore';
 import { useApi } from '../forecasting/hooks';
 import { CHART } from '../forecasting/charts';
 import { CardsSkeleton, TableSkeleton, useDelayed } from '../common/loading';
-import { Card, Empty, PageHeader, Pill } from '../forecasting/ui';
+import { Btn, Card, Empty, PageHeader, Pill } from '../forecasting/ui';
 import { AssistantPanel } from './AssistantPanel';
 
 import { t as tr, tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Action = { label: string; module: string; section: string; needs: string | null; allowed: boolean };
 type Item = { id: string; area: string; severity: 'urgent' | 'check' | 'todo'; title: string; detail: string; action: Action | null };
 type Trend = { direction: 'UP' | 'DOWN' | 'FLAT'; delta: number; better: boolean | null };
-type Kpi = { key: string; label: string; unit: string; value: number | null; target: number | null; tone: 'good' | 'warn' | 'bad' | null; trend: Trend | null; trendBasis: string; sub: string; go: [string, string] };
+type Kpi = { key: string; label: string; unit: string; value: number | null; target: number | null; tone: 'good' | 'warn' | 'bad' | null; trend: Trend | null; trendBasis: string; sub: string; line: string; connect?: boolean; go: [string, string] };
 type Today = {
   groupId: string; day: string; timezone: string; nowTime: string | null; role: string;
   verdict: { status: 'ATTENTION' | 'PARTIAL' | 'OK'; text: string; checked: string[]; notChecked: string[] }; attention: Item[]; hidden: string[]; kpis: Kpi[];
@@ -39,20 +40,29 @@ const VERDICT_TONE = { ATTENTION: 'bad', PARTIAL: 'warn', OK: 'good' } as const;
 const SEVERITY = { urgent: { tone: 'bad' as const, text: 'Urgent' }, check: { tone: 'warn' as const, text: 'Check' }, todo: { tone: 'info' as const, text: 'To do' } };
 const VALUE_TONE = { good: 'text-[#2A7553]', warn: 'text-[#8F6200]', bad: 'text-[#BC3F3F]' };
 
+// One number, one comparison, one short line. The explanation is in the tooltip.
 const Tile: React.FC<{ k: Kpi; onClick: () => void }> = ({ k, onClick }) => {
+  const box = 'flex flex-col items-start justify-start text-start p-4 rounded-lg border border-[#E5E5E0] hover:opacity-90';
+  if (k.connect) return (
+    <button type="button" onClick={onClick} title={tx(k.sub)} className={`${box} border-dashed bg-white`}>
+      <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">{tx(k.label)}</div>
+      <div className="text-[14px] font-semibold text-[#171717] mt-2 inline-flex items-center gap-1">Connect agent activity<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></div>
+      <div className="text-[12px] text-[#6B6B6B] mt-0.5">No agent status received yet</div>
+    </button>
+  );
   const t = k.trend, Icon = t?.direction === 'UP' ? ArrowUpRight : t?.direction === 'DOWN' ? ArrowDownRight : ArrowRight;
   const value = k.value === null ? '–' : k.unit === '%' ? `${dec(k.value)}%` : dec(k.value, 0);
+  const target = k.target === null ? '' : `${tr("a.OverviewDashboard.target")} ${dec(k.target, 0)}${k.unit === '%' ? '%' : ''}`;
   return (
-    <button type="button" onClick={onClick} className="flex flex-col items-start justify-start text-start p-4 bg-[#FAFAF8] rounded-lg border border-[#E5E5E0] hover:opacity-90">
+    <button type="button" onClick={onClick} title={[tx(k.sub), target, t ? '' : tr("a.OverviewDashboard.noTrendYet")].filter(Boolean).join('\n')} className={`${box} bg-[#FAFAF8]`}>
       <div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">{tx(k.label)}</div>
-      <div className={`text-[24px] font-bold tabular-nums mt-1 font-mono ${k.tone ? VALUE_TONE[k.tone] : 'text-[#171717]'}`}>{value}</div>
-      <div className="flex flex-wrap items-center gap-x-3 text-[12px] mt-0.5">
-        {k.target !== null && <span className="text-[#6B6B6B]">{tr("a.OverviewDashboard.target")}{' '}{k.unit === '%' ? `${dec(k.target, 0)}%` : dec(k.target, 0)}</span>}
-        {t ? <span className={`inline-flex items-center gap-0.5 ${t.better === true ? 'text-[#2A7553]' : t.better === false ? 'text-[#BC3F3F]' : 'text-[#6B6B6B]'}`} title={`${k.trendBasis}`}>
-          <Icon className="w-3.5 h-3.5" aria-hidden="true" />{t.direction === 'FLAT' ? 'steady' : `${t.delta > 0 ? '+' : ''}${dec(t.delta, 1)}${k.unit === '%' ? ' pts' : ''}`} {k.trendBasis}</span>
-          : <span className="text-[#6B6B6B]">{tr("a.OverviewDashboard.noTrendYet")}</span>}
+      <div className="flex flex-wrap items-baseline gap-x-2 mt-1">
+        <span className={`text-[24px] font-bold tabular-nums font-mono ${k.tone ? VALUE_TONE[k.tone] : 'text-[#171717]'}`}>{value}</span>
+        {t ? <span className={`inline-flex items-center gap-0.5 text-[12px] ${t.better === true ? 'text-[#2A7553]' : t.better === false ? 'text-[#BC3F3F]' : 'text-[#6B6B6B]'}`} title={k.trendBasis}>
+          <Icon className="w-3.5 h-3.5" aria-hidden="true" />{t.direction === 'FLAT' ? 'steady' : `${t.delta > 0 ? '+' : ''}${dec(t.delta, 1)}${k.unit === '%' ? ' pts' : ''}`}</span>
+          : target && <span className="text-[12px] text-[#6B6B6B]">{target}</span>}
       </div>
-      <div className="text-[12px] text-[#6B6B6B] mt-0.5">{tx(k.sub)}</div>
+      <div className="text-[12px] text-[#6B6B6B] mt-0.5">{tx(k.line)}</div>
     </button>
   );
 };
@@ -61,6 +71,7 @@ export const OverviewDashboard: React.FC<{ onNavigate: (module: string, subSecti
   const { groups, group, can, ready } = useForecast();
   const gid = group?.id;
   const [signIns, setSignIns] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60_000); return () => clearInterval(t); }, []);      // the page keeps itself current
   const today = useApi<Today>(gid ? `/overview/today?groupId=${gid}${signIns ? '&includeSignIns=1' : ''}` : null, [tick]);
@@ -73,32 +84,20 @@ export const OverviewDashboard: React.FC<{ onNavigate: (module: string, subSecti
     <div className="flex-1 flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#FFFFFF] p-6 space-y-6">
       <PageHeader title={tr("a.OverviewDashboard.today")}
         badge={d ? <Pill tone={VERDICT_TONE[d.verdict.status]} title={`Checked: ${d.verdict.checked.join(', ') || 'nothing'}.${d.verdict.notChecked.length ? ` Not checked: ${d.verdict.notChecked.join(', ')}.` : ''}`}>{d.verdict.status === 'ATTENTION' ? tr("a.OverviewDashboard.attentionNeeded") : d.verdict.status === 'PARTIAL' ? tr("a.OverviewDashboard.notEverythingCouldBeChecked") : tr("a.OverviewDashboard.onTrack")}</Pill> : undefined}
-        sub={d ? `${group?.name} · ${new Date(d.day + 'T00:00:00').toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}${d.nowTime ? ` · now ${d.nowTime} (${d.timezone})` : ''}` : tr("a.OverviewDashboard.whatNeedsDoingFirstAcross")} />
+        actions={group && <Btn onClick={() => setAsking(true)} aria-haspopup="dialog"><MessageCircleQuestion className="w-3.5 h-3.5" aria-hidden="true" />Quick answers</Btn>}
+        sub={d ? `${group?.name} · ${new Date(d.day + 'T00:00:00').toLocaleDateString(loc('en'), { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}${d.nowTime ? ` · now ${d.nowTime} (${d.timezone})` : ''}` : tr("a.OverviewDashboard.whatNeedsDoingFirstAcross")} />
 
-      {group && <AssistantPanel groupId={group.id} onNavigate={onNavigate} />}
+      {group && <AssistantPanel key={group.id} open={asking} onClose={() => setAsking(false)} groupId={group.id} onNavigate={onNavigate} />}
       {ready && !groups.length ? <Empty title={tr("a.OverviewDashboard.nothingSetUpYet")}>{tr("a.OverviewDashboard.createAWfmGroupAnd")}<div className="mt-3"><button className="px-3 py-1.5 rounded bg-brand text-white text-[12px] font-semibold" onClick={() => onNavigate('configuration', 'wfm-groups')}>{tr("a.OverviewDashboard.openConfiguration")}</button></div></Empty>
       : loading ? (showWait ? <div role="status" aria-busy="true" className="space-y-4"><span className="sr-only">{tr("a.OverviewDashboard.loadingToday")}</span><CardsSkeleton /><TableSkeleton rows={4} cols={4} /></div> : <div className="min-h-[240px]" />)
       : !d ? <Empty title={tr("a.OverviewDashboard.todayCouldNotBeLoaded")}>{today.error || tr("a.OverviewDashboard.tryAgainInAMoment")} <button className="underline font-semibold" onClick={today.reload}>{tr("a.OverviewDashboard.tryAgain")}</button></Empty> : (
         <>
-          <div className={`p-4 rounded-lg border flex flex-wrap items-center justify-between gap-3 ${d.verdict.status === 'ATTENTION' ? 'bg-[#FCEBEC] border-[#C84A4A]/30' : d.verdict.status === 'PARTIAL' ? 'bg-[#FFF5DD] border-[#B7791F]/20' : 'bg-[#EAF5EF] border-[#2F7D5A]/20'}`}>
-            <div className="flex items-start gap-3">
-              {d.verdict.status === 'ATTENTION' ? <AlertTriangle className="w-5 h-5 text-[#BC3F3F] mt-0.5" /> : <Info className={`w-5 h-5 mt-0.5 ${d.verdict.status === 'PARTIAL' ? 'text-[#8F6200]' : 'text-[#2A7553]'}`} />}
-              <div>
-                <div className="text-[14px] font-bold text-[#171717]">{tx(d.verdict.text)}</div>
-                <div className="text-[12px] text-[#525252] mt-0.5">
-                  {d.verdict.checked.length ? `Checked: ${d.verdict.checked.join(', ')}.` : tr("a.OverviewDashboard.nothingCouldBeChecked")}{d.verdict.notChecked.length ? ` Not checked: ${d.verdict.notChecked.join(', ')}.` : ''}
-                  {d.role && ROLE_NAME[d.role] ? ` Ordered for ${ROLE_NAME[d.role]}.` : ''}
-                </div>
-              </div>
-            </div>
-          </div>
-
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {d.kpis.map((k) => <Tile key={k.key} k={k} onClick={() => onNavigate(k.go[0], k.go[1])} />)}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card className="lg:col-span-2" title={tr("a.OverviewDashboard.todayNeededScheduledAndOn")}
+            <Card className="lg:col-span-2 order-2 lg:order-1" title={tr("a.OverviewDashboard.todayNeededScheduledAndOn")}
               sub={d.chartNote ?? undefined}
               actions={can('intraday:read') && <button onClick={() => onNavigate('intraday', 'live-coverage')} className="text-[12px] font-semibold text-[#171717] hover:underline flex items-center gap-1">{tr("a.OverviewDashboard.openLiveCoverage")}<ChevronRight className="w-3.5 h-3.5" /></button>}>
               {!d.chart.length ? <p className="text-[13px] text-[#6B6B6B]">{d.chartNote || tr("a.OverviewDashboard.liveCoverageNeedsAPublished")}</p> : (
@@ -125,7 +124,7 @@ export const OverviewDashboard: React.FC<{ onNavigate: (module: string, subSecti
               )}
             </Card>
 
-            <Card title={tr("a.OverviewDashboard.needsAttention")} sub={d.attention.length ? `${d.attention.length} item${d.attention.length === 1 ? '' : 's'}, most serious first` : d.verdict.status === 'OK' ? tr("a.OverviewDashboard.nothingNeedsActionEverythingWas") : tr("a.OverviewDashboard.nothingWrongInWhatCould")}>
+            <Card className="order-1 lg:order-2" title={tr("a.OverviewDashboard.needsAttention")} sub={d.attention.length ? `${d.attention.length} item${d.attention.length === 1 ? '' : 's'}, most serious first` : d.verdict.status === 'OK' ? tr("a.OverviewDashboard.nothingNeedsActionEverythingWas") : tr("a.OverviewDashboard.nothingWrongInWhatCould")}>
               <div className="space-y-2">
                 {d.attention.slice(0, 8).map((x) => (
                   <div key={x.id} className="p-3 rounded-lg border border-[#E5E5E0]">
@@ -137,6 +136,10 @@ export const OverviewDashboard: React.FC<{ onNavigate: (module: string, subSecti
                   </div>
                 ))}
                 {d.attention.length > 8 && <div className="text-[12px] text-[#6B6B6B]">and {d.attention.length - 8} more</div>}
+                <p className="text-[11px] text-[#6B6B6B] pt-1">
+                  {d.verdict.checked.length ? `Checked: ${d.verdict.checked.join(', ')}.` : tr("a.OverviewDashboard.nothingCouldBeChecked")}{d.verdict.notChecked.length ? ` Not checked: ${d.verdict.notChecked.join(', ')}.` : ''}
+                  {d.role && ROLE_NAME[d.role] ? ` Ordered for ${ROLE_NAME[d.role]}.` : ''}
+                </p>
               </div>
             </Card>
           </div>

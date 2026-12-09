@@ -59,7 +59,7 @@ export const HelpTip: React.FC<TipProps> = ({ topic, title, text, example, class
         <div
           ref={pop} id={id} role="tooltip"
           style={{ position: 'fixed', left: pos.left, top: pos.top, width: 300, transform: pos.above ? 'translateY(-100%)' : undefined, zIndex: 80 }}
-          className="bg-white border border-[#E5E5E0] rounded-lg shadow-lg p-3 text-start font-normal normal-case tracking-normal"
+          className="text-larger bg-white border border-[#E5E5E0] rounded-lg shadow-lg p-3 text-start font-normal normal-case tracking-normal"
           onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
         >
           {heading && <div className="text-[12px] font-semibold text-[#171717]">{heading}</div>}
@@ -88,7 +88,7 @@ export const PageHelp: React.FC<{ title: string; children: React.ReactNode }> = 
       <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] rounded-md text-[13px] text-[#525252] bg-white hover:bg-[#FAFAF8] hover:text-[#171717]">
         <CircleHelp className="w-4 h-4" />{tr("a.HelpTip.howThisWorks")}</button>
       {open && createPortal(
-        <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="text-larger fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label={title}>
           <div className="absolute inset-0 bg-black/20" onClick={() => setOpen(false)} />
           <aside className="absolute end-0 top-0 h-full w-full max-w-md bg-white border-s border-[#E5E5E0] shadow-xl flex flex-col">
             <header className="flex items-start justify-between gap-3 px-5 py-4 border-b border-[#E5E5E0]">

@@ -8,6 +8,7 @@ import { useApi } from '../../forecasting/hooks';
 import { Confirm, MemberPage, useDebounced } from './shared';
 
 import { t as tx } from '../../../i18n';
+import { loc } from '../../../i18n/locale';
 const TYPE_LABEL: Record<string, string> = { FULL_TIME: 'Full time', PART_TIME: 'Part time', CONTRACTOR: 'Contractor', TEMPORARY: 'Temporary' };
 
 export const PeopleTab: React.FC<{ group: GroupDto; teams: Team[]; canWrite: boolean; onChange: () => void }> = ({ group, teams, canWrite, onChange }) => {
@@ -118,7 +119,7 @@ export const PeopleTab: React.FC<{ group: GroupDto; teams: Team[]; canWrite: boo
 
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B6B6B]">
-          <span>{tx("a.PeopleTab.showingOf", { from, to })}{' '}{total.toLocaleString()}</span>
+          <span>{tx("a.PeopleTab.showingOf", { from, to })}{' '}{total.toLocaleString(loc())}</span>
           <div className="flex items-center gap-2">
             <Select aria-label={tx("a.PeopleTab.rowsPerPage")} className="!w-auto" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>{[25, 50, 100].map((n) => <option key={n} value={n}>{tx("a.PeopleTab.perPage", { n })}</option>)}</Select>
             <Btn aria-label={tx("a.PeopleTab.previousPage")} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}><ChevronLeft className="w-3.5 h-3.5" /></Btn>

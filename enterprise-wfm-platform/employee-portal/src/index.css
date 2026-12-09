@@ -35,3 +35,9 @@
 :root[data-font='source-sans'] body { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
 :root[data-font='atkinson'] body { font-family: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
 :root[data-font='noto'] body { font-family: 'Noto Sans Variable', 'Noto Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+
+/* ---------------------------------------------------------------- larger small text (same steps as the admin app)
+   9-11 -> 12, 12 -> 13, 13 -> 14. On the page content; the side menu and the phone's bottom bar keep their sizes. To undo, delete this block. */
+.text-larger :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]), .text-larger:is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) { font-size: 12px; }
+.text-larger :is(.text-\[12px\], .text-xs), .text-larger:is(.text-\[12px\], .text-xs) { font-size: 13px; }
+.text-larger .text-\[13px\], .text-larger.text-\[13px\] { font-size: 14px; }

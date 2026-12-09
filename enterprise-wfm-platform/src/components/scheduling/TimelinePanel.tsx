@@ -10,6 +10,7 @@ import { ColDef } from 'ag-grid-community';
 import { Download, MoreHorizontal, Plus, Redo2, Undo2 } from 'lucide-react';
 import { addDays, api, PublishImpact, SavedView, Verdict, dayName, dayYear, DOW, dowOfDay, dec, Employee, isNew, ScheduleShift, ScheduleVersion, SCHED_STATUS_LABEL, ShiftTemplate, Skill, slotHHMM, when, Violation } from '../../services/api';
 import { useForecast } from '../../services/forecastStore';
+import { SpareTimeCard } from './SpareTimeCard';
 import { useApi } from '../forecasting/hooks';
 import { Grid } from '../forecasting/Grid';
 import { PersonPicker } from '../common/PersonPicker';
@@ -508,6 +509,7 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
         </div>
       </div>
       <StaleBanner version={version} reload={reload} go={go} showQualityLink compact />
+      {draft && can('schedule:edit') && <SpareTimeCard key={version.id} versionId={version.id} go={go} onApplied={() => { void reload(version.id); }} />}
       {draft && approval.note && approval.state === 'NONE' && !approval.changedSince && <Banner kind="warn"><span className="font-semibold">{tr("a.TimelinePanel.sentBack")}</span> {approval.note}</Banner>}
       {verdict && (
         <Banner kind={verdict.valid ? (verdict.softWarnings || verdict.coverageStatus === 'UNDERSTAFFED' ? 'warn' : 'ok') : 'err'}>
@@ -581,7 +583,7 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
               )}
               {view === 'timeline' && mode === 'day' && <Seg options={[{ id: 'fit', label: tr("a.TimelinePanel.fit") }, { id: '15', label: '15m' }, { id: '30', label: '30m' }, { id: '60', label: '1h' }, { id: '120', label: '2h' }]} value={zoom} onChange={setZoom} />}
               {!panelOpen && <button type="button" onClick={togglePanel} className="h-8 rounded-md border border-[#E5E5E0] px-2.5 text-[12px] font-medium hover:bg-[#FAFAF8]" title={tr("a.TimelinePanel.showTheIssuesAndDetails")}>{tr("a.TimelinePanel.showIssues")}</button>}
-          <ZoneChip zone={group.timezone} />
+          <ZoneChip zone={group.timezone} hideWhenSame={view === 'timeline' && mode === 'day'} />
           <div className="w-44"><Input value={nameQuery} onChange={(e) => setNameQuery(e.target.value)} placeholder={tr("a.TimelinePanel.searchAgentNameOrId")} aria-label={tr("a.TimelinePanel.searchAgent")} /></div>
           <Popover align="right" label={tr("a.TimelinePanel.filters")} badge={(skillFilter.length ? 1 : 0) + (actPick.length ? 1 : 0) + (shiftPick.length ? 1 : 0) + (problem !== 'ALL' ? 1 : 0) + (isToday && timing !== 'ALL' ? 1 : 0)} width={270}>
             {() => (
@@ -688,7 +690,7 @@ export const TimelinePanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
               onPickDay={(d) => { jumpTo(d); setMode('day'); }} onOpen={(id) => setOpenEmp(id)} />
           : dayShifts.length === 0 && problem === 'ALL' && !focus
           ? <p className="text-[12px] text-[#6B6B6B]">{filtering ? tr("a.TimelinePanel.noOneMatchesTheCurrent") : tr("a.TimelinePanel.nobodyIsScheduledOnThis")}</p>
-          : <DayTimeline fill focusReq={focusReq} now={now} clockLabel={tzLabel(group.timezone)} shifts={dayShifts} bad={badKeys} coverage={cov15.data?.slots ?? []} people={noPeople} zoom={zoom} focus={focus} problem={problem}
+          : <DayTimeline fill focusReq={focusReq} now={now} clockLabel={tzLabel(group.timezone)} zoneName={group.timezone} shifts={dayShifts} bad={badKeys} coverage={cov15.data?.slots ?? []} people={noPeople} zoom={zoom} focus={focus} problem={problem}
               canEdit={canEdit} density={density} groupBy={groupTeams} day={day} checked={checked} onFillGap={fillGap} onCheck={(id, on) => setChecked((c) => { const n = new Set(c); if (on) n.add(id); else n.delete(id); return n; })} selected={sel?.id ?? null} onSelect={(s) => setSel(s.id === sel?.id ? null : s)} onOpen={(id) => setOpenEmp(id)}
               onMoveShift={async (shift, newStartSlot, why) => {
                 // the server re-places each meal and break around the new start, as it does for any shift it writes

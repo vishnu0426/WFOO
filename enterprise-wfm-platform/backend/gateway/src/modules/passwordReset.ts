@@ -14,6 +14,7 @@ import { dropUserState } from '../auth.ts';
 import { hashPassword } from '../passwordHash.ts';
 import { checkNewPassword } from '../passwordPolicy.ts';
 import { deliver, loadSettings } from './channels.ts';
+import { platformEmailOn, sendPlatformEmail } from './platform/settings.ts';
 import { ORG_REQUIRED_MSG, ORG_UNKNOWN_MSG } from './orgLogin.ts';
 import { BAD_CODE, CODE_MINUTES, MAX_CODES_PER_HOUR, MAX_CODE_TRIES, REQUEST_ANSWER, RESEND_SECONDS, codeMatches, hashCode, makeCode, messageFor, pickChannel, usableChannels, type ResetMethod } from './passwordResetLogic.ts';
 
@@ -56,7 +57,7 @@ passwordResetPublic.post('/auth/password-reset/options', async (req, res) => {
   const t = await tenantOf(b.tenant);
   const s = await loadSettings(t.id);
   const method = (s.passwordReset ?? 'OFF') as ResetMethod;
-  res.json({ channels: method === 'OFF' ? [] : usableChannels(method, s.email.enabled, s.sms.enabled) });
+  res.json({ channels: method === 'OFF' ? [] : usableChannels(method, await platformEmailOn(), s.sms.enabled) });
 });
 
 passwordResetPublic.post('/auth/password-reset/request', async (req, res) => {
@@ -65,7 +66,7 @@ passwordResetPublic.post('/auth/password-reset/request', async (req, res) => {
   const t = await tenantOf(b.tenant);
   const s = await loadSettings(t.id);
   const method = (s.passwordReset ?? 'OFF') as ResetMethod;
-  const usable = method === 'OFF' ? [] : usableChannels(method, s.email.enabled, s.sms.enabled);
+  const usable = method === 'OFF' ? [] : usableChannels(method, await platformEmailOn(), s.sms.enabled);
   if (!usable.length) throw new HttpError(403, 'NOT_AVAILABLE', 'Your organisation has not turned on password reset by email or SMS. Ask your administrator for a new temporary password.');
   const channel = pickChannel(usable, b.channel);
   if (!channel) throw bad(b.channel ? 'That way of getting a code is not available. Choose another.' : 'Choose whether to get the code by email or by SMS.');
@@ -81,7 +82,8 @@ passwordResetPublic.post('/auth/password-reset/request', async (req, res) => {
       await raw('UPDATE password_reset_codes SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [u.id]);     // a new code replaces any earlier one
       const [row] = await raw<{ id: string }>("INSERT INTO password_reset_codes (org_id, user_id, channel, code_hash, expires_at, ip) VALUES ($1, $2, $3, $4, now() + ($5 || ' minutes')::interval, $6) RETURNING id", [t.id, u.id, channel, hashCode(code, u.id, config.jwtSecret), String(CODE_MINUTES), req.ip ?? null]);
       const m = messageFor(channel, t.name, code);
-      const sent = await deliver(t.id, s, { channel, to: to!, subject: m.subject, body: m.body });       // sent now, not queued: a queued copy would keep the code in the outbox
+      // sent now, not queued: a queued copy would keep the code in the outbox. Email codes go only through the platform's mail server.
+      const sent = channel === 'EMAIL' ? await sendPlatformEmail({ kind: 'FORGOT_PASSWORD', organizationId: t.id }, to!, m.subject, m.body) : await deliver(t.id, s, { channel, to: to!, subject: m.subject, body: m.body });
       if (!sent.ok) { await raw('UPDATE password_reset_codes SET used_at = now() WHERE id = $1', [row.id]); console.error(`[password-reset] ${channel} for a ${t.code} user failed: ${sent.error}`); }
       const how = channel === 'EMAIL' ? 'email' : 'SMS';
       await withTenant(t.id, (tx) => audit(tx, asUser(t.id, u), req, { action: 'UPDATE', entityType: 'USER', entityId: u.id, entityName: u.username, diffSummary: `Asked for a password reset code by ${how}${sent.ok ? '' : '; it could not be sent'}` })).catch(() => {});

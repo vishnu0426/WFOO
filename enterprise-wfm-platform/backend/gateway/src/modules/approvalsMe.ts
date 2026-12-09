@@ -6,7 +6,7 @@
  */
 import { Router } from 'express';
 import { withTenant, type Tx } from '../db.ts';
-import { me, permissionsFor, requires, type Principal } from '../auth.ts';
+import { me, requires, type Principal, permsOf } from '../auth.ts';
 import { approvalSettings, myTeamIds } from './approvals.ts';
 import { TO_SQL, toDto } from './workforceRoutes.ts';
 import { pendingApprovalSwaps } from './swaps.ts';
@@ -17,7 +17,7 @@ const LIMIT = 100;
 
 /** What this person may decide: everything (managers, schedulers) or their own teams' requests (supervisors, deputies, cover). */
 async function scopeOf(tx: Tx, p: Principal) {
-  const have = p.scopes ? new Set(p.scopes) : await permissionsFor(p.tenantId, p.role);
+  const have = await permsOf(p);
   const emp = (await tx.one<{ employeeId: string | null }>('SELECT employee_id FROM users WHERE tenant_id = :t AND id = $1', [p.userId]))?.employeeId ?? null;
   const fullTimeOff = have.has('workforce:write'), fullSwaps = have.has('schedule:edit');
   const first = have.has('requests:approve') && (await approvalSettings(tx)).supervisorFirst;

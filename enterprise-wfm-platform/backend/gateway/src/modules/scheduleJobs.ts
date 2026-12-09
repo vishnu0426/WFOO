@@ -9,6 +9,7 @@
  *  - A RESOLVE job re-solves the weeks that are not locked on today's forecast and keeps everything locked, manual or already worked untouched.
  *  - Publishing can stop at a date (publish_through): the weeks up to it are locked and live, the rest stay planned.
  */
+import { replaceLive } from './scheduleReplace.ts';
 import os from 'node:os';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -300,10 +301,11 @@ async function runResolve(job: Job, ctl: AbortController) {
   for (let k = 0; k < wins.length; k++) {
     if (ctl.signal.aborted) throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
     const w = wins[k], n = Math.ceil(dayRange(w.from, w.to).length / 7);
-    const pinned = await withTenant(p.tenantId, (tx) => tx.q<any>(`SELECT employee_id, day::text AS day, start_slot, length_slots, activities FROM schedule_shifts WHERE tenant_id = :t AND version_id = $1 AND day >= $2::date AND day <= $3::date AND source = 'MANUAL'`, [v.id, w.from, w.to]));
+    const pinned = await withTenant(p.tenantId, (tx) => tx.q<any>(`SELECT employee_id, day::text AS day, start_slot, length_slots, template_id, activities FROM schedule_shifts WHERE tenant_id = :t AND version_id = $1 AND day >= $2::date AND day <= $3::date AND source = 'MANUAL'`, [v.id, w.from, w.to]));
+    const pinnedLater = await withTenant(p.tenantId, (tx) => tx.q<any>(`SELECT employee_id, day::text AS day FROM schedule_shifts WHERE tenant_id = :t AND version_id = $1 AND day > $2::date AND day <= $2::date + 31 AND source = 'MANUAL'`, [v.id, w.to]));
     const prior = await withTenant(p.tenantId, (tx) => weekendCounts(tx, v.id, w.from));
     const g = await runGenerate(p, { ...base, from: w.from, weeks: n }, {
-      historyVersionId: v.id, priorWeekend: prior, signal: ctl.signal, pinned: pinned.map((x) => ({ employeeId: x.employeeId, day: x.day, startSlot: x.startSlot, lengthSlots: x.lengthSlots, activities: x.activities })),
+      historyVersionId: v.id, priorWeekend: prior, signal: ctl.signal, pinned: pinned.map((x) => ({ employeeId: x.employeeId, day: x.day, startSlot: x.startSlot, lengthSlots: x.lengthSlots, templateId: x.templateId, activities: x.activities })), pinnedLater,
       onProgress: (d, t, note) => { void step(k + (t ? d / t : 0), `Window ${k + 1} of ${wins.length}: ${note}`); },
     });
     await withTenant(p.tenantId, async (tx) => {                     // swap this window's planned shifts for the new ones in one step
@@ -495,7 +497,7 @@ planRoutes.post('/versions/:id/publish-window', requires('schedule:publish'), as
   const checks = await publishChecks(p, v0, live, b.acknowledgeReason);
   const whole = b.through >= v0.periodEnd;
   const out = await withTenant(p.tenantId, async (tx) => {
-    await tx.exec(`UPDATE schedule_versions SET status = 'ARCHIVED' WHERE tenant_id = :t AND wfm_group_id = $1 AND status = 'PUBLISHED' AND id <> $2 AND kind = 'DEMAND' AND period_start <= $4 AND period_end >= $3`, [v0.wfmGroupId, id, v0.periodStart, b.through]);
+    await replaceLive(tx, { groupId: v0.wfmGroupId, exceptId: id, kind: 'DEMAND', from: v0.periodStart, to: b.through });
     await tx.exec(`UPDATE schedule_versions SET status = 'PUBLISHED', publish_through = $5, published_by = $2, published_at = now(), published_rev = rev, stats = $3, ack = coalesce($4::jsonb, ack) WHERE tenant_id = :t AND id = $1`,
       [id, p.name, JSON.stringify(live.stats), checks.ack ? JSON.stringify(checks.ack) : null, whole ? null : b.through]);
     await audit(tx, p, req, { action: 'PUBLISH', entityType: 'SCHEDULE_VERSION', entityId: id, entityName: v0.name, diffSummary: whole ? 'Published in full' : `Published ${from} to ${b.through}; later weeks stay planned` });

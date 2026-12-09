@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { withTenant } from '../db.ts';
-import { me, permissionsFor, requiresAny } from '../auth.ts';
+import { me, requiresAny, permsOf } from '../auth.ts';
 import { parse } from '../http.ts';
 import { addDays, loadGroup, todayIn } from './forecast/service.ts';
 import { accuracyTrendFor, headlineFor } from './forecast/routes.ts';
@@ -21,6 +21,7 @@ export const overview = Router();
 const uuid = z.string().uuid();
 
 export const ADHERENCE_TARGET = 88;      // percent of scheduled minutes spent doing what was scheduled (the figure the Adherence screen already colours green from)
+const OVERSTAFFED_SHARE = 0.2;      // surplus hours above this share of the hours needed turn the coverage tile amber
 export const ACCURACY_TARGET = 92;       // 100 less the 8% average daily miss that the accuracy trend calls good
 
 const AREA_PERMISSION: Record<Area, string> = { schedule: 'schedule:read', forecast: 'forecast:read', live: 'intraday:read', rta: 'intraday:read', feed: 'data:read' };
@@ -29,7 +30,7 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00
 
 overview.get('/today', requiresAny('forecast:read', 'schedule:read', 'intraday:read', 'workforce:read', 'audit:read'), async (req, res) => {
   const p = me(req), q = parse(z.object({ groupId: uuid, includeSignIns: z.enum(['0', '1']).optional() }), req.query);
-  const perms = p.scopes ? new Set(p.scopes) : await permissionsFor(p.tenantId, p.role);
+  const perms = await permsOf(p);
   const can = (x: string) => perms.has(x);
   const hidden = (Object.keys(AREA_PERMISSION) as Area[]).filter((a) => !can(AREA_PERMISSION[a]));
 
@@ -103,17 +104,23 @@ overview.get('/today', requiresAny('forecast:read', 'schedule:read', 'intraday:r
   const adhToday = adh?.hasEvents ? adh.summary.dayPercent : null, adhPrev = adhYesterday?.hasEvents ? adhYesterday.summary.dayPercent : null;
   const target = policy.scheduling.targetCoverage;
   const peopleTrend = people ? trendOf(people.active, people.then, { higherIsBetter: true, flatBand: 0.5 }) : null;       // more or fewer people is not good or bad in itself
+  // far more people than needed is not "good" just because every interval is covered
+  const over = live?.ready ? live.stats.surplusHours : 0, under = live?.ready ? live.stats.shortHours : 0;
+  const overstaffed = !!live?.ready && over > live.stats.requiredHours * OVERSTAFFED_SHARE;
+  const hours = (h: number) => `${h.toLocaleString('en-US', { maximumFractionDigits: 1 })} h`;
+  const coverageTone = toneFor(covToday, target, true, 10) ?? null;
   const kpis = [
-    { key: 'coverage', label: 'Coverage today', unit: '%', value: covToday, target, tone: toneFor(covToday, target, true, 10) ?? null, trend: trendOf(covToday, covPrev, { higherIsBetter: true }), trendBasis: 'since yesterday',
+    { key: 'coverage', label: 'Coverage today', unit: '%', value: covToday, target, tone: coverageTone === 'good' && overstaffed ? 'warn' : coverageTone, trend: trendOf(covToday, covPrev, { higherIsBetter: true }), trendBasis: 'since yesterday',
       sub: live?.ready ? `${live.stats.scheduledHours} h scheduled for ${live.stats.requiredHours} h needed${live.stats.shortHours ? `, ${live.stats.shortHours} h short` : ''}` : (live?.reason ?? 'Needs a published forecast that covers today'),
+      line: live?.ready ? ([over ? `${hours(over)} over` : '', under ? `${hours(under)} short` : ''].filter(Boolean).join(' · ') || 'Matches the need') : 'No forecast or schedule for today',
       scheduleCoverage: pubSched?.stats?.coverage?.percent ?? null, go: ['intraday', 'live-coverage'] },
     { key: 'adherence', label: 'Adherence today', unit: '%', value: adhToday, target: ADHERENCE_TARGET, tone: toneFor(adhToday, ADHERENCE_TARGET, true, 8) ?? null, trend: trendOf(adhToday, adhPrev, { higherIsBetter: true }), trendBasis: 'since yesterday',
-      sub: adh ? (adh.hasEvents ? `${adh.summary.total} agents tracked${adh.summary.unknown ? `, ${adh.summary.unknown} in a state that cannot be read` : ''}` : 'No agent activity received yet') : 'Not available', go: ['intraday', 'adherence'] },
+      sub: adh ? (adh.hasEvents ? `${adh.summary.total} agents tracked${adh.summary.unknown ? `, ${adh.summary.unknown} in a state that cannot be read` : ''}` : 'No agent activity received yet') : 'Not available', line: adh?.hasEvents ? `${adh.summary.total} agents tracked` : 'Not available', connect: !!adh && !adh.hasEvents, go: ['intraday', 'adherence'] },
     { key: 'accuracy', label: 'Forecast accuracy', unit: '%', value: accVal, target: ACCURACY_TARGET, tone: toneFor(accVal, ACCURACY_TARGET, true, 7) ?? null, trend: trendOf(accVal, accPrev, { higherIsBetter: true }), trendBasis: 'vs the 28 days before',
-      sub: hl && hl.accuracyPct !== null ? `Last ${hl.windowDays} days: published forecasts missed by ${hl.missPct}% a day on average${hl.state === 'SPARSE' ? `. ${hl.note}` : ''}` : (hl?.note ?? 'Needs a published forecast compared with actuals'), go: ['forecasting', 'accuracy-heatmap'] },
+      sub: hl && hl.accuracyPct !== null ? `Last ${hl.windowDays} days: published forecasts missed by ${hl.missPct}% a day on average${hl.state === 'SPARSE' ? `. ${hl.note}` : ''}` : (hl?.note ?? 'Needs a published forecast compared with actuals'), line: hl && hl.accuracyPct !== null ? `Missed by ${hl.missPct}% a day, last ${hl.windowDays} days` : 'Not enough actuals yet', go: ['forecasting', 'accuracy-heatmap'] },
     { key: 'people', label: 'Active people', unit: 'people', value: people?.active ?? null, target: null, tone: null,
       trend: peopleTrend ? { ...peopleTrend, better: null } : null, trendBasis: 'vs 4 weeks ago',
-      sub: pubSched ? `${pubSched.stats?.people ?? '?'} on the published schedule${people?.unknown ? ` · change is approximate: ${people.unknown} people have no hire date` : ''}` : 'In this WFM group', go: ['workforce', 'employees'] },
+      sub: pubSched ? `${pubSched.stats?.people ?? '?'} on the published schedule${people?.unknown ? ` · change is approximate: ${people.unknown} people have no hire date` : ''}` : 'In this WFM group', line: pubSched ? `${pubSched.stats?.people ?? '?'} on the published schedule` : 'In this WFM group', go: ['workforce', 'employees'] },
   ];
 
   // ---- the intraday chart: what is required, what is scheduled, who is really on

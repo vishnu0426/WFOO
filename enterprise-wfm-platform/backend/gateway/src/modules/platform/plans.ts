@@ -12,6 +12,7 @@ import { bad, conflict, notFound, parse } from '../../http.ts';
 import { dropCache, redis } from '../../infra.ts';
 import type { AuditFn } from './settings.ts';
 import { BUILT_INS } from '../compliance/rules.ts';
+import { recordHistory, snapshot } from './licenceChanges.ts';
 
 export const ALL_MODULES = ['FORECASTING', 'SCHEDULING', 'INTRADAY', 'ADHERENCE', 'TIME_OFF', 'SHIFT_BIDDING', 'EMPLOYEE_SELF_SERVICE', 'REPORTING', 'AI_COPILOT'] as const;
 
@@ -79,19 +80,6 @@ export async function usageOf(tenantId: string, seats: number): Promise<Usage> {
             (SELECT count(*)::int FROM wfm.sites WHERE tenant_id = $1) AS sites,
             (SELECT count(*)::int FROM wfm.workspaces WHERE tenant_id = $1 AND status = 'ACTIVE') AS workspaces`, [tenantId]);
   return { seats, employees: r.employees, users: r.users, sites: r.sites, workspaces: r.workspaces };
-}
-
-/** Move a licence onto a plan: the plan's employee limit, other limits and modules replace the licence's, and any exceptions are cleared. Dates stay. */
-export async function applyPlanToLicence(licenceId: string, tenantId: string, plan: PlanRow): Promise<void> {
-  await raw(
-    `UPDATE wfm.licenses SET plan_tier = $2, max_users = $3, max_sites = $4, max_workspaces = $5, grace_period_days = $6, max_employees = $7, custom_terms = false, custom_reason = '', updated_at = now() WHERE id = $1`,
-    [licenceId, plan.code, plan.maxUsers, plan.maxSites, plan.maxWorkspaces, plan.gracePeriodDays, plan.seatsMax]);
-  for (const m of ALL_MODULES) {
-    await raw(
-      `INSERT INTO wfm.license_modules (license_id, tenant_id, module_code, enabled) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (license_id, module_code) DO UPDATE SET enabled = $4`, [licenceId, tenantId, m, plan.modules.includes(m)]);
-  }
-  await forget(tenantId);
 }
 
 export const addMonths = (from: Date, months: number): Date => { const d = new Date(from); d.setUTCMonth(d.getUTCMonth() + months); return d; };
@@ -217,6 +205,7 @@ export function plansRouter(audit: AuditFn, ipOf: (req: any) => string): Router 
     if (!plan) throw notFound('Plan');
     const todo = await outOfDate(code);
     for (const t of todo) {
+      const before = await snapshot(t.licenseId);
       await raw('UPDATE wfm.licenses SET max_employees = $6, max_users = $2, max_sites = $3, max_workspaces = $4, grace_period_days = $5, updated_at = now() WHERE id = $1', [t.licenseId, plan.maxUsers, plan.maxSites, plan.maxWorkspaces, plan.gracePeriodDays, plan.seatsMax]);
       for (const m of ALL_MODULES) {
         await raw(
@@ -224,6 +213,7 @@ export function plansRouter(audit: AuditFn, ipOf: (req: any) => string): Router 
            ON CONFLICT (license_id, module_code) DO UPDATE SET enabled = $4`, [t.licenseId, t.tenantId, m, plan.modules.includes(m)]);
       }
       await forget(t.tenantId);
+      await recordHistory(t.licenseId, before, 'PLAN_UPDATED', { kind: 'PROVIDER', name: who(req) }, 'The plan itself was changed');
       await audit({ adminId: req.platformAdmin!.id, adminEmail: who(req), action: 'APPLY_PLAN', targetEntityType: 'LICENSE', targetEntityId: t.licenseId, targetEntityName: t.tenantName, ipAddress: ipOf(req), userAgent: ua(req), details: { plan: code, from: t.current, to: t.next }, status: 'SUCCESS' });
     }
     res.json({ updated: todo.length });

@@ -20,13 +20,15 @@ export interface BalanceIn {
   /** Days used on or before the carry expiry date (only needed once that date has passed). */
   usedByExpiry?: number;
   adjusted?: number;
+  /** Days built up so far, when it is not simply the entitlement or its twelfths (a person who joined part way through the year). */
+  accrued?: number;
 }
 export interface BalanceOut {
   entitledDays: number; accruedDays: number; carriedOverDays: number; expiredDays: number; adjustedDays: number; usedDays: number; remainingDays: number; carryExpiresOn: string | null;
 }
 
 export function leaveBalance(b: BalanceIn): BalanceOut {
-  const accrued = b.mode === 'MONTHLY' ? r2((b.entitled * Math.min(12, Math.max(1, b.asOfMonth))) / 12) : b.entitled;
+  const accrued = b.accrued ?? (b.mode === 'MONTHLY' ? r2((b.entitled * Math.min(12, Math.max(1, b.asOfMonth))) / 12) : b.entitled);
   const carriedIn = Math.max(0, b.carriedIn);
   const passed = !!b.carryExpiry && !!b.asOf && b.asOf > b.carryExpiry;
   // used days eat the carried-in days first; whatever of them is still unused when the expiry date passes is gone
@@ -56,4 +58,52 @@ export function closeYear(c: CloseIn): CloseOut {
   const left = b.remainingDays;
   const carriedOut = Math.min(Math.max(0, c.cap), left);
   return { entitled: c.entitled, carriedIn: c.carriedIn, adjusted: c.adjusted, used: c.usedThisYear, expired: b.expiredDays, lapsed: r2(left - carriedOut), carriedOut: r2(carriedOut) };
+}
+
+// ---------------------------------------------------------------- the leave year itself
+// A leave year starts on a month-day ("04-01") and is named after the calendar year it starts in.
+
+export const yearStartDay = (year: number, start = '01-01') => `${year}-${start}`;
+const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+export const yearEndDay = (year: number, start = '01-01') => dayBefore(yearStartDay(year + 1, start));
+export const leaveYearOf = (day: string, start = '01-01') => Number(day.slice(0, 4)) - (day.slice(5, 10) < start ? 1 : 0);
+
+/** Which month of the leave year a day falls in, 1 to 12. */
+export function monthOfLeaveYear(day: string, start = '01-01'): number {
+  let m = (Number(day.slice(5, 7)) - Number(start.slice(0, 2)) + 12) % 12;
+  if (day.slice(8, 10) < start.slice(3, 5)) m = (m + 11) % 12;
+  return m + 1;
+}
+
+/** A month-day ("03-31") as a date inside a leave year, or null when none is set. */
+export function expiryInYear(year: number, monthDay: string | undefined | null, start = '01-01'): string | null {
+  const first = expiryDay(year, monthDay);
+  if (!first) return null;
+  return monthDay! < start ? `${year + 1}-${monthDay}` : first;
+}
+
+export interface ServiceBonus { type: string; afterYears: number; days: number }
+
+export interface EntitlementIn { base: number; type: string; year: number; start: string; hireDate: string | null; proRata: boolean; bonus: ServiceBonus[] }
+/**
+ * What a person is entitled to in one leave year: the allowance, plus the extra days of the highest length-of-service step reached by the first day of the year,
+ * cut down (to the nearest half day) for someone who joins part way through. `fullRate` is the yearly figure that monthly build-up works from.
+ */
+export function entitlementFor(e: EntitlementIn): { entitled: number; fullRate: number; joinMonth: number } {
+  const first = yearStartDay(e.year, e.start), last = yearEndDay(e.year, e.start);
+  let served = 0;
+  if (e.hireDate && e.hireDate <= first) served = Number(first.slice(0, 4)) - Number(e.hireDate.slice(0, 4)) - (first.slice(5) < e.hireDate.slice(5) ? 1 : 0);
+  const step = e.bonus.filter((b) => b.type === e.type && served >= b.afterYears).sort((a, b) => b.afterYears - a.afterYears)[0];
+  const fullRate = e.base + (step?.days ?? 0);
+  if (e.hireDate && e.hireDate > last) return { entitled: 0, fullRate, joinMonth: 13 };      // not yet employed in this leave year, pro-rata or not
+  if (!e.proRata || !e.hireDate || e.hireDate <= first) return { entitled: fullRate, fullRate, joinMonth: 1 };
+  const span = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+  return { entitled: Math.round((fullRate * span(e.hireDate, last) * 2) / span(first, last)) / 2, fullRate, joinMonth: monthOfLeaveYear(e.hireDate, e.start) };
+}
+
+/** Days built up by a month of the leave year. */
+export function accruedBy(en: { entitled: number; fullRate: number; joinMonth: number }, mode: AccrualMode, asOfMonth: number): number {
+  if (mode !== 'MONTHLY') return en.entitled;
+  const months = Math.max(0, Math.min(12, Math.max(1, asOfMonth)) - en.joinMonth + 1);
+  return Math.min(en.entitled, r2((en.fullRate * months) / 12));
 }

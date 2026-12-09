@@ -5,6 +5,7 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { LanguagesSettings } from './LanguagesSettings';
 
 import { t as tr } from './i18n';
+import { loc } from './i18n/locale';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 interface Field { key: string; label: string; secret?: boolean; required?: boolean; help?: string; placeholder?: string; options?: { value: string; label: string }[]; default?: string; advanced?: boolean; multiline?: boolean }
@@ -136,7 +137,7 @@ const EmailTab: React.FC<{ api: Api }> = ({ api }) => {
           </div>
           <Note m={testMsg} />
           {view.lastTest && (
-            <p className="text-[12px] text-[#737373]">{tr("s.SettingsPage.lastTest")}{' '}{new Date(view.lastTest.at).toLocaleString()}{' '}{tr("s.SettingsPage.toBy", { to: view.lastTest.to, by: view.lastTest.by })}{' '}{view.lastTest.ok ? tr("s.SettingsPage.itWasSent") : `It failed: ${view.lastTest.error || 'unknown reason'}`}
+            <p className="text-[12px] text-[#737373]">{tr("s.SettingsPage.lastTest")}{' '}{new Date(view.lastTest.at).toLocaleString(loc())}{' '}{tr("s.SettingsPage.toBy", { to: view.lastTest.to, by: view.lastTest.by })}{' '}{view.lastTest.ok ? tr("s.SettingsPage.itWasSent") : `It failed: ${view.lastTest.error || 'unknown reason'}`}
             </p>
           )}
         </div>
@@ -170,7 +171,7 @@ const SecurityTab: React.FC<{ api: Api; mfaEnabled: boolean; goAccount: () => vo
             <input id="sec-mfa" type="checkbox" checked={requireMfa} onChange={(e) => setRequireMfa(e.target.checked)} />
             <label htmlFor="sec-mfa" className="text-[13px] font-semibold text-[#171717]">{tr("s.SettingsPage.requireTwoFactorSignIn")}</label>
           </div>
-          <p className="text-[12px] text-[#737373] mt-1 ml-6">{tr("s.SettingsPage.anyoneWithoutItCanOnly")}{!mfaEnabled && <>{' '}{tr("s.SettingsPage.youHaveNotSetIt")}{' '}<button type="button" onClick={goAccount} className="text-[#2A7553] font-semibold hover:underline">{tr("s.SettingsPage.setItUpNow")}</button>{tr("s.SettingsPage.thenComeBackToSwitch")}</>}
+          <p className="text-[12px] text-[#737373] mt-1 ms-6">{tr("s.SettingsPage.anyoneWithoutItCanOnly")}{!mfaEnabled && <>{' '}{tr("s.SettingsPage.youHaveNotSetIt")}{' '}<button type="button" onClick={goAccount} className="text-[#2A7553] font-semibold hover:underline">{tr("s.SettingsPage.setItUpNow")}</button>{tr("s.SettingsPage.thenComeBackToSwitch")}</>}
           </p>
         </div>
         <div className="max-w-xs">

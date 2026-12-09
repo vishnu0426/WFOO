@@ -15,11 +15,12 @@ import { Metric } from '../wfm/app-shell';
 import { JobCard } from './JobCard';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Quality = 'SHORT' | 'BALANCED' | 'OVER' | 'NONE';
 const COLORS: Record<Quality, string> = { SHORT: '#C84A4A', BALANCED: '#2F7D5A', OVER: '#4F6F8F', NONE: '#D4D4CF' };
 const LABEL: Record<Quality, string> = { SHORT: 'Short', BALANCED: 'Balanced', OVER: 'Overstaffed', NONE: 'No target' };
 const quality = (w: PlanWeek): Quality => (w.coveragePercent === null || w.needSlots === 0 ? 'NONE' : w.coveragePercent < 95 ? 'SHORT' : w.overSlots / Math.max(1, w.needSlots) > 0.15 ? 'OVER' : 'BALANCED');
-const md = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en', { day: 'numeric', month: 'short' });
+const md = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString(loc('en'), { day: 'numeric', month: 'short' });
 const WEEKDAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 /** "Weeks run Sunday to Saturday (your pay week)." */
 const weekRule = (start?: number) => (start === undefined ? '' : `Weeks run ${WEEKDAY[start]} to ${WEEKDAY[(start + 6) % 7]} (your pay week).`);
@@ -89,7 +90,7 @@ export const YearPlanPanel: React.FC<{ versions: ScheduleVersion[]; version: Sch
             {/* the same tiles as the Forecast Dashboard */}
             <div className="grid grid-cols-2 divide-x divide-y rounded-lg border md:grid-cols-3 xl:grid-cols-5 xl:divide-y-0">
               <Metric label={tx("a.YearPlanPanel.forecastCovered")} value={`${dec(plan.data.summary.coverage, 1)}%`} hint={`${weeks.length} week${weeks.length === 1 ? '' : 's'}`} delta={plan.data.summary.coverage >= 95 ? 'On target' : plan.data.summary.coverage >= 85 ? 'A little short' : 'Short of the forecast'} tone={plan.data.summary.coverage >= 95 ? 'success' : plan.data.summary.coverage >= 85 ? 'warning' : 'critical'} />
-              <Metric label={tx("a.YearPlanPanel.shifts")} value={plan.data.summary.shifts.toLocaleString()} hint={`${plan.data.summary.people} people`} />
+              <Metric label={tx("a.YearPlanPanel.shifts")} value={plan.data.summary.shifts.toLocaleString(loc())} hint={`${plan.data.summary.people} people`} />
               <Metric label={tx("a.YearPlanPanel.liveLockedThrough")} value={<span className="text-[20px]">{lockedEnd ? dayYear(lockedEnd) : tx("a.YearPlanPanel.notPublished")}</span>} hint={plan.data.status === 'PUBLISHED' ? (plan.data.publishThrough ? tx("a.YearPlanPanel.weeksStillPlanned", { length: planned.length }) : tx("a.YearPlanPanel.wholeSchedule")) : 'draft'} />
               <Metric label={tx("a.YearPlanPanel.solvedWeeks")} value={weeks.filter((w) => w.shiftSource === 'SOLVED' || w.shiftSource === 'MIXED').length} hint={`${weeks.filter((w) => w.shiftSource === 'PATTERN').length} repeated`} />
               <Metric label={tx("a.YearPlanPanel.ruleViolations")} value={plan.data.summary.violations} hint={plan.data.summary.violations ? undefined : 'none'} delta={plan.data.summary.violations ? 'fix before publishing' : undefined} tone={plan.data.summary.violations ? 'critical' : undefined} />

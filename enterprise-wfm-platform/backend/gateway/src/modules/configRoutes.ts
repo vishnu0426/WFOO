@@ -29,6 +29,7 @@ const GroupBody = z.object({
   method: z.enum(['erlang_c', 'erlang_a']).optional(), patienceSec: z.number().int().min(10).max(3600).optional(),
   blended: z.boolean().optional(), model: z.enum(['auto', 'snaive', 'wavg', 'ets', 'gbm', 'combo', 'croston', 'sarima', 'arima', 'lstm', 'mstl']).optional(),
   fteHoursWeek: z.number().min(10).max(60).optional(),
+  channelTargets: z.record(z.enum(['VIDEO', 'CHAT', 'MESSAGING', 'SMS']), z.object({ answerSec: z.number().int().min(1).max(86400).optional(), serviceLevelGoal: z.number().min(1).max(99).optional() })).optional(),   // own answer-time target per live channel
   chatConcurrency: z.number().min(1).max(10).optional(),                // conversations one person holds at once in a new chat queue of this group
   messagingConcurrency: z.number().min(1).max(10).optional(),           // the same for a new messaging queue
   smsConcurrency: z.number().min(1).max(10).optional(),                 // ... a new SMS queue
@@ -52,14 +53,16 @@ const QueueBody = z.object({
   turnaroundHours: z.number().int().min(0).max(720).optional(),
   aliases: z.array(z.string().trim().min(1).max(80)).max(20).optional(),   // other names this queue has in the phone system or in files; an import row naming one lands here
   skillId: z.string().uuid().nullable().optional(),    // one skill, level 1: kept for older callers; `skills` is the full form
-  skills: z.array(z.object({ skillId: z.string().uuid(), minProficiency: z.number().int().min(1).max(5) })).max(5).optional(),   // everything this queue's contacts need, each at a minimum level; kinds of work with different needs are staffed need by need
+  skills: z.array(z.object({ skillId: z.string().uuid(), minProficiency: z.number().int().min(1).max(5) })).max(5).optional(),
+  skillMatch: z.enum(['ALL', 'ANY']).optional(),   // all of the skills below, or any one of them
+  // everything this queue's contacts need, each at a minimum level; kinds of work with different needs are staffed need by need
   volumeBasis: z.enum(['OFFERED', 'ANSWERED']).optional(),   // whether history volume counts every call that arrived, or only the answered ones (abandoned callers are then added back)
   shapeFromQueueId: z.string().uuid().nullable().optional(),   // a new queue borrows this queue's pattern through the day until it has enough history of its own
   abandonRepeatPct: z.number().int().min(0).max(100).optional(),   // share of abandoned callers who ring again, so are already counted
 });
 
 export const groupDto = (g: any, queues: any[], cats: { name: string; pct: number }[] = []) => ({
-  id: g.id, tenantId: g.tenantId, name: g.name, code: g.code, description: g.description, timezone: g.timezone, status: g.status, allocationEnabled: !!g.allocationEnabled, allocationAdjust: !!g.allocationAdjust, chatConcurrency: Number(g.chatConcurrency ?? 2), messagingConcurrency: Number(g.messagingConcurrency ?? 3), smsConcurrency: Number(g.smsConcurrency ?? 4), deferrableConcurrency: Number(g.deferrableConcurrency ?? 1), siteId: g.siteId ?? null, managerId: g.managerId ?? null, managerName: g.managerName ?? null, defaultRotationRef: g.defaultRotationRef ?? null,
+  id: g.id, tenantId: g.tenantId, name: g.name, code: g.code, description: g.description, timezone: g.timezone, status: g.status, channelTargets: g.channelTargets ?? {}, allocationEnabled: !!g.allocationEnabled, allocationAdjust: !!g.allocationAdjust, chatConcurrency: Number(g.chatConcurrency ?? 2), messagingConcurrency: Number(g.messagingConcurrency ?? 3), smsConcurrency: Number(g.smsConcurrency ?? 4), deferrableConcurrency: Number(g.deferrableConcurrency ?? 1), siteId: g.siteId ?? null, managerId: g.managerId ?? null, managerName: g.managerName ?? null, defaultRotationRef: g.defaultRotationRef ?? null,
   queueIds: queues.map((q) => q.id), queueNames: queues.map((q) => q.name), channels: [...new Set(queues.map((q) => q.channel))], agentCount: 0,
   serviceLevelGoal: Math.round(g.serviceLevel * 100), serviceLevelThresholdSec: g.answerSec, targetOccupancy: Math.round(g.occupancyCap * 100),
   shrinkagePercent: Math.round(g.shrinkage * 100), chatEfficiency: Number(g.chatEfficiency ?? 0.85), method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, payWeekStart: (g.payWeekStart ?? null) as number | null, weekendDays: Array.isArray(g.weekendDays) ? (g.weekendDays as unknown[]).map(Number).sort((a, c) => a - c) : null,
@@ -67,7 +70,7 @@ export const groupDto = (g: any, queues: any[], cats: { name: string; pct: numbe
   historyStaleDays: Number(g.historyStaleDays ?? 3), agentCostPerHour: g.agentCostPerHour == null ? null : Number(g.agentCostPerHour), createdAt: g.createdAt, updatedAt: g.updatedAt,
 });
 export const queueDto = (q: any) => ({
-  id: q.id, name: q.name, code: q.code, channel: q.channel, wfmGroupId: q.wfmGroupId, slaTargetSeconds: q.slaTargetSeconds, slaTargetPercent: q.slaTargetPercent,
+  id: q.id, name: q.name, code: q.code, channel: q.channel, skillMatch: q.skillMatch ?? 'ALL', wfmGroupId: q.wfmGroupId, slaTargetSeconds: q.slaTargetSeconds, slaTargetPercent: q.slaTargetPercent,
   ahtDefault: q.ahtDefault, concurrency: q.concurrency, openSlot: q.openSlot, closeSlot: q.closeSlot, turnaroundHours: q.turnaroundHours ?? null, skillId: q.skillId ?? null, skills: (q.skills ?? []) as { skillId: string; name: string; minProficiency: number }[],
   volumeBasis: q.volumeBasis ?? 'OFFERED', abandonRepeatPct: q.abandonRepeatPct ?? 0, shapeFromQueueId: q.shapeFromQueueId ?? null, aliases: (q.aliases ?? []) as string[],
 });
@@ -118,6 +121,7 @@ config.post('/groups', requires('config:write'), async (req, res) => {
         b.targetOccupancy ?? null, b.method ?? null, b.patienceSec ?? null, b.blended ?? null, b.model ?? null, b.fteHoursWeek ?? null, b.payWeekStart ?? null, b.siteId ?? null, b.managerId ?? null, b.defaultRotationRef ?? null, b.chatEfficiency ?? null, b.weekendDays ? [...b.weekendDays].sort((a, c) => a - c) : null]);
     if (b.allocationEnabled !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_enabled = $2 WHERE tenant_id = :t AND id = $1', [g!.id, b.allocationEnabled]);
     if (b.allocationAdjust !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_adjust = $2 WHERE tenant_id = :t AND id = $1', [g!.id, b.allocationAdjust]);
+    if (b.channelTargets !== undefined) await tx.exec('UPDATE wfm_groups SET channel_targets = $2 WHERE tenant_id = :t AND id = $1', [g!.id, JSON.stringify(b.channelTargets)]);
     if ([b.chatConcurrency, b.messagingConcurrency, b.smsConcurrency, b.deferrableConcurrency].some((v) => v !== undefined)) await tx.exec('UPDATE wfm_groups SET chat_concurrency = coalesce($2::numeric, chat_concurrency), messaging_concurrency = coalesce($3::numeric, messaging_concurrency), sms_concurrency = coalesce($4::numeric, sms_concurrency), deferrable_concurrency = coalesce($5::numeric, deferrable_concurrency) WHERE tenant_id = :t AND id = $1', [g!.id, b.chatConcurrency ?? null, b.messagingConcurrency ?? null, b.smsConcurrency ?? null, b.deferrableConcurrency ?? null]);
     const [dto] = await loadGroups(tx, g!.id);
     await audit(tx, p, req, { action: 'CREATE', entityType: 'WFM_GROUP', entityId: g!.id, entityName: b.name, after: dto, reason: b.reason });
@@ -155,6 +159,7 @@ config.put('/groups/:id', requires('config:write'), async (req, res) => {
         b.siteId !== undefined, b.siteId ?? null, b.managerId !== undefined, b.managerId ?? null, b.defaultRotationRef !== undefined, b.defaultRotationRef ?? null, b.chatEfficiency ?? null, b.historyStaleDays ?? null, b.agentCostPerHour !== undefined, b.agentCostPerHour ?? null, 'weekendDays' in b, b.weekendDays ? [...b.weekendDays].sort((a, c) => a - c) : null]);
     if (b.allocationEnabled !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_enabled = $2 WHERE tenant_id = :t AND id = $1', [id, b.allocationEnabled]);
     if (b.allocationAdjust !== undefined) await tx.exec('UPDATE wfm_groups SET allocation_adjust = $2 WHERE tenant_id = :t AND id = $1', [id, b.allocationAdjust]);
+    if (b.channelTargets !== undefined) await tx.exec('UPDATE wfm_groups SET channel_targets = $2 WHERE tenant_id = :t AND id = $1', [id, JSON.stringify(b.channelTargets)]);
     if ([b.chatConcurrency, b.messagingConcurrency, b.smsConcurrency, b.deferrableConcurrency].some((v) => v !== undefined)) await tx.exec('UPDATE wfm_groups SET chat_concurrency = coalesce($2::numeric, chat_concurrency), messaging_concurrency = coalesce($3::numeric, messaging_concurrency), sms_concurrency = coalesce($4::numeric, sms_concurrency), deferrable_concurrency = coalesce($5::numeric, deferrable_concurrency) WHERE tenant_id = :t AND id = $1', [id, b.chatConcurrency ?? null, b.messagingConcurrency ?? null, b.smsConcurrency ?? null, b.deferrableConcurrency ?? null]);
     const [after] = await loadGroups(tx, id);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'WFM_GROUP', entityId: id, entityName: after.name, before, after, reason: b.reason || undefined, diffSummary: moved.length ? `Changed ${moved.join(', ')}` : undefined });
@@ -320,6 +325,7 @@ config.post('/queues', requires('config:write'), async (req, res) => {
       [b.wfmGroupId ?? null, b.name.trim(), b.code ?? code(b.name), b.channel, b.ahtDefault ?? null, b.concurrency ?? null, defaultConcurrency(b.channel, grp),
         b.openSlot ?? null, b.closeSlot ?? null, b.slaTargetSeconds ?? null, b.slaTargetPercent ?? null, b.turnaroundHours ?? null, b.skillId ?? null, b.volumeBasis ?? null, b.abandonRepeatPct ?? null, aliases]);
     await setNeeds(tx, q!.id, needsOf(b));
+    if (b.skillMatch) await tx.exec('UPDATE queues SET skill_match = $2 WHERE tenant_id = :t AND id = $1', [q!.id, b.skillMatch]);
     await attachSkills(tx, [q]);
     await audit(tx, p, req, { action: 'CREATE', entityType: 'QUEUE', entityId: q!.id, entityName: b.name, after: queueDto(q) });
     return queueDto(q);
@@ -355,6 +361,7 @@ config.put('/queues/:id', requires('config:write'), async (req, res) => {
         b.slaTargetSeconds ?? null, b.slaTargetPercent ?? null, b.turnaroundHours ?? null, b.skillId !== undefined, b.skillId ?? null, b.volumeBasis ?? null, b.abandonRepeatPct ?? null, aliases,
         b.shapeFromQueueId !== undefined, b.shapeFromQueueId ?? null]);
     if (b.skills !== undefined || b.skillId !== undefined) await setNeeds(tx, id, needsOf(b));
+    if (b.skillMatch) await tx.exec('UPDATE queues SET skill_match = $2 WHERE tenant_id = :t AND id = $1', [id, b.skillMatch]);
     await attachSkills(tx, [q]);
     await audit(tx, p, req, { action: 'UPDATE', entityType: 'QUEUE', entityId: id, entityName: q!.name, before: queueDto(before), after: queueDto(q) });
     return queueDto(q);

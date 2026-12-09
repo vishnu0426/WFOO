@@ -3,7 +3,8 @@
  * All four are live against the gateway; the sidebar sub-menu and the tab switcher select the same tab.
  */
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useForecast } from '../../services/forecastStore';
 import { WfmGroupsPanel } from './WfmGroupsPanel';
 import { ActivitiesPanel } from './ActivitiesPanel';
 import { RtaMappingPanel } from './RtaMappingPanel';
@@ -37,10 +38,9 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 
 export const ConfigurationView: React.FC<ConfigurationViewProps> = ({ activeSubSection = 'wfm-groups' }) => {
-  const [tab, setTab] = useState<TabId>('wfm-groups');
-  useEffect(() => {
-    if (TABS.some((t) => t.id === activeSubSection)) setTab(activeSubSection as TabId);
-  }, [activeSubSection]);
+  const { go } = useForecast();
+  // the tab on screen is the one in the address: a tab click navigates like the sidebar does, so the highlight, refresh, links and Back all agree
+  const tab: TabId = TABS.some((t) => t.id === activeSubSection) ? (activeSubSection as TabId) : 'wfm-groups';
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#FFFFFF] p-6 space-y-6 select-none">
@@ -54,7 +54,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({ activeSubS
 
         <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]">
           {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`px-3 py-1.5 rounded font-semibold transition-colors ${tab === t.id ? 'bg-[#FFFFFF] text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>
+            <button key={t.id} onClick={() => go(t.id, 'configuration')} aria-current={tab === t.id ? 'page' : undefined} className={`px-3 py-1.5 rounded font-semibold transition-colors ${tab === t.id ? 'bg-[#FFFFFF] text-[#171717] shadow-xs' : 'text-[#6B6B6B]'}`}>
               {tx(t.label)}
             </button>
           ))}

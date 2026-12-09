@@ -9,3 +9,14 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+
+/* Dark mode: only when the page says so (the switch in Profile). The colours of each class are in themeOverrides.css. */
+:root[data-mode='dark'] { color-scheme: dark; }
+:root[data-mode='dark'] body { background-color: #121212; color: #e3e3e3; }
+:root[data-mode='dark'] input, :root[data-mode='dark'] select, :root[data-mode='dark'] textarea { background-color: #1a1a19; color: #e3e3e3; }
+
+/* release notes: Ocean blue, whatever the organisation's colour */
+.news-accent { color: #1d4ed8; }
+.news-card { border-inline-start: 3px solid #1d4ed8; }
+:root[data-mode='dark'] .news-accent { color: #93b4fd; }
+:root[data-mode='dark'] .news-card { border-inline-start-color: #93b4fd; }

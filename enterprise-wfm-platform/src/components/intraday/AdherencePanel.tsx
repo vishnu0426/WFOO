@@ -19,6 +19,7 @@ import { SubStatusCard } from './SubStatusCard';
 import { ActualCell, coveredBy, ExplainBox, hm, inText, isOut, minutesToStart, shiftStartText, REFRESH_OPTIONS, refreshLabel, RUN_COLOR, STATUS, useActivityLooks, useRefreshSetting, useTick } from './adherenceShared';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const NO_TEAM = '~none';
 const SCOPE_KEY = 'rta-scope';
 const LAYOUT_KEY = 'rta-layout';
@@ -137,10 +138,10 @@ export const AdherenceScreen: React.FC<{ groupId: string; day: string }> = ({ gr
         </div>
       )}
       <KpiRow>
-        <Kpi label={tx("a.AdherencePanel.adherenceToday")} value={s.dayPercent === null ? '–' : `${s.dayPercent}%`} sub={`Average across ${s.total.toLocaleString('en-US')} people${d.asOf ? `, as of ${d.asOf}` : ''}`} tone={pctTone(s.dayPercent)} />
-        <Kpi label={tx("a.AdherencePanel.inAdherence")} value={s.inAdherence.toLocaleString('en-US')} sub={`Grace period ${d.graceSeconds >= 60 ? `${Math.round(d.graceSeconds / 60)} min` : `${d.graceSeconds}s`}`} tone="good" />
-        <Kpi label={tx("a.AdherencePanel.outOfAdherence")} value={s.outOfAdherence.toLocaleString('en-US')} sub={s.unscheduled ? `${s.unscheduled.toLocaleString('en-US')} working unscheduled` : tx("a.AdherencePanel.longerThanTheGracePeriod")} tone={s.outOfAdherence ? 'bad' : 'good'} />
-        <Kpi label={tx("a.AdherencePanel.notCounted")} value={(s.unknown + s.ignored).toLocaleString('en-US')} sub={`${s.unknown.toLocaleString('en-US')} unknown state, ${s.ignored.toLocaleString('en-US')} ignored`} tone={s.unknown ? 'warn' : undefined} />
+        <Kpi label={tx("a.AdherencePanel.adherenceToday")} value={s.dayPercent === null ? '–' : `${s.dayPercent}%`} sub={`Average across ${s.total.toLocaleString(loc('en-US'))} people${d.asOf ? `, as of ${d.asOf}` : ''}`} tone={pctTone(s.dayPercent)} />
+        <Kpi label={tx("a.AdherencePanel.inAdherence")} value={s.inAdherence.toLocaleString(loc('en-US'))} sub={`Grace period ${d.graceSeconds >= 60 ? `${Math.round(d.graceSeconds / 60)} min` : `${d.graceSeconds}s`}`} tone="good" />
+        <Kpi label={tx("a.AdherencePanel.outOfAdherence")} value={s.outOfAdherence.toLocaleString(loc('en-US'))} sub={s.unscheduled ? `${s.unscheduled.toLocaleString(loc('en-US'))} working unscheduled` : tx("a.AdherencePanel.longerThanTheGracePeriod")} tone={s.outOfAdherence ? 'bad' : 'good'} />
+        <Kpi label={tx("a.AdherencePanel.notCounted")} value={(s.unknown + s.ignored).toLocaleString(loc('en-US'))} sub={`${s.unknown.toLocaleString(loc('en-US'))} unknown state, ${s.ignored.toLocaleString(loc('en-US'))} ignored`} tone={s.unknown ? 'warn' : undefined} />
       </KpiRow>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
@@ -186,8 +187,8 @@ export const AdherenceScreen: React.FC<{ groupId: string; day: string }> = ({ gr
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded border border-[#E5E5E0] bg-[#FAFAF8] p-0.5 text-[12px]">
-                <button onClick={() => setView('attention')} className={`px-3 py-1.5 rounded font-semibold ${view === 'attention' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{tx("a.AdherencePanel.needsAttention")}{attention.toLocaleString('en-US')})</button>
-                <button onClick={() => setView('everyone')} className={`px-3 py-1.5 rounded font-semibold ${view === 'everyone' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{tx("a.AdherencePanel.everyone2")}{s.total.toLocaleString('en-US')})</button>
+                <button onClick={() => setView('attention')} className={`px-3 py-1.5 rounded font-semibold ${view === 'attention' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{tx("a.AdherencePanel.needsAttention")}{attention.toLocaleString(loc('en-US'))})</button>
+                <button onClick={() => setView('everyone')} className={`px-3 py-1.5 rounded font-semibold ${view === 'everyone' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#737373]'}`}>{tx("a.AdherencePanel.everyone2")}{s.total.toLocaleString(loc('en-US'))})</button>
               </div>
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tx("a.AdherencePanel.searchNameOrNumber")} aria-label={tx("a.AdherencePanel.searchPeople")} className="!w-44" />
               {view === 'everyone' && <MultiSelect ariaLabel="Status" allLabel="All statuses" noun={['status', 'statuses']} value={status} onChange={setStatus} options={(Object.keys(STATUS) as AdherenceStatus[]).map((k) => ({ value: k, label: STATUS[k].label }))} />}
@@ -244,14 +245,14 @@ const TeamTiles: React.FC<{ teams: AdherenceTeam[]; selected: string[]; onToggle
               <div className="text-[12px] font-semibold truncate">{t.team ?? tx("a.AdherencePanel.noTeam")}</div>
               <div className="flex items-baseline justify-between mt-0.5">
                 <span className="text-[18px] font-bold font-mono tabular-nums" style={{ color }}>{t.dayPercent === null ? '–' : `${t.dayPercent}%`}</span>
-                <span className="text-[11px] text-[#6B6B6B]">{t.total.toLocaleString('en-US')}{t.outOfAdherence > 0 && <b className="text-[#BC3F3F]">{' '}{tx("a.AdherencePanel.out", { outOfAdherence: t.outOfAdherence })}</b>}</span>
+                <span className="text-[11px] text-[#6B6B6B]">{t.total.toLocaleString(loc('en-US'))}{t.outOfAdherence > 0 && <b className="text-[#BC3F3F]">{' '}{tx("a.AdherencePanel.out", { outOfAdherence: t.outOfAdherence })}</b>}</span>
               </div>
               <div className="h-1 rounded bg-[#EFEFEA] mt-1.5"><div className="h-1 rounded" style={{ width: `${Math.max(0, Math.min(100, t.dayPercent ?? 0))}%`, backgroundColor: color }} /></div>
             </button>
           );
         })}
       </div>
-      {teams.length > TEAM_TILES && <button className="text-[12px] underline text-[#525252]" onClick={() => setAll((a) => !a)}>{all ? tx("a.AdherencePanel.showFewerTeams") : `Show all ${teams.length.toLocaleString('en-US')} teams`}</button>}
+      {teams.length > TEAM_TILES && <button className="text-[12px] underline text-[#525252]" onClick={() => setAll((a) => !a)}>{all ? tx("a.AdherencePanel.showFewerTeams") : `Show all ${teams.length.toLocaleString(loc('en-US'))} teams`}</button>}
     </Card>
   );
 };
@@ -332,7 +333,7 @@ const TimelineView: React.FC<{ qsBase: string; resetKey: string; order: string; 
         <div className="flex items-center gap-3 text-[12px]">
           <Btn disabled={page === 0} onClick={() => setPage(page - 1)}>{tx("a.AdherencePanel.previous")}</Btn>
           <Btn disabled={(page + 1) * TL_PAGE >= total} onClick={() => setPage(page + 1)}>{tx("a.AdherencePanel.next")}</Btn>
-          <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.showing")}{' '}{(page * TL_PAGE + 1).toLocaleString('en-US')}–{Math.min(total, (page + 1) * TL_PAGE).toLocaleString('en-US')} of {total.toLocaleString('en-US')}</span>
+          <span className="text-[#6B6B6B]">{tx("a.AdherencePanel.showing")}{' '}{(page * TL_PAGE + 1).toLocaleString(loc('en-US'))}–{Math.min(total, (page + 1) * TL_PAGE).toLocaleString(loc('en-US'))} of {total.toLocaleString(loc('en-US'))}</span>
         </div>
       )}
     </div>
@@ -469,15 +470,15 @@ const HistoryCard: React.FC<{ groupId: string; scope: 'mine' | 'all'; teams: str
             h.series.length === 0 ? <Empty title={tx("a.AdherencePanel.noScoredTimeInThese")}>{tx("a.AdherencePanel.nobodyHadAPublishedShift")}</Empty> : (
               <>
                 <KpiRow>
-                  <Kpi label={tx("a.AdherencePanel.adherence")} value={label(h.overall.percent)} sub={`${h.overall.people.toLocaleString('en-US')} people over ${h.series.length} day${h.series.length === 1 ? '' : 's'}`} tone={pctTone(h.overall.percent)} />
-                  <Kpi label={tx("a.AdherencePanel.scheduledTime")} value={`${Math.round(h.overall.scheduledMin / 60).toLocaleString('en-US')} h`} sub={tx("a.AdherencePanel.countedInAdherence")} />
+                  <Kpi label={tx("a.AdherencePanel.adherence")} value={label(h.overall.percent)} sub={`${h.overall.people.toLocaleString(loc('en-US'))} people over ${h.series.length} day${h.series.length === 1 ? '' : 's'}`} tone={pctTone(h.overall.percent)} />
+                  <Kpi label={tx("a.AdherencePanel.scheduledTime")} value={`${Math.round(h.overall.scheduledMin / 60).toLocaleString(loc('en-US'))} h`} sub={tx("a.AdherencePanel.countedInAdherence")} />
                 </KpiRow>
                 {h.series.length > 1 && <LineChart height={190} xEvery={Math.max(1, Math.ceil(h.series.length / 10))} leftLabel="%" labels={h.series.map((x) => x.day.slice(5))} series={[{ name: 'Adherence %', color: CHART.success, kind: 'line', values: h.series.map((x) => x.percent) }]} />}
                 <Table head={[by === 'team' ? 'Team' : 'Person', by === 'agent' ? 'Team' : 'People', 'Scheduled (h)', 'Adherent (h)', 'Adherence']} right={[2, 3, 4]}>
                   {h.rows.map((r, i) => (
                     <tr key={`${r.employeeId ?? r.name}-${i}`}>
                       <td className="p-3 font-medium">{r.name || tx("a.AdherencePanel.noTeam")}{by === 'agent' && r.employeeNumber && <div className="text-[12px] font-normal text-[#6B6B6B]">{r.employeeNumber}</div>}</td>
-                      <td className="p-3">{by === 'agent' ? r.team ?? tx("a.AdherencePanel.noTeam") : r.people.toLocaleString('en-US')}</td>
+                      <td className="p-3">{by === 'agent' ? r.team ?? tx("a.AdherencePanel.noTeam") : r.people.toLocaleString(loc('en-US'))}</td>
                       <td className="p-3 text-end font-mono">{(r.scheduledMin / 60).toFixed(1)}</td>
                       <td className="p-3 text-end font-mono">{(r.adherentMin / 60).toFixed(1)}</td>
                       <td className={`p-3 text-end font-mono font-semibold ${r.percent !== null && r.percent < 80 ? 'text-[#BC3F3F]' : ''}`}>{label(r.percent)}</td>

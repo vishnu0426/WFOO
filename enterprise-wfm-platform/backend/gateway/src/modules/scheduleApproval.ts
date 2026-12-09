@@ -35,7 +35,7 @@ const uuid = z.string().uuid();
 
 /** The login accounts whose role is allowed to approve schedules. */
 async function approvers(tx: Tx): Promise<string[]> {
-  return (await tx.q<{ id: string }>(`SELECT u.id FROM users u WHERE u.tenant_id = :t AND u.status = 'ACTIVE' AND u.role IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'schedule:approve')`)).map((r) => r.id);
+  return (await tx.q<{ id: string }>(`SELECT u.id FROM users u WHERE u.tenant_id = :t AND u.status = 'ACTIVE' AND coalesce(u.custom_role, u.role) IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'schedule:approve')`)).map((r) => r.id);
 }
 
 async function loadDraft(tx: Tx, id: string): Promise<any> {

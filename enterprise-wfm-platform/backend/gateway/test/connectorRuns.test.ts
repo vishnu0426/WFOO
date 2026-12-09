@@ -12,8 +12,9 @@ import net from 'node:net';
 import pg from 'pg';
 import ssh2 from 'ssh2';
 import { feedState, openMinutesBetween, isOpenAt, slotAt } from '../src/modules/feedHealth.ts';
-import { checkDbValue, checkQuery, findRows, parseRemotePath, prepareQuery, pullSupport } from '../src/modules/integrations/pullRules.ts';
+import { checkDbValue, checkQuery, findRows, parseRemotePath, prepareQuery, pullSupport, volumeSwitches, prepareSqlServerQuery, prepareOracleQuery } from '../src/modules/integrations/pullRules.ts';
 import { presetById } from '../src/modules/integrations/presets.ts';
+import { readSqlServer, sqlServerConfig, readOracle, oracleConfig } from '../src/modules/integrations/dbPull.ts';
 import { firstRunAt, nextRunAfter } from '../src/modules/integrations/schedule.ts';
 
 describe('opening hours', () => {
@@ -71,6 +72,64 @@ describe('database query rules', () => {
   });
 });
 
+describe('SQL Server pull', () => {
+  const config = { host: 'db.example.com', database: 'acd', username: 'reader', password: 'p', query: 'WITH c AS (SELECT * FROM cdr WHERE d BETWEEN {from} AND {to}) SELECT * FROM c' };
+  const fake = (rows: any[]) => {
+    const seen: any[] = [];
+    return { seen, connect: async () => {}, read: async (text: string, params: any) => { seen.push({ text, params }); return { rows, columns: ['queue', 'day', 'time', 'volume'] }; }, end: async () => {} };
+  };
+  it('caps the rows, passes the days as parameters and refuses anything that writes', async () => {
+    const q = prepareSqlServerQuery(config.query, 20);
+    assert.match(q, /^SET ROWCOUNT 21;\nWITH c AS/); assert.match(q, /BETWEEN CAST\(@from AS date\) AND CAST\(@to AS date\)/);
+    for (const bad of ['SELECT * INTO copy FROM cdr', 'WITH x AS (SELECT 1 a) DELETE FROM x', 'SELECT 1; DROP TABLE cdr', 'EXEC sp_who']) assert.throws(() => prepareSqlServerQuery(bad), Error, bad);
+    assert.ok(prepareSqlServerQuery("SELECT [update], 'delete' FROM cdr"));
+    const db = fake([{ queue: 'a', day: '2026-12-07', time: '09:00', volume: 3 }]);
+    const r = await readSqlServer(config, '2026-12-06', '2026-12-07', 20, db);
+    assert.equal(r.rows.length, 1); assert.deepEqual(db.seen[0].params, { from: '2026-12-06', to: '2026-12-07' });
+  });
+  it('says plainly when day is not text, when too many rows come back, and for a named instance', async () => {
+    await assert.rejects(readSqlServer(config, 'a', 'b', 20, fake([{ day: new Date() }])), /must be text/);
+    await assert.rejects(readSqlServer(config, 'a', 'b', 1, fake([{}, {}])), /More than 1 rows/);
+    await assert.rejects(readSqlServer({ ...config, host: 'srv\\SQLEXPRESS' }, 'a', 'b', 20, fake([])), /named instance/);
+  });
+  it('encrypts and checks the certificate unless told not to', () => {
+    const safe = sqlServerConfig(config, 'db.example.com', '10.0.0.5');
+    assert.equal(safe.server, '10.0.0.5'); assert.equal(safe.port, 1433); assert.equal(safe.options.encrypt, true); assert.equal(safe.options.trustServerCertificate, false);
+    assert.equal((safe.options as any).serverName, 'db.example.com');
+    const open = sqlServerConfig({ ...config, ssl: 'off', tlsRejectUnauthorized: 'false', port: '1500' }, '10.0.0.5', '10.0.0.5');
+    assert.equal(open.options.encrypt, false); assert.equal(open.options.trustServerCertificate, true); assert.equal(open.port, 1500); assert.equal('serverName' in open.options, false);
+  });
+});
+
+describe('Oracle pull', () => {
+  const config = { host: 'db.example.com', database: 'ACDPRD', username: 'reader', password: 'p', query: 'SELECT * FROM cdr WHERE d BETWEEN {from} AND {to}' };
+  const fake = (rows: any[], columns = ['QUEUE', 'DAY', 'TIME', 'VOLUME', 'AHTSEC']) => {
+    const seen: any[] = [];
+    return { seen, connect: async () => {}, read: async (text: string, binds: any, maxRows: number) => { seen.push({ text, binds, maxRows }); return { rows, columns }; }, end: async () => {} };
+  };
+  it('binds only the days the query uses and refuses anything that writes', () => {
+    const q = prepareOracleQuery(config.query, '2026-12-06', '2026-12-07');
+    assert.match(q.text, /BETWEEN TO_DATE\(:wfm_from, 'YYYY-MM-DD'\) AND TO_DATE\(:wfm_to, 'YYYY-MM-DD'\)/);
+    assert.deepEqual(q.binds, { wfm_from: '2026-12-06', wfm_to: '2026-12-07' });
+    assert.deepEqual(prepareOracleQuery('SELECT "update" FROM cdr WHERE d >= {from}', 'a', 'b').binds, { wfm_from: 'a' });
+    for (const bad of ['BEGIN x; END', 'SELECT 1 FROM dual; DELETE FROM cdr', 'WITH x AS (SELECT 1 a FROM dual) UPDATE x SET a = 2']) assert.throws(() => prepareOracleQuery(bad, 'a', 'b'), Error, bad);
+  });
+  it('gives the capital column names Oracle returns their usual spelling', async () => {
+    const db = fake([{ QUEUE: 'a', DAY: '2026-12-07', TIME: '09:00', VOLUME: 3, AHTSEC: 200 }]);
+    const r = await readOracle(config, '2026-12-06', '2026-12-07', 20, db);
+    assert.deepEqual(r.rows[0], { queue: 'a', day: '2026-12-07', time: '09:00', volume: 3, ahtSec: 200 });
+    assert.deepEqual(r.columns, ['queue', 'day', 'time', 'volume', 'ahtSec']);
+    assert.equal(db.seen[0].maxRows, 21);
+    await assert.rejects(readOracle(config, 'a', 'b', 20, fake([{ DAY: new Date() }])), /must be text/);
+    await assert.rejects(readOracle(config, 'a', 'b', 1, fake([{}, {}])), /More than 1 rows/);
+    await assert.rejects(readOracle({ ...config, database: 'x/../y' }, 'a', 'b', 20, fake([])), /service name/);
+  });
+  it('connects to the checked address, and by name when encrypted', () => {
+    assert.equal(oracleConfig(config, 'db.example.com', '10.0.0.5').connectString, 'tcp://10.0.0.5:1521/ACDPRD');
+    assert.equal(oracleConfig({ ...config, ssl: 'require' }, 'db.example.com', '10.0.0.5').connectString, 'tcps://db.example.com:2484/ACDPRD');
+  });
+});
+
 describe('what the server can pull', () => {
   it('pulls a generic REST source and an SFTP folder the customer hosts', () => {
     assert.equal(pullSupport(presetById('GENERIC_ACD_API'), {}).canPull, true);
@@ -81,9 +140,17 @@ describe('what the server can pull', () => {
   it('says plainly when it cannot, and why', () => {
     const we = pullSupport(presetById('GENERIC_SFTP'), { direction: 'we_host' });
     assert.equal(we.canPull, false); assert.match(we.note, /do not host/);
-    const g = pullSupport(presetById('GENESYS_CLOUD'), {});
+    const g = pullSupport(presetById('NICE_CXONE'), {});
     assert.equal(g.canPull, false); assert.match(g.note, /not available yet/);
     assert.deepEqual(pullSupport(presetById('GENERIC_ACD_RELAY'), {}), { canPull: false, note: '' }, 'a pushed source needs no explanation');
+  });
+  it('gives call-volume sources their two switches, by how the rows arrive', () => {
+    const of = (id: string, row = {}) => volumeSwitches(presetById(id), {}, row);
+    for (const id of ['GENERIC_ACD_API', 'DATABASE_POSTGRES_PULL', 'GENESYS_CLOUD']) assert.equal(of(id)?.kind, 'pull', id);
+    assert.deepEqual(of('GENERIC_SFTP'), { kind: 'files', historyOn: true, todayOn: false }, 'files wait for review unless asked otherwise');
+    assert.deepEqual(of('GENERIC_ACD_RELAY'), { kind: 'push', historyOn: true, todayOn: true });
+    assert.deepEqual(of('GENERIC_DATABASE', { historyOn: false, todayOn: null }), { kind: 'push', historyOn: false, todayOn: true });
+    for (const id of ['GENESYS_CLOUD_AGENTS', 'GENERIC_HRMS_API', 'AGNOSHIN_NATS_CDR']) assert.equal(of(id), null, id);
   });
   it('finds the list of rows in the usual response shapes', () => {
     assert.deepEqual(findRows([{ a: 1 }]), [{ a: 1 }]);
@@ -156,6 +223,7 @@ describe('connector pulls and run history', { skip: !process.env.ADMIN_PASSWORD 
   const files = new Map<string, { data: Buffer; mtime: number }>();
   let sftp: ssh2.Server; let sftpPort = 0; let rest: http.Server; let restPort = 0;
   let restRows: any = [];
+  const restAsked: string[] = [];
   const db = () => new pg.Client({ connectionString: process.env.DATABASE_URL, options: '-c search_path=wfm,public' });
 
   const goodCsv = ['queue,date,interval,volume,aht', ...Array.from({ length: 12 }, (_, i) => `${queue},${today},${String(Math.floor(i * 15 / 60)).padStart(2, '0')}:${String(i * 15 % 60).padStart(2, '0')},10,300`)].join('\n');
@@ -177,6 +245,7 @@ describe('connector pulls and run history', { skip: !process.env.ADMIN_PASSWORD 
     restPort = await freePort();
     rest = http.createServer((req, res) => {
       if (req.headers.authorization !== 'Bearer rest-key-1') { res.statusCode = 401; return res.end('no'); }
+      restAsked.push(String(req.url));
       res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(restRows));
     });
     await new Promise<void>((ok) => rest.listen(restPort, '127.0.0.1', ok));
@@ -364,7 +433,130 @@ describe('connector pulls and run history', { skip: !process.env.ADMIN_PASSWORD 
     assert.equal(find('DATABASE', 'DATABASE_POSTGRES_PULL').canPull, true);
     assert.equal(find('DATABASE', 'GENERIC_DATABASE').canPull, false);
     assert.equal(find('SFTP', 'GENERIC_SFTP').canPull, true);
-    assert.equal(find('ACD', 'GENESYS_CLOUD').canPull, false);
+    assert.equal(find('ACD', 'GENESYS_CLOUD').canPull, true);
+    assert.equal(find('ACD', 'NICE_CXONE').canPull, false);
+  });
+
+  const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const stagedNamed = async (part: string) => (await call(admin, 'GET', '/data/imports')).json.filter((j: any) => j.fileName.includes(part));
+
+  it('loads REST history a week at a time for review, even from an API that ignores the dates', async () => {
+    const config = { apiKey: 'rest-key-1', baseUrl: `http://127.0.0.1:${restPort}`, volumeEndpoint: '/stats?from={from}&to={to}' };
+    assert.equal((await call(admin, 'PUT', `/integrations/${ctx.rest}`, { config })).status, 200);
+    restRows = [1, 10, 20, 100].map((n) => ({ queueId, day: ago(n), time: '11:00', offered: 40 + n }));   // the same answer whatever is asked
+    restAsked.length = 0;
+    const before = (await call(admin, 'GET', '/data/coverage')).json.find((x: any) => x.name === queue).intervals;
+    const r = await call(admin, 'POST', `/integrations/${ctx.rest}/run`, { mode: 'backfill', fromDay: ago(27) });
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.status, 'OK', r.text);
+    assert.match(r.json.message, /Loaded 3 rows from .* into 1 staged import for review/);
+    assert.equal(restAsked.length, 4, restAsked.join(' '));
+    assert.equal(restAsked[0], `/stats?from=${ago(27)}&to=${ago(21)}`); assert.equal(restAsked[3], `/stats?from=${ago(6)}&to=${ago(0)}`);
+    assert.equal((await call(admin, 'GET', '/data/coverage')).json.find((x: any) => x.name === queue).intervals, before, 'nothing live changed');
+    const [job] = await stagedNamed(`REST ${RUN}-history`);
+    assert.equal(job.status, 'READY'); assert.equal(job.validRecords + job.warningRecords, 3);
+    const h = (await call(admin, 'GET', `/integrations/${ctx.rest}/runs`)).json.runs[0];
+    assert.equal(h.kind, 'BACKFILL');
+
+    await call(admin, 'PUT', `/integrations/${ctx.rest}`, { config: { ...config, volumeEndpoint: '/stats' } });
+    const no = await call(admin, 'POST', `/integrations/${ctx.rest}/run`, { mode: 'backfill', fromDay: ago(27) });
+    assert.equal(no.json.status, 'FAILED'); assert.match(no.json.message, /\{from\} and \{to\}/);
+    assert.equal((await call(admin, 'PUT', `/integrations/${ctx.rest}`, { todayOn: false })).status, 400, 'a source we fetch is switched by its schedule');
+  });
+
+  it('refuses what is switched off for a source that sends to us', async () => {
+    const auth = { Authorization: `Bearer ${ctx.relay.apiKey}` };
+    const rows = [{ queueId, day: today, time: '10:15', volume: 5 }];
+    const live = () => call(null, 'POST', `/integrations/${ctx.relay.id}/live`, { rows }, auth);
+    const backfill = () => call(null, 'POST', `/integrations/${ctx.relay.id}/backfill`, { rows, through: today }, auth);
+    const off = await call(admin, 'PUT', `/integrations/${ctx.relay.id}`, { historyOn: false });
+    assert.deepEqual(off.json.switches, { kind: 'push', historyOn: false, todayOn: true });
+    const no = await backfill(); assert.equal(no.status, 409, no.text); assert.match(no.text, /Load past history/);
+    assert.equal((await live()).status, 200, 'today is still accepted');
+    await call(admin, 'PUT', `/integrations/${ctx.relay.id}`, { historyOn: true, todayOn: false });
+    const stop = await live(); assert.equal(stop.status, 409, stop.text);
+    assert.match((await call(admin, 'GET', `/integrations/${ctx.relay.id}`)).json.lastError, /Keep today up to date/);
+    assert.equal((await backfill()).status, 201);
+    await call(admin, 'PUT', `/integrations/${ctx.relay.id}`, { todayOn: true });
+    assert.equal((await live()).status, 200);
+  });
+
+  it('takes what the SQL Server reader sends, obeying the switches chosen when the source was created', async () => {
+    const reader = await import(new URL('../../../integrations/sqlserver-reader/lib.mjs', import.meta.url).href);
+    const c = await connector({ category: 'DATABASE', preset: 'GENERIC_DATABASE', name: `SQL relay ${RUN}`, config: {}, historyOn: false, todayOn: true });
+    assert.deepEqual(c.switches, { kind: 'push', historyOn: false, todayOn: true });
+    const post = async (path: string, body: unknown) => {
+      const r = await call(null, 'POST', `/integrations/${c.id}${path}`, body, { Authorization: `Bearer ${c.apiKey}` });
+      if (r.status >= 300) throw new Error(`${path} ${r.status} ${r.text}`);
+      return r.json;
+    };
+    // only the database is a stand-in; the second quarter hour had no answered call, so it has no handle time
+    const source = { query: async (_sql: string, p: { to: string }) => [{ queue, day: p.to, time: '13:00', volume: 9, ahtSec: 250, abandoned: 1 }, { queue, day: p.to, time: '13:15', volume: 2, ahtSec: null, abandoned: 2 }] };
+    const run = { db: source, post, sql: 'x', today, log: () => {} };
+    const sent = await reader.runToday(run);
+    assert.equal(sent.accepted, 2, JSON.stringify(sent));
+    const check = db(); await check.connect();
+    try {
+      const rows = (await check.query('SELECT slot, volume, aht_sec FROM interval_history WHERE queue_id = $1 AND day = $2 AND slot IN (52, 53) ORDER BY slot', [queueId, today])).rows;
+      assert.deepEqual(rows, [{ slot: 52, volume: 9, aht_sec: 250 }, { slot: 53, volume: 2, aht_sec: 300 }], 'a blank handle time takes the queue usual one');
+    } finally { await check.end(); }
+    await assert.rejects(reader.runHistory({ ...run, from: today }), /Load past history/);
+    assert.equal((await call(admin, 'PUT', `/integrations/${c.id}`, { historyOn: true })).status, 200);
+    const h = await reader.runHistory({ ...run, from: ago(10) });
+    assert.equal(h.parts, 1); assert.equal(h.staged, 4, JSON.stringify(h));
+  });
+
+  it('creates a SQL Server source, keeps its password out of sight and says why it cannot connect', async () => {
+    const c = await connector({ category: 'DATABASE', preset: 'DATABASE_SQLSERVER_PULL', name: `SQL direct ${RUN}`, config: { host: '127.0.0.1', port: String(await freePort()), database: 'acd', username: 'reader', password: 'secret-1', query: 'SELECT 1 AS volume' } });
+    assert.equal(c.canPull, true); assert.deepEqual(c.switches, { kind: 'pull', historyOn: true, todayOn: true }); assert.doesNotMatch(JSON.stringify(c.config), /secret-1/);
+    await activate(c.id);
+    const t = await call(admin, 'POST', `/integrations/${c.id}/test-pull`);
+    assert.equal(t.status, 400, t.text); assert.match(t.json.error.message, /Could not connect to 127\.0\.0\.1/);
+    const r = await call(admin, 'POST', `/integrations/${c.id}/run`, { mode: 'backfill' });
+    assert.equal(r.json.status, 'FAILED', r.text); assert.match(r.json.message, /Could not connect/);
+    assert.equal((await call(admin, 'GET', '/data/ingest/status')).json.connectors.find((x: any) => x.id === c.id).kind, 'DATABASE');
+  });
+
+  it('creates an Oracle source and says why it cannot connect', async () => {
+    const c = await connector({ category: 'DATABASE', preset: 'DATABASE_ORACLE_PULL', name: `Oracle direct ${RUN}`, config: { host: '127.0.0.1', port: String(await freePort()), database: 'ACDPRD', username: 'reader', password: 'secret-2', query: 'SELECT 1 AS volume FROM dual' } });
+    assert.equal(c.canPull, true); assert.deepEqual(c.switches, { kind: 'pull', historyOn: true, todayOn: true }); assert.doesNotMatch(JSON.stringify(c.config), /secret-2/);
+    await activate(c.id);
+    const t = await call(admin, 'POST', `/integrations/${c.id}/test-pull`);
+    assert.equal(t.status, 400, t.text); assert.match(t.json.error.message, /Could not connect to 127\.0\.0\.1/);
+  });
+
+  it('loads the history asked for at set-up once, when the source is first set to Active', async () => {
+    restRows = [3, 12].map((n) => ({ queue, day: ago(n), time: '15:00', volume: 7 + n }));   // standard names: no field mapping needed
+    const body = { category: 'ACD', preset: 'GENERIC_ACD_API', name: `Auto history ${RUN}`, config: { apiKey: 'rest-key-1', baseUrl: `http://127.0.0.1:${restPort}`, volumeEndpoint: '/auto?from={from}&to={to}' } };
+    assert.equal((await call(admin, 'POST', '/integrations', { ...body, historyFrom: ago(2000) })).status, 400, 'too far back');
+    assert.equal((await call(admin, 'POST', '/integrations', { category: 'DATABASE', preset: 'GENERIC_DATABASE', name: `No from ${RUN}`, config: {}, historyFrom: ago(14) })).status, 400, 'we cannot fetch from a source that sends');
+    restAsked.length = 0;
+    const c = await connector({ ...body, historyFrom: ago(14) });
+    assert.equal(c.historyPending, true);
+    assert.equal(restAsked.length, 0, 'nothing is read before the source is Active');
+    const on = await call(admin, 'PUT', `/integrations/${c.id}`, { status: 'ACTIVE' });
+    assert.equal(on.json.historyPending, false, on.text);
+    for (let i = 0; i < 50 && !(await stagedNamed(`Auto history ${RUN}`)).length; i++) await new Promise((ok) => setTimeout(ok, 200));
+    assert.equal((await stagedNamed(`Auto history ${RUN}`)).length, 1, 'staged for review');
+    await new Promise((ok) => setTimeout(ok, 500));
+    const asked = restAsked.length;
+    await call(admin, 'PUT', `/integrations/${c.id}`, { status: 'PAUSED' }); await call(admin, 'PUT', `/integrations/${c.id}`, { status: 'ACTIVE' });
+    await new Promise((ok) => setTimeout(ok, 800));
+    assert.equal(restAsked.length, asked, 'switching it on again does not load it twice');
+  });
+
+  it('saves today\'s file straight in and leaves older files unread when the switches say so', async () => {
+    files.set('older.csv', { data: Buffer.from(`queue,date,interval,volume,aht\n${queue},${ago(30)},09:00,8,300\n${queue},${ago(30)},09:15,9,300`), mtime: 1_760_001_000 });
+    const c = await connector({ category: 'SFTP', preset: 'GENERIC_SFTP', name: `Switch files ${RUN}`, config: sftpConfig() });
+    await activate(c.id, { historyOn: false, todayOn: true });
+    const r = await call(admin, 'POST', `/integrations/${c.id}/run`);
+    assert.equal(r.status, 200, r.text);
+    assert.match(r.json.message, /Saved 1 file of today's figures/); assert.match(r.json.message, /Left 1 file of older days unread/); assert.doesNotMatch(r.json.message, /Staged/);
+    assert.equal((await stagedNamed('older.csv')).length, 0);
+    assert.ok((await call(admin, 'GET', '/data/coverage')).json.find((x: any) => x.name === queue).intervals >= 13, 'today\'s rows are live');
+    assert.equal((await call(admin, 'PUT', `/integrations/${c.id}`, { historyOn: true })).status, 200);
+    const again = await call(admin, 'POST', `/integrations/${c.id}/run`);
+    assert.match(again.json.message, /Staged 1 file/, again.text);
+    assert.equal((await stagedNamed('older.csv'))[0].status, 'READY', 'older days still wait for review');
   });
 });
 

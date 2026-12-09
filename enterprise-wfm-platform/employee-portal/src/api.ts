@@ -10,7 +10,7 @@ const BASE = '/api/v1';
 
 export type SessionUser = { id: string; userName: string; username: string; email: string | null; role: string; tenantId: string; tenantName: string; employeeId: string | null };
 export type Tenant = { id: string; name: string; code: string; timezone: string; currency: string };
-export type Session = { user: SessionUser; tenant: Tenant; permissions: string[]; /** signed in with a temporary password: only choosing a new one is allowed */ mustChangePassword?: boolean };
+export type Session = { user: SessionUser; tenant: Tenant; permissions: string[]; /** signed in with a temporary password: only choosing a new one is allowed */ mustChangePassword?: boolean; /** the organisation requires two-step sign-in and it is not set up: only that is open */ mfaSetupRequired?: boolean };
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 /** Keep a token on its own for a moment, so the next call can ask who it belongs to (single sign-on return). */
@@ -34,6 +34,10 @@ async function fail(res: Response): Promise<never> {
   if (e?.code === 'PASSWORD_CHANGE_REQUIRED') {            // a saved session from before the temporary-password rule: go to the password screen
     const s = getStoredSession();
     if (s && !s.mustChangePassword) { localStorage.setItem(SESSION_KEY, JSON.stringify({ ...s, mustChangePassword: true })); location.reload(); }
+  }
+  if (e?.code === 'MFA_SETUP_REQUIRED') {
+    const s = getStoredSession();
+    if (s && !s.mfaSetupRequired) { localStorage.setItem(SESSION_KEY, JSON.stringify({ ...s, mfaSetupRequired: true })); location.reload(); }
   }
   throw new ApiError(message, res.status, e?.code);
 }

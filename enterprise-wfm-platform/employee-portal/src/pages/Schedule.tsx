@@ -2,21 +2,22 @@
  * Schedule Timeline uses), matching how Calabrio and most shift-scheduling products show "my schedule". */
 import React, { useEffect, useState } from 'react';
 import { DaySummary, Profile, RequestPrefill } from '../types';
-import { useLoad, Card, Busy, Banner, Btn, Modal, Pill, hm, dayLabel, todayIso, addDays, contrastText } from '../ui';
+import { useLoad, Card, Busy, Banner, Btn, Modal, Pill, hm, dayLabel, todayIso, nowIso, addDays, contrastText } from '../ui';
 import { YourClock } from '../YourClock';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 /** First day of the pay week `iso` falls in. weekStart: Monday 0 ... Sunday 6, the day this person's pay week begins on. */
 const weekFloor = (iso: string, weekStart: number) => { const d = new Date(`${iso}T00:00:00Z`); const dow = (d.getUTCDay() + 6) % 7; return addDays(iso, -((dow - weekStart + 7) % 7)); };
-const weekday = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' });
+const weekday = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-US'), { weekday: 'short' });
 const dayNum = (iso: string) => new Date(`${iso}T00:00:00`).getDate();
-const fullDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+const fullDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-US'), { weekday: 'long', month: 'long', day: 'numeric' });
 const titleCase = (s: string) => s[0] + s.slice(1).toLowerCase();
 const monthOf = (iso: string) => iso.slice(0, 7);
 const startOfMonth = (iso: string) => `${monthOf(iso)}-01`;
 const addMonths = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
 const endOfMonth = (iso: string) => addDays(addMonths(startOfMonth(iso), 1), -1);
-const monthLabel = (iso: string) => new Date(`${startOfMonth(iso)}T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+const monthLabel = (iso: string) => new Date(`${startOfMonth(iso)}T00:00:00`).toLocaleDateString(loc('en-US'), { month: 'long', year: 'numeric' });
 const toMinutes = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 
 /** % elapsed through a shift right now, or null if it isn't currently running. Minutes are measured from the shift's
@@ -113,7 +114,13 @@ const MonthCell: React.FC<{ d: DaySummary; isToday: boolean; inMonth: boolean; o
   </button>
 );
 
-const DayDetail: React.FC<{ d: DaySummary; onClose: () => void; onRequestAction: (p: RequestPrefill) => void }> = ({ d, onClose, onRequestAction }) => (
+const DayDetail: React.FC<{ d: DaySummary; onClose: () => void; onRequestAction: (p: RequestPrefill) => void }> = ({ d, onClose, onRequestAction }) => {
+  // only what the server would accept: no swap once the shift has started, and after the day has gone only sick leave
+  const past = d.day < todayIso();
+  const canSwap = !!d.shift && !d.swap && !past && `${d.day}T${hm(d.shift.startTime)}` > nowIso();
+  const canAskOff = !d.timeOff && !past;
+  const canRecordSick = !d.timeOff && past && !!d.shift;
+  return (
   <Modal title={fullDate(d.day)} onClose={onClose}>
     <div className="space-y-4">
       {d.timeOff ? (
@@ -146,19 +153,23 @@ const DayDetail: React.FC<{ d: DaySummary; onClose: () => void; onRequestAction:
         <div className="text-[13px] text-[#6B6B6B] py-1">{d.published ? tr("p.Schedule.restDayNothingScheduled") : tr("p.Schedule.scheduleNotPublishedYetFor")}</div>
       )}
 
-      {(d.shift || !d.timeOff) && (
+      {(canSwap || canAskOff || canRecordSick) && (
         <div className="flex flex-col gap-2 pt-3 border-t border-[#E5E5E0]">
-          {d.shift && !d.swap && (
+          {canSwap && (
             <Btn variant="primary" onClick={() => { onRequestAction({ tab: 'swaps', shiftId: d.shift!.id }); onClose(); }}>{tr("p.Schedule.swapOrGiveAwayThis")}</Btn>
           )}
-          {!d.timeOff && (
+          {canAskOff && (
             <Btn onClick={() => { onRequestAction({ tab: 'timeoff', date: d.day }); onClose(); }}>{tr("p.Schedule.requestTimeOffForThis")}</Btn>
+          )}
+          {canRecordSick && (
+            <Btn onClick={() => { onRequestAction({ tab: 'timeoff', date: d.day, sick: true }); onClose(); }}>{tr("p.Schedule.recordSickLeave")}</Btn>
           )}
         </div>
       )}
     </div>
   </Modal>
-);
+  );
+};
 
 export const Schedule: React.FC<{ onRequestAction: (p: RequestPrefill) => void }> = ({ onRequestAction }) => {
   const [view, setView] = useState<'week' | 'month' | 'list'>('week');
@@ -173,7 +184,7 @@ export const Schedule: React.FC<{ onRequestAction: (p: RequestPrefill) => void }
   const sunday = addDays(monday, 6);
   const gridStart = view === 'week' ? monday : mondayOf(startOfMonth(anchor));
   const gridEnd = view === 'week' ? sunday : addDays(mondayOf(endOfMonth(anchor)), 6);
-  const { data, error, loading } = useLoad<{ days: DaySummary[] }>(`/me/schedule?from=${gridStart}&to=${gridEnd}`, [gridStart, gridEnd]);
+  const { data, error, loading } = useLoad<{ days: DaySummary[]}>(`/me/schedule?from=${gridStart}&to=${gridEnd}`, [gridStart, gridEnd]);
 
   const isCurrentPeriod = view === 'week' ? monday === mondayOf(todayIso()) : monthOf(anchor) === monthOf(todayIso());
   const inMonthDays = (data?.days ?? []).filter((d) => view === 'week' || monthOf(d.day) === monthOf(anchor));

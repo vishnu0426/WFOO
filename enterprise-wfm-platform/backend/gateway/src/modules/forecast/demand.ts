@@ -12,4 +12,4 @@ export function demandVolume(volume: number, abandoned: number, basis: VolumeBas
 }
 
 /** The same sum in SQL, for `interval_history h` joined to `queues q`. */
-export const DEMAND_SQL = `(h.volume + CASE WHEN q.volume_basis = 'ANSWERED' THEN round(h.abandoned * (100 - q.abandon_repeat_pct) / 100.0)::int ELSE 0 END)`;
+export const DEMAND_SQL = `(h.volume + CASE WHEN q.volume_basis = 'ANSWERED' THEN round(coalesce(h.abandoned, 0) * (100 - q.abandon_repeat_pct) / 100.0)::int ELSE 0 END)`;

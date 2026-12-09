@@ -1,4 +1,5 @@
 import { metricsText, requestFinished, requestStarted, sizing } from './metrics.ts';
+import { startLicenceChanges, stopLicenceChanges } from './modules/platform/licenceChanges.ts';
 import { installLogging, newTrace, runWithTrace } from './observe.ts';
 
 installLogging();            // LOG_FORMAT=json: one JSON object per log line
@@ -19,6 +20,8 @@ import { authenticate } from './auth.ts';
 import { HttpError, errorHandler } from './http.ts';
 import { authed, publicAuth } from './modules/authRoutes.ts';
 import { passwordResetPublic } from './modules/passwordReset.ts';
+import { releasePublic, releaseRoutes } from './modules/releases.ts';
+import { loadReleaseFiles } from './modules/releaseFiles.ts';
 import { platform as platformRoutes } from './modules/platform/routes.ts';
 import { organization as organizationRoutes, workspaces as workspaceRoutes } from './modules/workspaceRoutes.ts';
 import { config as configRoutes } from './modules/configRoutes.ts';
@@ -37,7 +40,7 @@ import { poolingRoutes, rollupRoutes, sitesRoutes } from './modules/sites.ts';
 import { bidsAdmin, bidsMe, startBidTicker } from './modules/bids/routes.ts';
 import { teamToday } from './modules/teamToday.ts';
 import { approvalsMe } from './modules/approvalsMe.ts';
-import { leaveAdmin } from './modules/leaveLedger.ts';
+import { leaveAdmin, startLeaveAutoClose } from './modules/leaveLedger.ts';
 import { offersAdmin, offersMe, offerPolicyRoutes, startOfferTicker } from './modules/offers/routes.ts';
 import { intraday } from './modules/intradayRoutes.ts';
 import { overview } from './modules/overviewToday.ts';
@@ -45,6 +48,7 @@ import { glance } from './modules/employeeGlance.ts';
 import './modules/intradayGapRoutes.ts';   // adds the gap-fix routes to the intraday router
 import { rotations } from './modules/rotations.ts';
 import { attendance } from './modules/attendance.ts';
+import { attendanceDisputesAdmin, myAttendance } from './modules/attendanceDisputes.ts';
 import { attendanceDigest, startAttendanceDigest } from './modules/attendanceDigest.ts';
 import { integrationsAdmin, integrationsPublic } from './modules/integrations/routes.ts';
 import { startAllSubscriptions, stopAllSubscriptions } from './modules/integrations/natsSubscriber.ts';
@@ -65,7 +69,7 @@ import { developer, startWebhooks, stopWebhooks } from './modules/developer.ts';
 import { hr, startHrSync, stopHrSync } from './modules/hrSync.ts';
 import { plan as capacityPlan } from './modules/capacityPlanRoutes.ts';
 import { leavePlan, leaveBidsSelf } from './modules/leavePlanRoutes.ts';
-import { adhoc, warehouse } from './modules/reportRoutes2.ts';
+import { adhoc, warehouse, odata } from './modules/reportRoutes2.ts';
 import { assistant } from './modules/assistantRoutes.ts';
 import { ssoPublic, ssoAdmin } from './modules/sso.ts';
 import { scim } from './modules/scim.ts';
@@ -114,6 +118,7 @@ await autosizeDatabasePool(pool, config.dbPoolExplicit);
   if (config.role !== 'web' && heapMb < 3000 && ramMb > 8000) console.warn(`[autosize] this process may use ${heapMb} MB of heap on a machine with ${ramMb} MB; builds for tens of thousands of people need more. Start it with NODE_OPTIONS=--max-old-space-size=${Math.round(ramMb * 0.6)}`);
 }
 await untilReady('the database', () => withStartupLock(() => bootstrapIfEmpty()));
+await loadReleaseFiles().catch((e) => console.error('[releases]', e.message));   // release notes that came with this version become drafts
 // secrets saved as plain text by an older version, or under a previous key, are moved under the current key; this never stops start-up
 encryptExisting().then((n) => { const t = Object.values(n).reduce((a, b) => a + b, 0); if (t) console.log(`[secrets] encrypted ${t} stored secret${t === 1 ? '' : 's'} under the current key`, n); }).catch((e) => console.error('[secrets]', e.message));
 startEngineDiscovery();
@@ -167,9 +172,12 @@ api.use('/platform', platformRoutes);          // platform / super admin routes 
 api.use(i18nRoutes);                       // the language catalogues the apps download (no sign-in: the sign-in screen needs them)
 api.use(publicAuth);                       // sign-in is the only unauthenticated route
 api.use(passwordResetPublic);              // and the forgotten-password code (email or SMS), which is part of signing in
+api.use(releasePublic);                    // the PDF, logo and unsubscribe links inside release emails (signed, no sign-in)
 api.use('/auth/sso', ssoPublic);            // sign in through the organisation's identity provider
 api.use('/integrations', integrationsPublic); // connector-key/webhook-signed ingest: a relay script or a vendor webhook, no user session
+api.use('/odata', odata);                  // read-only data feed for Power BI and Excel: signs in with an API key itself
 api.use(authenticate);
+api.use(releaseRoutes);                    // "What's new": published release notes and what this person has seen
 api.use(authed);                           // me, logout, users, RBAC matrix
 api.use(mfaRoutes);                       // two-step sign-in for the people of an organisation
 api.use(themeRoutes);                     // organisation appearance: /theme
@@ -191,6 +199,7 @@ api.use('/me/bids', bidsMe);                 // shift bidding, the person's side
 api.use('/me/offers', offersMe);             // voluntary time off and overtime offers, the person's side
 api.use('/me/swaps', swapsMe);               // shift swaps and the giveaway board, the person's side
 api.use('/me/leave-bids', leaveBidsSelf); // a person's own bids (before /me so the longer path is matched first)
+api.use('/me', myAttendance);              // the signed-in person's own attendance and disputes
 api.use('/me', selfServiceRoutes);           // the signed-in person's own schedule, requests and inbox
 api.use('/self-service/offer-policy', offerPolicyRoutes);   // how offers are ordered
 api.use('/self-service', leaveAdmin);          // closing a leave year, and adjusting a person's days by hand
@@ -230,6 +239,7 @@ api.use('/channels', channels);            // email and SMS: settings, alert rul
 api.use('/reports', reports);              // reports to run now or on a timetable, sent by email
 api.use('/security', security);          // proof that stored secrets are encrypted, and re-encryption under a new key
 api.use('/payroll', payroll);              // pay periods turned into pay codes, approved and exported
+api.use('/attendance', attendanceDisputesAdmin);   // one person's month, and disputes about attendance
 api.use('/attendance', attendanceDigest);   // the daily note about attendance problems nobody has excused
 api.use('/attendance', attendance);        // time punches and the payroll export
 api.use('/integrations', integrationsAdmin); // connector CRUD, mapping, entity matching (the ingest half is mounted above, before auth)
@@ -251,13 +261,13 @@ await consume('ingest-worker', 'wfm.*.ingest.interval', async (payload, tokens) 
     await recordFeedRejection(tenantId, 'NATS', msg).catch(() => {});
     throw new Error(`ingest payload rejected: ${msg}`);
   }
-  await ingestLive(tenantId, parsed.data.rows, { source: 'NATS' });
+  await ingestLive(tenantId, parsed.data.rows, { source: 'NATS', timeZone: parsed.data.timeZone });
 });
 
-server.listen(config.port, () => { console.log(`[gateway] http://localhost:${config.port}  (health: /health, api: /api/v1)`); if (config.role === 'web') { console.log('[gateway] role web: background jobs run in the jobs process'); return; } startOfferTicker(); startApprovalTicker(); startAttendanceDigest(); startBidTicker(); startLearningTicker(); startForecastRefresh(); startScheduleWorker(); startWebhooks().catch((e) => console.error('[webhooks]', e.message)); startHrSync(); startChannelSender(); startReportTimer(); startConnectorScheduler(); startAdherenceWatch(); });
+server.listen(config.port, () => { console.log(`[gateway] http://localhost:${config.port}  (health: /health, api: /api/v1)`); if (config.role === 'web') { console.log('[gateway] role web: background jobs run in the jobs process'); return; } startOfferTicker(); startApprovalTicker(); startAttendanceDigest(); startBidTicker(); startLearningTicker(); startForecastRefresh(); startScheduleWorker(); startWebhooks().catch((e) => console.error('[webhooks]', e.message)); startHrSync(); startChannelSender(); startReportTimer(); startConnectorScheduler(); startAdherenceWatch(); startLeaveAutoClose(); startLicenceChanges(); });
 
 let stopping = false;
-const shutdown = async (why = 'shutdown') => { if (stopping) return; stopping = true; console.log(`[gateway] shutting down (${why})`); setTimeout(() => { console.error('[gateway] shutdown took over 15 s; exiting'); process.exit(1); }, 15000).unref(); stopScheduleWorker(); stopWebhooks(); stopHrSync(); stopChannelSender(); stopReportTimer(); stopConnectorScheduler(); stopAdherenceWatch(); server.close(); await stopAllSubscriptions(); await closeAll(); await pool.end(); process.exit(0); };
+const shutdown = async (why = 'shutdown') => { if (stopping) return; stopping = true; console.log(`[gateway] shutting down (${why})`); setTimeout(() => { console.error('[gateway] shutdown took over 15 s; exiting'); process.exit(1); }, 15000).unref(); stopScheduleWorker(); stopWebhooks(); stopHrSync(); stopChannelSender(); stopReportTimer(); stopConnectorScheduler(); stopAdherenceWatch(); stopLicenceChanges(); server.close(); await stopAllSubscriptions(); await closeAll(); await pool.end(); process.exit(0); };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) process.on(sig, () => { void shutdown(sig); });   // SIGHUP / SIGBREAK: a closed terminal window or Ctrl+Break on Windows
 // Whatever ends the process leaves one line saying so, with the memory it held. A kill the system does not announce (out of memory, End Task) cannot be logged,
 // but the missing "exited" line next to a high heap figure in the line above points at it.

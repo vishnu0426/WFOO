@@ -19,14 +19,14 @@ import { defaultZone } from '../../../services/timeZones';
 import { t as tr } from '../../../i18n';
 export type GroupFormValues = {
   name: string; description: string; siteId: string | null; managerId: string | null; timezone: string; defaultRotationRef: string | null; serviceLevelGoal: number; serviceLevelThresholdSec: number; targetOccupancy: number;
-  shrinkagePercent: number; chatEfficiency: number; method: 'erlang_c' | 'erlang_a'; patienceSec: number; blended: boolean; model: string; fteHoursWeek: number; payWeekStart: number | null; weekendDays: number[] | null; allocationEnabled: boolean; allocationAdjust: boolean; chatConcurrency: number; messagingConcurrency: number; smsConcurrency: number; deferrableConcurrency: number;
+  shrinkagePercent: number; chatEfficiency: number; method: 'erlang_c' | 'erlang_a'; patienceSec: number; blended: boolean; model: string; fteHoursWeek: number; payWeekStart: number | null; weekendDays: number[] | null; allocationEnabled: boolean; allocationAdjust: boolean; chatConcurrency: number; messagingConcurrency: number; smsConcurrency: number; deferrableConcurrency: number; channelTargets: Record<string, { answerSec?: number; serviceLevelGoal?: number }>;
 };
 export const DEFAULTS: GroupFormValues = {
-  name: '', description: '', siteId: null, managerId: null, timezone: 'UTC', defaultRotationRef: null, serviceLevelGoal: 80, serviceLevelThresholdSec: 20, targetOccupancy: 85, shrinkagePercent: 30, chatEfficiency: 0.85, method: 'erlang_c', patienceSec: 120, blended: false, model: 'auto', fteHoursWeek: 40, payWeekStart: null, weekendDays: null, allocationEnabled: false, allocationAdjust: false, chatConcurrency: 2, messagingConcurrency: 3, smsConcurrency: 4, deferrableConcurrency: 1,
+  name: '', description: '', siteId: null, managerId: null, timezone: 'UTC', defaultRotationRef: null, serviceLevelGoal: 80, serviceLevelThresholdSec: 20, targetOccupancy: 85, shrinkagePercent: 30, chatEfficiency: 0.85, method: 'erlang_c', patienceSec: 120, blended: false, model: 'auto', fteHoursWeek: 40, payWeekStart: null, weekendDays: null, allocationEnabled: false, allocationAdjust: false, chatConcurrency: 2, messagingConcurrency: 3, smsConcurrency: 4, deferrableConcurrency: 1, channelTargets: {},
 };
 export const valuesOf = (g: GroupDto): GroupFormValues => ({
   name: g.name, description: g.description ?? '', siteId: g.siteId ?? null, managerId: g.managerId ?? null, timezone: g.timezone, defaultRotationRef: g.defaultRotationRef ?? null, serviceLevelGoal: g.serviceLevelGoal, serviceLevelThresholdSec: g.serviceLevelThresholdSec, targetOccupancy: g.targetOccupancy,
-  shrinkagePercent: g.shrinkagePercent, chatEfficiency: g.chatEfficiency ?? 0.85, method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, payWeekStart: g.payWeekStart ?? null, weekendDays: g.weekendDays ?? null, allocationEnabled: !!g.allocationEnabled, allocationAdjust: !!g.allocationAdjust, chatConcurrency: g.chatConcurrency ?? 2, messagingConcurrency: g.messagingConcurrency ?? 3, smsConcurrency: g.smsConcurrency ?? 4, deferrableConcurrency: g.deferrableConcurrency ?? 1,
+  shrinkagePercent: g.shrinkagePercent, chatEfficiency: g.chatEfficiency ?? 0.85, method: g.method, patienceSec: g.patienceSec, blended: g.blended, model: g.model, fteHoursWeek: g.fteHoursWeek, payWeekStart: g.payWeekStart ?? null, weekendDays: g.weekendDays ?? null, allocationEnabled: !!g.allocationEnabled, allocationAdjust: !!g.allocationAdjust, chatConcurrency: g.chatConcurrency ?? 2, messagingConcurrency: g.messagingConcurrency ?? 3, smsConcurrency: g.smsConcurrency ?? 4, deferrableConcurrency: g.deferrableConcurrency ?? 1, channelTargets: g.channelTargets ?? {},
 });
 
 /** Plain-language names of the staffing and pay settings this edit moves. */
@@ -172,6 +172,25 @@ export const GroupForm: React.FC<{
             <Field label={tr("a.GroupForm.occupancyCap")} hint={tr("a.GroupForm.mostTimeAgentsShouldBe")}><Input type="number" min={31} max={100} value={f.targetOccupancy} onChange={num('targetOccupancy')} /></Field>
             <Field label={tr("a.GroupForm.shrinkage")} hint={tr("a.GroupForm.breaksTrainingAbsence")}><Input type="number" min={0} max={90} value={f.shrinkagePercent} onChange={num('shrinkagePercent')} /></Field>
             <Field label={tr("a.GroupForm.chatEfficiency")} hint={tr("a.GroupForm.howWellAgentsHandleChats")}><Input type="number" min={0.3} max={1} step={0.01} value={f.chatEfficiency} onChange={num('chatEfficiency')} /></Field>
+          </div>
+          <div className="mt-4">
+            <div className="text-[13px] font-semibold">Other targets for some channels</div>
+            <p className="text-[12px] text-[#6B6B6B] mb-2">Leave a box empty to use the target above.</p>
+            <div className="space-y-2">{([['VIDEO', 'Video'], ['CHAT', 'Chat'], ['MESSAGING', 'Messaging'], ['SMS', 'SMS']] as const).map(([c, label]) => {
+              const cur = f.channelTargets[c] ?? {};
+              const change = (k: 'answerSec' | 'serviceLevelGoal', v: string) => {
+                const next = { ...cur, [k]: v === '' ? undefined : Number(v) }, all = { ...f.channelTargets, [c]: next };
+                if (next.answerSec === undefined && next.serviceLevelGoal === undefined) delete all[c];
+                set('channelTargets', all);
+              };
+              return (
+                <div key={c} className="grid grid-cols-[120px_160px_200px] items-center gap-3 text-[13px]">
+                  <span>{label}</span>
+                  <Input type="number" min={1} max={99} aria-label={`${label} service level goal`} placeholder="Goal %" value={cur.serviceLevelGoal ?? ''} onChange={(e) => change('serviceLevelGoal', e.target.value)} />
+                  <Input type="number" min={1} max={86400} aria-label={`${label} answer within seconds`} placeholder="Answer within (seconds)" value={cur.answerSec ?? ''} onChange={(e) => change('answerSec', e.target.value)} />
+                </div>
+              );
+            })}</div>
           </div>
         </Section>
 

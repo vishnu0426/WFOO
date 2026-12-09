@@ -4,6 +4,7 @@
  * shrinkage / paid treatment for itself, the way the market WFM products let a business unit tailor a shared list.
  * No activities are pre-loaded; "Add a standard set" is an opt-in shortcut.
  */
+import { orgToday } from '../../services/orgDay';
 import { LoadFailed, Waiting } from '../common/loading';
 import React, { useMemo, useState } from 'react';
 import { ColDef, ICellRendererParams } from 'ag-grid-community';
@@ -53,7 +54,7 @@ const planRows = (items: CopyItem[]) => items.map((i) => [i.name, i.code, STATE_
 /** What would happen to each activity, from a preview of a copy or an import. Can be taken out as a CSV or a printable page (save it as PDF) so someone else can review it before it is applied. */
 const PlanTable: React.FC<{ items: CopyItem[]; where: string; title: string; lines: string[]; fileBase: string }> = ({ items, where, title, lines, fileBase }) => {
   const { setNotice } = useForecast();
-  const day = new Date().toISOString().slice(0, 10);
+  const day = orgToday();
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-end gap-3 text-[12px] print:hidden">

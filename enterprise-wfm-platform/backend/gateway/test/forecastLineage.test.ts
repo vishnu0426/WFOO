@@ -127,3 +127,15 @@ describe('clearing out a forecast', () => {
     assert.deepEqual(deletable([v({ id: 'z', seq: 1, status: 'PUBLISHED' })]), []);
   });
 });
+
+it('what needs a person: ended, ending soon, nothing live, waiting; a healthy forecast is quiet', async () => {
+  const { attentionOf, groupFamilies, rowActions, sortFamilies } = await import('../../../src/services/forecastLineage.ts');
+  const mk = (id: string, group: string, status: any, toDay: string, publishedAt: string | null = null) => ({ id, seq: 1, wfmGroupId: group, name: id, kind: 'SHORT' as const, status, parentVersionId: null, fromDay: '2026-11-01', toDay, createdAt: '2026-11-01', submittedAt: null, approvedAt: null, publishedAt });
+  const fams = groupFamilies([mk('a', 'healthy', 'PUBLISHED', '2026-12-31'), mk('b', 'soon', 'PUBLISHED', '2026-12-06'), mk('c', 'over', 'PUBLISHED', '2026-12-01'), mk('d', 'none', 'SUBMITTED', '2026-12-31'), mk('e', 'gone', 'ARCHIVED', '2026-12-31')], { groupName: (g) => g });
+  const of = (g: string) => attentionOf(fams.find((f) => f.groupId === g)!, '2026-12-03').map((a) => a.code);
+  assert.deepEqual(of('healthy'), []); assert.deepEqual(of('soon'), ['ENDING']); assert.deepEqual(of('over'), ['ENDED']); assert.deepEqual(of('none'), ['NOTHING_LIVE', 'WAITING']); assert.deepEqual(of('gone'), []);
+  assert.deepEqual(sortFamilies(fams, 'ending', { today: '2026-12-03', name: (f) => f.groupId }).map((f) => f.groupId).slice(0, 3), ['over', 'soon', 'healthy']);
+  const can = () => true;
+  assert.ok(rowActions('ARCHIVED', can, { comparable: false, everLive: false }).includes('unarchive'));
+  assert.ok(!rowActions('ARCHIVED', can, { comparable: false, everLive: true }).includes('unarchive'), 'a version that was live is history');
+});

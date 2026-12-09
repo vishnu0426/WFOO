@@ -6,6 +6,7 @@ import { Notification, RequestPrefill } from '../types';
 import { Banner, Btn, Busy } from '../ui';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 export type InboxTarget = { tab: 'schedule' } | { tab: 'approvals' } | { tab: 'requests'; prefill: RequestPrefill };
 
 const PAGE = 40;
@@ -32,7 +33,7 @@ export function targetOf(n: Notification): InboxTarget | null {
 
 const dayText = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' as const }) });
+  return d.toLocaleDateString(loc('en-GB'), { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' as const }) });
 };
 /** Dates inside a message read "Tue 17 Nov", not 2026-11-17. */
 export const friendly = (s: string) => s.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m) => dayText(m));
@@ -43,10 +44,10 @@ export function when(iso: string, now = new Date()): string {
   if (mins < 1) return 'Just now';
   if (mins < 60) return `${mins} min ago`;
   const days = Math.round((startOfDay(now) - startOfDay(t)) / 86400000);
-  const clock = t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const clock = t.toLocaleTimeString(loc('en-GB'), { hour: '2-digit', minute: '2-digit' });
   if (days === 0) return `${Math.floor(mins / 60)} h ago`;
   if (days === 1) return `Yesterday, ${clock}`;
-  return `${t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(t.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' as const }) })}, ${clock}`;
+  return `${t.toLocaleDateString(loc('en-GB'), { day: 'numeric', month: 'short', ...(t.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' as const }) })}, ${clock}`;
 }
 export function group(iso: string, now = new Date()): 'Today' | 'Yesterday' | 'Earlier' {
   const days = Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86400000);
@@ -134,7 +135,7 @@ export const Inbox: React.FC<{ onUnread?: (n: number) => void; onOpen?: (t: Inbo
                     <span className="flex-1 min-w-0">
                       <span className="flex items-start justify-between gap-3">
                         <span className={`text-[13px] ${n.read ? 'font-medium text-[#525252]' : 'font-semibold text-[#171717]'}`}>{friendly(n.title)}</span>
-                        <span className="text-[11px] text-[#6B6B6B] shrink-0 whitespace-nowrap" title={new Date(n.createdAt).toLocaleString('en-GB')}>{when(n.createdAt, now)}</span>
+                        <span className="text-[11px] text-[#6B6B6B] shrink-0 whitespace-nowrap" title={new Date(n.createdAt).toLocaleString(loc('en-GB'))}>{when(n.createdAt, now)}</span>
                       </span>
                       {n.body && <span className="block text-[12px] text-[#6B6B6B] mt-0.5">{friendly(n.body)}</span>}
                     </span>

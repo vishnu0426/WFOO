@@ -2,11 +2,12 @@
  * Rules behind the Staffing (capacity) page, with no React and no browser so they are tested on their own: how the people needed are built up from the workload (workload, then the
  * service-level buffer, then shrinkage), how that compares with who there is (over, short or about right), and the sentences that say so.
  */
+import { loc } from '../i18n/locale';
 export type GapState = 'OVER' | 'SHORT' | 'BALANCED';
 export interface Gap { state: GapState; /** people there are minus people needed (positive: over) */ gapFte: number; /** the gap as a share of the need, in percent */ pct: number; label: string }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const whole = (n: number) => Math.round(Math.abs(n)).toLocaleString('en');
+const whole = (n: number) => Math.round(Math.abs(n)).toLocaleString(loc('en'));
 /** Within 5% of the need (and at least one person) counts as about right: a plan is never exact. */
 export function gapOf(need: number, have: number): Gap {
   const gap = have - need, within = Math.max(1, need * 0.05);

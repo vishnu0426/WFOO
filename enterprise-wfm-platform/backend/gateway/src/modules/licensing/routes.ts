@@ -5,6 +5,7 @@ import { me, requires } from '../../auth.ts';
 import { parse, bad, conflict } from '../../http.ts';
 import { getTenantLicenseUsage } from './service.ts';
 import { ALL_MODULES, getPlan, listPlans, whyNotFit } from '../platform/plans.ts';
+import { cancelScheduled, planMove, snapshot } from '../platform/licenceChanges.ts';
 import { notifyPlatformAdmins } from '../platform/settings.ts';
 
 export const license = Router();
@@ -50,14 +51,23 @@ license.get('/plans', requires('users:read'), async (req, res) => {
   const usage = { seats: report.license.maxEmployees, employees: report.capacity.employees.current, users: report.capacity.users.current, sites: report.capacity.sites.current, workspaces: report.capacity.workspaces.current };
   const current = String((report.license as any).planTier ?? '');
   const plans = (await listPlans()).filter((x) => x.status === 'ACTIVE' || x.code === current);
+  const licence = (await snapshot((report.license as any).id))!;
   res.json({
     current,
     usage,
+    scheduled: licence.pendingPlan ? { planCode: licence.pendingPlan, from: licence.pendingFrom } : null,
     pending: pending ? { id: pending.id, planCode: pending.requestedPlan ?? pending.requested_plan, createdAt: pending.createdAt ?? pending.created_at } : null,
-    plans: plans.map((x) => ({
-      code: x.code, name: x.name, description: x.description, isCustom: x.isCustom, current: x.code === current,
-      seatsMin: x.seatsMin, seatsMax: x.seatsMax, maxUsers: x.maxUsers, maxSites: x.maxSites, maxWorkspaces: x.maxWorkspaces, modules: x.modules,
-      problems: x.code === current ? [] : whyNotFit(x, usage),
+    // for another plan the numbers include the customer's own extras, which stay with them
+    plans: await Promise.all(plans.map(async (x) => {
+      const move = x.code === current || x.isCustom ? null : await planMove(licence, x);
+      // for the plan they are on, what their licence actually holds today
+      const shown = x.code === current ? { seatsMax: licence.maxEmployees, maxUsers: licence.maxUsers, maxSites: licence.maxSites, maxWorkspaces: licence.maxWorkspaces, modules: licence.modules } : move?.effective ?? x;
+      return {
+        code: x.code, name: x.name, description: x.description, isCustom: x.isCustom, current: x.code === current,
+        seatsMin: x.seatsMin, seatsMax: shown.seatsMax, maxUsers: shown.maxUsers, maxSites: shown.maxSites, maxWorkspaces: shown.maxWorkspaces, modules: shown.modules,
+        keeps: move?.keptText ?? '', startsOn: move?.from ?? null,
+        problems: x.code === current ? [] : whyNotFit(move?.effective ?? x, usage),
+      };
     })),
   });
 });
@@ -71,7 +81,9 @@ license.post('/plan-change', requires('users:write'), async (req, res) => {
   const row = await withTenant(p.tenantId, async (tx) => {
     const report = await getTenantLicenseUsage(tx, p.tenantId);
     if (String((report.license as any).planTier) === plan.code) throw bad('You are already on this plan.');
-    const problems = whyNotFit(plan, { seats: report.license.maxEmployees, employees: report.capacity.employees.current, users: report.capacity.users.current, sites: report.capacity.sites.current, workspaces: report.capacity.workspaces.current });
+    const licence = (await snapshot((report.license as any).id))!;
+    if (licence.pendingPlan === plan.code) throw bad('A move to this plan is already scheduled.');
+    const problems = whyNotFit(plan.isCustom ? plan : (await planMove(licence, plan)).effective, { seats: report.license.maxEmployees, employees: report.capacity.employees.current, users: report.capacity.users.current, sites: report.capacity.sites.current, workspaces: report.capacity.workspaces.current });
     if (problems.length) throw bad(problems.join(' '));
     if (await tx.one(`SELECT 1 FROM wfm.license_capacity_requests WHERE tenant_id = :t AND resource_type = 'PLAN' AND status = 'PENDING'`)) throw conflict('A plan change is already waiting for approval.');
     return tx.one<any>(
@@ -83,6 +95,23 @@ license.post('/plan-change', requires('users:write'), async (req, res) => {
   const [org] = await raw<any>('SELECT name FROM wfm.tenants WHERE id = $1', [p.tenantId]);
   void notifyPlatformAdmins(`Plan change request from ${org?.name ?? 'a customer'}`, `${org?.name ?? 'A customer'} asked to move to the ${plan.name} plan.${b.note ? `\n\nTheir note: ${b.note}` : ''}\n\nReview it under Licensing in the Super Admin portal.`);
   res.status(201).json(row);
+});
+
+/** Every change to this licence, newest first. Our own staff are not named to the customer. */
+license.get('/history', requires('users:read'), async (req, res) => {
+  const p = me(req);
+  const rows = await withTenant(p.tenantId, (tx) => tx.q<any>(
+    `SELECT id, changed_at, action, from_plan, to_plan, after_terms, actor_kind, CASE WHEN actor_kind = 'CUSTOMER' THEN actor_name ELSE '' END AS actor_name, note
+     FROM wfm.license_history WHERE tenant_id = :t ORDER BY changed_at DESC LIMIT 100`));
+  res.json(rows);
+});
+
+/** Call off a plan change that has not started yet. */
+license.delete('/scheduled-change', requires('users:write'), async (req, res) => {
+  const p = me(req);
+  const [lic] = await raw<any>('SELECT id FROM wfm.licenses WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 1', [p.tenantId]);
+  if (!lic || !(await cancelScheduled(lic.id, { kind: 'CUSTOMER', name: p.name }))) throw bad('There is no scheduled change to cancel.');
+  res.json({ ok: true });
 });
 
 license.post('/requests', requires('users:write'), async (req, res) => {

@@ -140,3 +140,69 @@ def test_the_engine_refuses_nonsense():
     req = tval.good()
     req.weekend_months.add().weekends.add().days.append(req.days + 5)
     tval.refused(req, "weekend")
+
+
+# ---- longer than a week: solved a week at a time, which cannot see the month on its own
+
+def by_month(days, first_dow, need, split=None, **kw):
+    """A request of `days` days whose weekends are given as one month, or as two months split at day `split`."""
+    req = request(days=days, need=0, first_dow=first_dow, **kw)
+    del req.weekend_months[:]
+    wk = weekends(days, first_dow)
+    months = [wk] if split is None else [[w for w in wk if w[-1] < split], [w for w in wk if w[0] >= split]]
+    for part in months:
+        add_month(req, part[0][0], part[-1][-1], part)
+    for e in req.employees:
+        e.weekend_need.extend([min(need, len(part)) for part in months])
+    req.time_limit_sec = 20
+    return req, months
+
+
+def short_people(req, months, res):
+    worked = {}
+    for a in res.assignments:
+        worked.setdefault(a.employee, set()).add(a.day)
+    out = []
+    for e in req.employees:
+        for part, need in zip(months, e.weekend_need):
+            if sum(1 for w in part if not any(d in worked.get(e.id, set()) for d in w)) < need:
+                out.append(e.id)
+    return out
+
+
+@pytest.mark.parametrize("days,first_dow,need,split", [
+    (28, 0, 1, None), (28, 0, 2, None), (28, 0, 3, None), (28, 0, 4, None),
+    (56, 0, 2, 28), (56, 0, 3, 28),
+    (28, 6, 2, None), (29, 6, 3, None),          # a Sunday pay week: every weekend is cut across two weekly pieces
+    (30, 5, 3, None),                            # the period opens on a weekend
+])
+def test_a_period_solved_week_by_week_keeps_the_monthly_rule(days, first_dow, need, split):
+    req, months = by_month(days, first_dow, need, split, n_emp=10)
+    res = scheduling.solve_period(req)
+    assert res.status in ("OPTIMAL", "FEASIBLE"), res.status
+    assert res.assignments
+    assert short_people(req, months, res) == []
+    assert not any(f.code == "WEEKENDS_OFF" for f in res.verdict.findings)
+
+
+def test_the_weekends_are_shared_out_not_all_taken_at_once():
+    req, months = by_month(28, 0, 2, n_emp=12)
+    kept = scheduling.choose_weekends_off(req)
+    off = [sum(1 for days in kept.values() if w[0] in days) for w in months[0]]
+    assert sum(off) == 24
+    assert max(off) - min(off) <= 3, off        # demand differs a little between weekends; nobody-works and everybody-works weekends do not happen
+
+
+def test_a_weekend_nobody_could_work_anyway_counts_towards_the_rule():
+    req, months = by_month(28, 0, 2, n_emp=3)
+    first = months[0][0]
+    keep = [o for o in req.options if o.day not in first]
+    del req.options[:]
+    req.options.extend(keep)
+    kept = scheduling.choose_weekends_off(req)
+    assert all(len(days) == len(first) for days in kept.values()), kept     # one more each, not two
+
+
+def test_nothing_is_chosen_when_nobody_has_the_rule():
+    assert scheduling.choose_weekends_off(request(need=0)) == {}
+

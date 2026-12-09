@@ -64,7 +64,7 @@ export const Combobox: React.FC<{
     <>
       <button ref={trigger} id={id} type="button" disabled={disabled} aria-label={`${ariaLabel}: ${labelFor(groups, value) || placeholder}`} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
-        className={`flex w-full items-center justify-between gap-2 rounded border bg-white p-2 text-left text-[13px] text-[#171717] disabled:bg-[#FAFAF8] disabled:text-[#6B6B6B] ${open ? 'border-[#171717]' : 'border-[#E5E5E0] hover:border-[#C9C9C2]'} ${className}`}>
+        className={`flex w-full items-center justify-between gap-2 rounded border bg-white p-2 text-start text-[13px] text-[#171717] disabled:bg-[#FAFAF8] disabled:text-[#6B6B6B] ${open ? 'border-[#171717]' : 'border-[#E5E5E0] hover:border-[#C9C9C2]'} ${className}`}>
         <span className="truncate">{value ? labelFor(groups, value) : <span className="text-[#6B6B6B]">{placeholder}</span>}</span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-[#6B6B6B] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>

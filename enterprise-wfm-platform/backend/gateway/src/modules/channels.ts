@@ -19,6 +19,7 @@ import { normaliseSettings, type Email, type Settings, type Sms, emailPlanFor, e
 import { notify } from '../notify.ts';
 import { lockFields, openFields } from '../secrets.ts';
 import { usableChannels } from './passwordResetLogic.ts';
+import { platformEmailOn } from './platform/settings.ts';
 
 export const channels = Router();
 const uuid = z.string().uuid();
@@ -60,7 +61,7 @@ const SettingsBody = z.object({
 });
 
 channels.get('/providers', requires('users:read'), (_req, res) => { res.json({ email: emailProviders(), sms: smsProviders() }); });
-channels.get('/settings', requires('users:read'), async (req, res) => { res.json(view(await loadSettings(me(req).tenantId))); });
+channels.get('/settings', requires('users:read'), async (req, res) => { res.json({ ...view(await loadSettings(me(req).tenantId)), platformEmail: await platformEmailOn() }); });
 
 /** Keep a saved secret when the box was left empty and the provider did not change; drop everything the provider does not use. */
 export function mergeValues(info: ProviderInfo, incoming: Values, before: { provider: string; values: Values }): Values {
@@ -88,11 +89,11 @@ channels.put('/settings', requires('users:write'), async (req, res) => {
   await checkSide('sms', si, smsValues, b.sms.enabled);
   if (b.email.enabled && !b.email.from) throw bad('Say which address the email comes from.');
   const next: Settings = { email: { enabled: b.email.enabled, provider: b.email.provider, from: b.email.from, values: emailValues }, sms: { enabled: b.sms.enabled, provider: b.sms.provider, values: smsValues }, defaults: b.defaults, passwordReset: b.passwordReset ?? cur.passwordReset ?? 'OFF' };
-  if (next.passwordReset !== 'OFF' && !usableChannels(next.passwordReset!, next.email.enabled, next.sms.enabled).length) throw bad(`Password reset by ${next.passwordReset === 'EMAIL' ? 'email' : next.passwordReset === 'SMS' ? 'SMS' : 'email or SMS'} needs that channel switched on and set up first.`);
+  if (next.passwordReset !== 'OFF' && !usableChannels(next.passwordReset!, await platformEmailOn(), next.sms.enabled).length) throw bad(`Password reset by ${next.passwordReset === 'EMAIL' ? 'email' : next.passwordReset === 'SMS' ? 'SMS' : 'email or SMS'} needs that channel switched on and set up first.`);
   const locked = { email: { ...next.email, values: lockFields(next.email.values, secretKeys(ei)) }, sms: { ...next.sms, values: lockFields(next.sms.values, secretKeys(si)) } };
   await raw('UPDATE channel_settings SET email = $2, sms = $3, defaults = $4, password_reset = $5, updated_at = now() WHERE org_id = $1', [p.tenantId, JSON.stringify(locked.email), JSON.stringify(locked.sms), JSON.stringify(next.defaults), next.passwordReset]);
   await withTenant(p.tenantId, (tx) => audit(tx, p, req, { action: 'UPDATE', entityType: 'CHANNELS', entityId: 'channels', entityName: 'Email and SMS settings', after: { email: { enabled: next.email.enabled, provider: next.email.provider, from: next.email.from }, sms: { enabled: next.sms.enabled, provider: next.sms.provider }, defaults: next.defaults, passwordReset: next.passwordReset } }));
-  res.json(view(next));
+  res.json({ ...view(next), platformEmail: await platformEmailOn() });
 });
 
 // ---------------------------------------------------------------- sending
@@ -110,7 +111,7 @@ function transportFor(o: SmtpOptions) {
 }
 
 const MAX_ATTACHMENT = 5_000_000;
-interface Msg { channel: 'EMAIL' | 'SMS'; to: string; subject: string; body: string; attachment?: Attachment | Attachment[] | null }
+interface Msg { channel: 'EMAIL' | 'SMS'; to: string; subject: string; body: string; /** a designed version of the same email */ html?: string; attachment?: Attachment | Attachment[] | null }
 /** Send one message. Never throws: every failure, including a provider answering nonsense, comes back as a plain reason. */
 export async function deliver(_orgId: string, s: Settings, m: Msg): Promise<{ ok: boolean; error?: string }> {
   try {
@@ -121,10 +122,10 @@ export async function deliver(_orgId: string, s: Settings, m: Msg): Promise<{ ok
       const plan = emailPlanFor(s.email.provider, s.email.values);
       if ('smtp' in plan) {
         if (!plan.smtp.host) return { ok: false, error: 'No mail server is set.' };
-        await transportFor(plan.smtp).sendMail({ from: s.email.from, to: m.to, subject: m.subject, text: m.body, attachments: files.length ? files.map((f) => ({ filename: f.name, contentType: f.type, content: f.content, ...(f.encoding ? { encoding: f.encoding } : {}) })) : undefined });
+        await transportFor(plan.smtp).sendMail({ from: s.email.from, to: m.to, subject: m.subject, text: m.body, html: m.html, attachments: files.length ? files.map((f) => ({ filename: f.name, contentType: f.type, content: f.content, ...(f.encoding ? { encoding: f.encoding } : {}) })) : undefined });
         return { ok: true };
       }
-      const rq = plan.request({ from: s.email.from, to: m.to, subject: m.subject, text: m.body, attachments: files });
+      const rq = plan.request({ from: s.email.from, to: m.to, subject: m.subject, text: m.body, html: m.html, attachments: files });
       await assertSafeUrl(rq.url);
       const r = await safeFetch(rq.url, { ...(rq.init as any), redirect: 'manual', signal: AbortSignal.timeout(15_000) });
       const e = plan.verify(r.status, (await r.text().catch(() => '')).slice(0, 2000));
@@ -215,7 +216,11 @@ channels.get('/me', requires('self:use'), async (req, res) => {
 });
 channels.put('/me', requires('self:use'), async (req, res) => {
   const p = me(req), b = parse(z.object({ kinds: z.array(z.object({ kind: z.enum(KINDS), email: z.boolean(), sms: z.boolean() })).max(10) }), req.body);
-  await withTenant(p.tenantId, async (tx) => { for (const k of b.kinds) await tx.exec(`INSERT INTO notification_prefs (tenant_id, user_id, kind, email, sms) VALUES (:t, $1, $2, $3, $4) ON CONFLICT (tenant_id, user_id, kind) DO UPDATE SET email = $3, sms = $4`, [p.userId, k.kind, k.email, k.sms]); });
+  await withTenant(p.tenantId, async (tx) => { for (const k of b.kinds) {
+    const set = [p.userId, k.kind, k.email, k.sms];
+    if (!await tx.exec('UPDATE notification_prefs SET email = $3, sms = $4 WHERE tenant_id = :t AND user_id = $1 AND kind = $2', set))
+      await tx.exec('INSERT INTO notification_prefs (tenant_id, user_id, kind, email, sms) VALUES (:t, $1, $2, $3, $4)', set);
+  } });
   res.json({ ok: true });
 });
 

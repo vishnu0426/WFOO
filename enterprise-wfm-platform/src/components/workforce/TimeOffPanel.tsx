@@ -1,7 +1,8 @@
 /**
- * Workforce > Time Off. A list or a calendar of leave requests; opening one shows a drawer with the person's balance, the rules, the team's daily limit and what approving does to
+ * Workforce > Time Off. The list opens on what is waiting (then Upcoming and History), each waiting row saying whether it passes the checks. There is also a calendar; opening one shows a drawer with the person's balance, the rules, the team's daily limit and what approving does to
  * cover on each day, so a manager decides with the risk in front of them. Waiting requests can be ticked and approved together: only those that pass every check are approved.
  */
+import { orgToday } from '../../services/orgDay';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ColDef } from 'ag-grid-community';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
@@ -19,6 +20,7 @@ import { LeaveBalances } from './LeaveBalances';
 import { OffRequestsPanel } from './OffRequestsPanel';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const STATUS_TONE = { REQUESTED: 'warn', APPROVED: 'good', REJECTED: 'bad', CANCELLED: 'neutral' } as const;
 const STATUS_LABEL = { REQUESTED: 'Waiting', APPROVED: 'Approved', REJECTED: 'Declined', CANCELLED: 'Cancelled' } as const;
 const cap = (s: string) => s[0] + s.slice(1).toLowerCase();
@@ -36,6 +38,16 @@ export interface Impact {
   passes: { ok: boolean; why: string[] };
 }
 interface BulkResult { decided: number; skipped: number; left: { id: string; employeeName?: string; why: string[] }[] }
+interface Check { id: string; ok: boolean; issues: string[]; why: string[] }
+type Tab = 'waiting' | 'upcoming' | 'history';
+const ISSUE: Record<string, string> = { RULE: 'issueRule', BALANCE: 'issueBalance', TEAM_LIMIT: 'issueTeamLimit', SHORT_COVER: 'issueShortCover', COVER_UNKNOWN: 'issueCoverUnknown', OTHER: 'issueOther' };
+
+/** "Thu, 3 Apr 2031" for one day, "3 – 4 Mar 2031" for a stretch, in the reader's language. */
+export function dateSpan(from: string, to: string, locale?: string): string {
+  const at = (day: string) => new Date(`${day}T00:00:00Z`);
+  const base = { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' } as const;
+  return from === to ? new Intl.DateTimeFormat(locale, { ...base, weekday: 'short' }).format(at(from)) : new Intl.DateTimeFormat(locale, base).formatRange(at(from), at(to));
+}
 
 const TONE_BANNER = { good: 'ok', warn: 'warn', bad: 'err', unknown: 'info' } as const;
 const pctClass = (p: number | null, target: number) => p === null ? 'text-[#6B6B6B]' : p < target ? 'text-[#BC3F3F] font-semibold' : 'text-[#171717]';
@@ -133,7 +145,7 @@ const Drawer: React.FC<{ id: string; canDecide: boolean; onClose: () => void; on
                 <ul className="space-y-1.5 text-[12px]">
                   {changes.map((c) => (
                     <li key={c.id} className="rounded border border-[#E5E5E0] p-2">
-                      <div><b>{c.oldLabel}</b> to <b>{c.newLabel}</b> · {c.actor} · {new Date(c.at).toLocaleString()}</div>
+                      <div><b>{c.oldLabel}</b> to <b>{c.newLabel}</b> · {c.actor} · {new Date(c.at).toLocaleString(loc())}</div>
                       <div className="text-[#525252]">{tx("a.TimeOffPanel.reason", { reason: c.reason })}</div>
                       <div className="text-[#6B6B6B]">{c.hrSync}</div>
                     </li>))}
@@ -250,9 +262,15 @@ const Calendar: React.FC<{ statuses: string[]; reloadKey: number; onOpen: (id: s
 export const TimeOffPanel: React.FC = () => {
   const { can, setNotice } = useForecast();
   const [tick, setTick] = useState(0);
-  const [statuses, setStatuses] = useState<string[]>([]);
+  const [statuses, setStatuses] = useState<string[]>([]);          // the calendar's own filter
   const [view, setView] = useState<'list' | 'calendar' | 'plan'>('list');
-  const list = useApi<TimeOff[]>(`/workforce/time-off${statuses.length ? `?statuses=${statuses.join(',')}` : ''}`, [tick, statuses.join(',')]);
+  const [tab, setTab] = useState<Tab>('waiting');
+  const [search, setSearch] = useState('');
+  const [checks, setChecks] = useState<Map<string, Check>>(new Map());
+  const todayLocal = orgToday();
+  const waitingList = useApi<TimeOff[]>('/workforce/time-off?statuses=REQUESTED', [tick]);
+  const upcomingList = useApi<TimeOff[]>(`/workforce/time-off?statuses=APPROVED&from=${todayLocal}`, [tick, todayLocal]);
+  const everyList = useApi<TimeOff[]>('/workforce/time-off', [tick]);
   const [f, setF] = useState<{ employeeId: string; type: string; startDate: string; endDate: string; reason: string; approve: boolean } | null>(null);
   const [error, setError] = useState('');
   const [drawer, setDrawer] = useState<string | null>(null);
@@ -262,16 +280,36 @@ export const TimeOffPanel: React.FC = () => {
   const [result, setResult] = useState<{ text: string; left: BulkResult['left'] } | null>(null);
   const gridApi = useRef<any>(null);
   const w = can('workforce:write') || can('requests:approve');
-  const waiting = (list.data ?? []).filter((t) => t.status === 'REQUESTED').length;
+  const soonest = (a: TimeOff, b: TimeOff) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : a.employeeName.localeCompare(b.employeeName));
+  const groups: Record<Tab, TimeOff[] | null> = {
+    waiting: waitingList.data ? [...waitingList.data].sort(soonest) : null,
+    upcoming: upcomingList.data ? [...upcomingList.data].sort(soonest) : null,
+    history: everyList.data ? everyList.data.filter((t) => t.status !== 'REQUESTED' && !(t.status === 'APPROVED' && t.endDate >= todayLocal)) : null,     // newest first, as the server sends it
+  };
+  const list = { waiting: waitingList, upcoming: upcomingList, history: everyList }[tab];
   const refresh = useCallback(() => setTick((x) => x + 1), []);
 
-  const todayLocal = new Date().toISOString().slice(0, 10);
   const sixMonthsBack = new Date(Date.now() - 183 * 86_400_000).toISOString().slice(0, 10);
   const isPast = !!f && !!f.startDate && f.startDate < todayLocal;
   const create = async () => {
     if (!f) return; setError('');
     try { await api('/workforce/time-off', { method: 'POST', body: f }); setF(null); refresh(); } catch (e: any) { setError(e.message); }
   };
+
+  const toCheck = (groups.waiting ?? []).slice(0, 100).map((t) => t.id).join(',');
+  useEffect(() => {
+    let live = true;
+    setChecks(new Map());
+    if (!toCheck) return;
+    const ids = toCheck.split(',');
+    void (async () => {
+      for (let at = 0; at < ids.length && live; at += 20) {
+        const found = await api<Check[]>('/workforce/time-off/checks', { method: 'POST', body: { ids: ids.slice(at, at + 20) } }).catch(() => [] as Check[]);
+        if (live) setChecks((m) => new Map([...m, ...found.map((c) => [c.id, c] as const)]));
+      }
+    })();
+    return () => { live = false; };
+  }, [toCheck, tick]);
 
   /** Inline Approve: approves at once when the request passes every check, otherwise opens the drawer to show what is in the way. */
   const quickApprove = async (t: TimeOff) => {
@@ -292,29 +330,46 @@ export const TimeOffPanel: React.FC = () => {
     } catch (e: any) { setNotice({ kind: 'err', text: e.message }); setBulk(null); } finally { setBusy(false); }
   };
 
+  const decidedOn = (t: TimeOff) => (t.decidedBy
+    ? `${t.decidedBy}${t.decidedLevel ? ` (${t.decidedLevel === 'SUPERVISOR' ? 'supervisor' : 'manager'})` : ''} · ${new Date(t.decidedAt!).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })}` : '');
+  // the name is pinned on the left and the buttons on the right, so scrolling sideways can never separate a decision from the person it is about
   const cols = useMemo<ColDef<TimeOff>[]>(() => [
-    { headerName: tx("a.TimeOffPanel.employee"), field: 'employeeName', minWidth: 170, cellRenderer: (p: any) => <button className="underline text-start font-medium" aria-label={tx("a.TimeOffPanel.reviewRequest", { value: p.value })} onClick={() => setDrawer(p.data.id)}>{p.value}</button> },
-    { headerName: tx("a.TimeOffPanel.type"), field: 'type', valueFormatter: (p) => cap(p.value), width: 110 },
-    { headerName: tx("a.TimeOffPanel.from"), field: 'startDate', valueFormatter: (p) => dayYear(p.value) },
-    { headerName: tx("a.TimeOffPanel.to"), field: 'endDate', valueFormatter: (p) => dayYear(p.value) },
-    { headerName: tx("a.TimeOffPanel.days"), field: 'days', type: 'rightAligned', width: 80 },
-    { headerName: tx("a.TimeOffPanel.status"), field: 'status', width: 130, cellRenderer: (p: any) => <span className="flex items-center gap-1 h-full"><Pill tone={STATUS_TONE[p.value as keyof typeof STATUS_TONE]}>{STATUS_LABEL[p.value as keyof typeof STATUS_LABEL]}</Pill>{p.data?.escalatedAt && p.value === 'REQUESTED' && <Pill tone="warn" title={tx("a.TimeOffPanel.waitedLongerThanTheEscalation")}>{tx("a.TimeOffPanel.overdue")}</Pill>}</span> },
-    { headerName: tx("a.TimeOffPanel.reasonNote"), field: 'reason', flex: 2, minWidth: 150 },
-    { headerName: tx("a.TimeOffPanel.decided"), valueGetter: (p) => (p.data!.decidedBy ? `${p.data!.decidedBy}${p.data!.decidedLevel ? ` (${p.data!.decidedLevel === 'SUPERVISOR' ? 'supervisor' : 'manager'})` : ''} · ${when(p.data!.decidedAt)}` : ''), minWidth: 190 },
-    { headerName: '', width: 190, sortable: false, filter: false, cellRenderer: (p: any) => (
-      <span className="flex gap-3 items-center h-full text-[12px]">
-        {w && p.data.status === 'REQUESTED' && <><button className="font-semibold text-[#2A7553] underline" aria-label={tx("a.TimeOffPanel.approve2", { employeeName: p.data.employeeName })} onClick={() => void quickApprove(p.data)}>{tx("a.TimeOffPanel.approve")}</button><button className="font-semibold text-[#BC3F3F] underline" aria-label={tx("a.TimeOffPanel.decline3", { employeeName: p.data.employeeName })} onClick={() => setDrawer(p.data.id)}>{tx("a.TimeOffPanel.decline2")}</button></>}
-        <button className="underline text-[#525252]" aria-label={tx("a.TimeOffPanel.review2", { employeeName: p.data.employeeName })} onClick={() => setDrawer(p.data.id)}>{tx("a.TimeOffPanel.review")}</button>
-      </span>) },
-  ], [w]);
+    { headerName: tx("a.TimeOffPanel.employee"), field: 'employeeName', pinned: 'left', width: 205, minWidth: 170, cellRenderer: (p: any) => (
+      <div className="flex flex-col justify-center w-full leading-tight min-w-0">
+        <span className="flex items-center gap-1.5 min-w-0">
+          <button className="text-start font-medium truncate hover:underline" aria-label={tx("a.TimeOffPanel.reviewRequest", { value: p.value })} onClick={() => setDrawer(p.data.id)}>{p.value}</button>
+          {p.data.escalatedAt && p.data.status === 'REQUESTED' && <Pill tone="warn" title={tx("a.TimeOffPanel.waitedLongerThanTheEscalation")}>{tx("a.TimeOffPanel.overdue")}</Pill>}
+        </span>
+        {p.data.reason && <span className="text-[12px] text-[#6B6B6B] truncate" title={p.data.reason}>{p.data.reason}</span>}
+      </div>) },
+    { headerName: tx("a.TimeOffPanel.type"), field: 'type', valueFormatter: (p) => cap(p.value), width: 100 },
+    { headerName: tx("a.TimeOffPanel.dates"), field: 'startDate', flex: 1, minWidth: 160, valueFormatter: (p) => dateSpan(p.data!.startDate, p.data!.endDate, loc()) },
+    { headerName: tx("a.TimeOffPanel.days"), field: 'days', type: 'rightAligned', width: 72, cellStyle: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end' } },
+    ...(tab === 'waiting' ? [{ colId: 'checks', headerName: tx("a.TimeOffPanel.checkResult"), flex: 1, minWidth: 125, sortable: false, cellRenderer: (p: any) => {
+      const c = checks.get(p.data.id);
+      if (!c) return <span className="text-[12px] text-[#6B6B6B]">{tx("a.TimeOffPanel.checking")}</span>;
+      return c.ok
+        ? <span className="text-[12px] font-semibold text-[#2A7553]">✓ {tx("a.TimeOffPanel.passes")}</span>
+        : <span className="text-[12px] font-semibold text-[#8F6200]" title={c.why.join('\n')}>⚠ {tx(`a.TimeOffPanel.${ISSUE[c.issues[0]] ?? 'issueOther'}`)}{c.issues.length > 1 ? ` +${c.issues.length - 1}` : ''}</span>;
+    } }] as ColDef<TimeOff>[] : []),
+    ...(tab === 'history' ? [{ headerName: tx("a.TimeOffPanel.status"), field: 'status', width: 120, cellRenderer: (p: any) => <Pill tone={STATUS_TONE[p.value as keyof typeof STATUS_TONE]}>{STATUS_LABEL[p.value as keyof typeof STATUS_LABEL]}</Pill> }] as ColDef<TimeOff>[] : []),
+    ...(tab !== 'waiting' ? [{ colId: 'decided', headerName: tx("a.TimeOffPanel.decidedByColumn"), flex: 2, minWidth: 190, valueGetter: (p: any) => decidedOn(p.data), tooltip: (p: any) => decidedOn(p.data) }] as ColDef<TimeOff>[] : []),
+    ...(tab === 'waiting' && w ? [{ colId: 'actions', headerName: '', pinned: 'right', width: 180, sortable: false, resizable: false, cellRenderer: (p: any) => (
+      <span className="flex gap-2 items-center justify-end w-full leading-5">
+        <Btn variant="success" aria-label={tx("a.TimeOffPanel.approve2", { employeeName: p.data.employeeName })} onClick={() => void quickApprove(p.data)}>{tx("a.TimeOffPanel.approve")}</Btn>
+        <Btn aria-label={tx("a.TimeOffPanel.decline3", { employeeName: p.data.employeeName })} onClick={() => setDrawer(p.data.id)}>{tx("a.TimeOffPanel.decline2")}</Btn>
+      </span>) }] as ColDef<TimeOff>[] : []),
+  ], [w, tab, checks]);
 
-  const rows = list.data ?? [];
+  const inTab = groups[tab];
+  const rows = (inTab ?? []).filter((t) => t.employeeName.toLowerCase().includes(search.trim().toLowerCase()));
+  const count = (id: Tab) => (groups[id] === null ? '' : ` ${groups[id]!.length}${id === 'history' && everyList.data!.length >= 500 ? '+' : ''}`);
   return (
     <div className="space-y-4">
     <Card title={tx("a.TimeOffPanel.timeOff")} sub={tx("a.TimeOffPanel.approvedTimeOffBlocksScheduling")}
       actions={<>
         <Seg options={[{ id: 'list', label: tx("a.TimeOffPanel.list") }, { id: 'calendar', label: tx("a.TimeOffPanel.calendar") }, { id: 'plan', label: tx("a.TimeOffPanel.plan") }]} value={view} onChange={(v) => setView(v as 'list' | 'calendar' | 'plan')} />
-        <MultiSelect ariaLabel="Status" allLabel="All requests" noun={['status', 'statuses']} value={statuses} onChange={setStatuses} options={[{ value: 'REQUESTED', label: tx("a.TimeOffPanel.waiting") }, { value: 'APPROVED', label: tx("a.TimeOffPanel.approved") }, { value: 'REJECTED', label: tx("a.TimeOffPanel.declined") }, { value: 'CANCELLED', label: tx("a.TimeOffPanel.cancelled") }]} />
+        {view === 'calendar' && <MultiSelect ariaLabel="Status" allLabel="All requests" noun={['status', 'statuses']} value={statuses} onChange={setStatuses} options={[{ value: 'REQUESTED', label: tx("a.TimeOffPanel.waiting") }, { value: 'APPROVED', label: tx("a.TimeOffPanel.approved") }, { value: 'REJECTED', label: tx("a.TimeOffPanel.declined") }, { value: 'CANCELLED', label: tx("a.TimeOffPanel.cancelled") }]} />}
         {w && <Btn variant="primary" onClick={() => { setError(''); setF({ employeeId: '', type: 'VACATION', startDate: '', endDate: '', reason: '', approve: false }); }}><Plus className="w-3.5 h-3.5" />{tx("a.TimeOffPanel.newRequest")}</Btn>}
       </>}>
       {f && (
@@ -336,7 +391,7 @@ export const TimeOffPanel: React.FC = () => {
           {result.left.length > 0 && <ul className="list-disc ps-4 mt-1 space-y-0.5">{result.left.slice(0, 8).map((l) => <li key={l.id}>{l.employeeName ?? tx("a.TimeOffPanel.aRequest")}: {l.why.join(' ')}</li>)}{result.left.length > 8 && <li>and {result.left.length - 8} more</li>}</ul>}
         </Banner>)}
 
-      {view === 'list' && w && picked.length > 0 && (
+      {view === 'list' && tab === 'waiting' && w && picked.length > 0 && (
         <div role="region" aria-label={tx("a.TimeOffPanel.selectedRequests")} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] px-3.5 py-2.5">
           <span className="text-[13px] font-semibold">{picked.length} selected</span>
           <Btn variant="success" disabled={busy} onClick={() => void runBulk('APPROVED')}>{tx("a.TimeOffPanel.approveThatPassTheRules", { length: picked.length })}</Btn>
@@ -349,16 +404,29 @@ export const TimeOffPanel: React.FC = () => {
         ? <LeavePlanPanel canWrite={can('workforce:write')} />
         : view === 'calendar'
         ? <Calendar statuses={statuses} reloadKey={tick} onOpen={setDrawer} />
-        : list.data === null ? (list.error ? <LoadFailed what="time-off requests" error={list.error} reload={list.reload} /> : <Waiting what="time-off requests" shape="table" reload={list.reload} />)
-          : rows.length === 0 ? <Empty title={tx("a.TimeOffPanel.noTimeOffRequests")}>{tx("a.TimeOffPanel.requestsAndApprovedLeaveAppear")}</Empty>
-            : <>
-              {waiting > 0 && <p className="text-[12px] text-[#6B6B6B]">{tx("a.TimeOffPanel.waitingForADecisionTick", { waiting })}</p>}
-              <Grid<TimeOff> rowData={rows} columnDefs={cols} defaultColDef={{ sortable: true, resizable: true }} loading={list.loading} height={Math.min(560, 90 + rows.length * 42)}
-                getRowId={(p) => p.data.id}
-                rowSelection={w ? { mode: 'multiRow', checkboxes: true, headerCheckbox: true, enableClickSelection: false, isRowSelectable: (n) => n.data?.status === 'REQUESTED' } : undefined}
-                selectionColumnDef={{ pinned: 'left', width: 48, resizable: false, suppressHeaderMenuButton: true }}
-                onGridReady={(e) => { gridApi.current = e.api; }} onSelectionChanged={(e) => setPicked(e.api.getSelectedRows())} />
-            </>}
+        : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div aria-label={tx("a.TimeOffPanel.whichRequests")} role="group">
+                <Seg options={[{ id: 'waiting', label: tx("a.TimeOffPanel.tabWaiting") + count('waiting') }, { id: 'upcoming', label: tx("a.TimeOffPanel.tabUpcoming") + count('upcoming') }, { id: 'history', label: tx("a.TimeOffPanel.tabHistory") + count('history') }]}
+                  value={tab} onChange={(v) => { setTab(v as Tab); setPicked([]); }} />
+              </div>
+              <div className="w-60"><Input type="search" aria-label={tx("a.TimeOffPanel.searchAName")} placeholder={tx("a.TimeOffPanel.searchAName")} value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+            </div>
+            {inTab === null ? (list.error ? <LoadFailed what="time-off requests" error={list.error} reload={list.reload} /> : <Waiting what="time-off requests" shape="table" reload={list.reload} />)
+              : rows.length === 0 ? <Empty title={inTab.length ? tx("a.TimeOffPanel.noNameMatches") : tx(`a.TimeOffPanel.${{ waiting: 'nothingWaiting', upcoming: 'nothingUpcoming', history: 'nothingInHistory' }[tab]}`)}>{inTab.length ? '' : tx("a.TimeOffPanel.requestsAndApprovedLeaveAppear")}</Empty>
+                : <Grid<TimeOff> key={tab} rowData={rows} columnDefs={cols} defaultColDef={{ sortable: true, resizable: true, cellStyle: { display: 'flex', alignItems: 'center' } }} loading={list.loading && !inTab.length} rowHeight={52} height={Math.min(580, 66 + rows.length * 52)}
+                    getRowId={(p) => p.data.id} rowStyle={{ cursor: 'pointer' }}
+                    onRowClicked={(e) => {
+                      const on = e.event?.target as HTMLElement | null;
+                      if (on?.closest('button, input, [col-id="ag-Grid-SelectionColumn"], [col-id="actions"]')) return;       // those do their own thing
+                      setDrawer(e.data!.id);
+                    }}
+                    rowSelection={w && tab === 'waiting' ? { mode: 'multiRow', checkboxes: true, headerCheckbox: true, enableClickSelection: false } : undefined}
+                    selectionColumnDef={{ pinned: 'left', width: 48, resizable: false, suppressHeaderMenuButton: true }}
+                    onGridReady={(e) => { gridApi.current = e.api; }} onSelectionChanged={(e) => setPicked(e.api.getSelectedRows())} />}
+          </>
+        )}
 
       {drawer && <Drawer id={drawer} canDecide={w} onClose={() => setDrawer(null)} onDecided={(text) => { setDrawer(null); setNotice({ kind: 'ok', text }); refresh(); }} />}
       {bulk === 'decline' && (

@@ -6,10 +6,11 @@ import { useLoad, Banner, Btn, Busy, Card, Empty, Pill, hm, dayLabel, todayIso, 
 import { approvalLine } from '../approval';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 const STATUS_TONE: Record<string, 'good' | 'bad' | 'warn' | 'neutral' | 'info'> = { OPEN: 'info', PENDING_PARTNER: 'warn', PENDING_APPROVAL: 'warn', APPROVED: 'good', REJECTED: 'bad', FAILED: 'bad', EXPIRED: 'neutral', CANCELLED: 'neutral' };
 const STATUS_TEXT: Record<string, string> = { OPEN: 'Open to anyone', PENDING_PARTNER: 'Waiting for your colleague', PENDING_APPROVAL: 'Waiting for approval', APPROVED: 'Approved', REJECTED: 'Declined', FAILED: 'Could not be applied', EXPIRED: 'Expired', CANCELLED: 'Withdrawn' };
 const ACTIVE = new Set(['OPEN', 'PENDING_PARTNER', 'PENDING_APPROVAL']);
-const dayFull = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayFull = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-GB'), { weekday: 'short', day: 'numeric', month: 'short' });
 
 type Shift = { day: string; startTime: string; endTime: string };
 const ShiftLine: React.FC<{ label: string; s: Shift; tone: string }> = ({ label, s, tone }) => (
@@ -171,7 +172,7 @@ export const Swaps: React.FC<{ initialShiftId?: string; onConsumed?: () => void 
       </div>
 
       {toWithdraw && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => setToWithdraw(null)}>
+        <div className="fixed inset-0 z-50 !m-0 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => setToWithdraw(null)}>
           <div className="bg-white rounded-lg shadow-lg max-w-sm w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="text-[15px] font-semibold text-[#171717]">{tr("p.Swaps.withdrawThisRequest")}</div>
             <div className="text-[13px] text-[#525252]">{tr("p.Swaps.yourShiftOn")}{' '}{dayFull(toWithdraw.give.day)}{' '}{tr("p.Swaps.staysAsItIsAnd")}{' '}{toWithdraw.partnerName ? toWithdraw.partnerName : 'nobody'}{' '}{tr("p.Swaps.willNoLongerBeAsked")}</div>

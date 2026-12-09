@@ -6,6 +6,7 @@
 import React, { useId, useMemo, useState } from 'react';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 /** The design-token palette (same values as the reference): hue and line style both differ (solid, dashed, step, bars). */
 export const CHART = {
   forecast: '#4F6F8F',            // chart-2 in the design tokens: expected volume
@@ -126,7 +127,7 @@ export const LineChart: React.FC<{
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={T + (H - T - B) * (1 - t)} y2={T + (H - T - B) * (1 - t)} stroke="var(--chart-grid)" strokeDasharray={t === 0 ? undefined : '2 4'} />
-            <text x={L - 8} y={T + (H - T - B) * (1 - t) + 4} textAnchor="end" fontSize="11" fill="var(--chart-axis)">{Math.round(maxL * t).toLocaleString()}</text>
+            <text x={L - 8} y={T + (H - T - B) * (1 - t) + 4} textAnchor="end" fontSize="11" fill="var(--chart-axis)">{Math.round(maxL * t).toLocaleString(loc())}</text>
             {series.some((s) => s.axis === 'right') && <text x={W - R + 8} y={T + (H - T - B) * (1 - t) + 4} fontSize="11" fill="var(--chart-axis)">{Math.round(maxR * t)}</text>}
           </g>
         ))}
@@ -163,7 +164,7 @@ export const LineChart: React.FC<{
           {series.map((s) => s.values[hover] != null && (
             <div key={s.name} className="flex items-center justify-between gap-4 text-[#525252]">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: s.color }} />{s.name}</span>
-              <b className="tabular-nums font-medium text-[#171717]">{Number(s.values[hover]).toLocaleString(undefined, { maximumFractionDigits: 1 })}</b>
+              <b className="tabular-nums font-medium text-[#171717]">{Number(s.values[hover]).toLocaleString(loc(), { maximumFractionDigits: 1 })}</b>
             </div>
           ))}
           {band && band.lo[hover] != null && (

@@ -13,8 +13,10 @@ import { useForecast } from "../../services/forecastStore";
 import { useApi } from "../forecasting/hooks";
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select, Table } from "../forecasting/ui";
 import { describeSchedule, NO_SCHEDULE, ScheduleEditor, type ScheduleDraft } from "../data/ScheduleEditor";
+import { AcceptSwitches, FetchSwitches, NewSwitches, choiceBody, newChoice, switchKind } from "../data/VolumeSwitches";
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const CATEGORIES = [
   { id: "ACD", label: "ACD (voice/chat volume, agent state)" }, { id: "CRM", label: "CRM (agent presence)" },
   { id: "HRMS", label: "HRMS (employee sync)" }, { id: "DATABASE", label: "Database (direct read)" },
@@ -97,7 +99,7 @@ const LiveEvents: React.FC<{ connector: Connector }> = ({ connector }) => {
     <div className="space-y-3">
       {quietMin >= SILENT_MIN && <Banner kind="warn">{tx("a.IntegrationStationPanel.nothingHasArrivedForMinutes", { quietMin })}</Banner>}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {tiles.map((o) => <Tile key={o} label={`${OUTCOME_LABEL[o]}, last hour`} value={d ? d.lastHour[o].toLocaleString() : "–"} tone={o === "ACCEPTED" && d && d.lastHour[o] > 0 ? "good" : "neutral"} note={o === "IGNORED" ? "heartbeats and other types set to be ignored" : undefined} />)}
+        {tiles.map((o) => <Tile key={o} label={`${OUTCOME_LABEL[o]}, last hour`} value={d ? d.lastHour[o].toLocaleString(loc()) : "–"} tone={o === "ACCEPTED" && d && d.lastHour[o] > 0 ? "good" : "neutral"} note={o === "IGNORED" ? "heartbeats and other types set to be ignored" : undefined} />)}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {([["", tx("a.IntegrationStationPanel.all")], ["REJECTED", tx("a.IntegrationStationPanel.notAccepted")], ["WAITING", tx("a.IntegrationStationPanel.waitingForARule")], ["ACCEPTED", tx("a.IntegrationStationPanel.accepted")]] as const).map(([v, l]) => (
@@ -117,7 +119,7 @@ const LiveEvents: React.FC<{ connector: Connector }> = ({ connector }) => {
           {d.events.map((e, i) => (
             <React.Fragment key={`${e.at}-${i}`}>
               <tr className="cursor-pointer hover:bg-[#FAFAF8]" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
-                <td className="p-3 whitespace-nowrap" title={new Date(e.at).toLocaleString()}>{agoText(e.at)}</td>
+                <td className="p-3 whitespace-nowrap" title={new Date(e.at).toLocaleString(loc())}>{agoText(e.at)}</td>
                 <td className="p-3 font-mono text-[12px]">{e.sourceId ?? "–"}</td>
                 <td className="p-3 font-mono text-[12px]">{e.eventType ?? "–"}</td>
                 <td className="p-3">{e.state ? <>{e.state}{e.reason ? <span className="text-[#6B6B6B]"> · {e.reason}</span> : null}</> : "–"}</td>
@@ -160,7 +162,7 @@ const ProviderIntro: React.FC<{ preset: IntegrationPreset }> = ({ preset }) => {
 };
 
 /** The commands and steps to run right after a connector is created, with its id and key already filled in. Shown once, with the key. */
-const NextSteps: React.FC<{ created: ConnectorCreated; preset?: IntegrationPreset }> = ({ created, preset }) => {
+export const NextSteps: React.FC<{ created: ConnectorCreated; preset?: IntegrationPreset }> = ({ created, preset }) => {
   const gateway = location.origin.replace(/:\d+$/, ":4000");
   const [copied, setCopied] = useState("");
   const copy = (id: string, text: string) => { navigator.clipboard?.writeText(text).then(() => { setCopied(id); setTimeout(() => setCopied(""), 1500); }).catch(() => {}); };
@@ -182,7 +184,19 @@ export AACC_SQL_PASSWORD=<read-only password>`)}
       {block("a3", "3. Load history (it waits for your review in Staged Ingestion)", `node index.mjs ${conn} ${send} --backfill-weeks 8`)}
       {block("a4", "4. Keep it up to date", `node index.mjs ${conn} ${send}`)}
     </>;
-  } else if (preset?.method === "ONPREM_RELAY" || preset?.id === "GENERIC_DATABASE") {
+  } else if (created.preset === "GENERIC_DATABASE" && (created.config?.engine ?? "sqlserver") === "sqlserver") {
+    const c = created.config ?? {};
+    const conn = `--server ${c.host || "<database host>"}${c.port ? ` --port ${c.port}` : ""} --database ${c.database || "<database name>"} --user ${c.username || "<read-only user>"} --query-file calls.sql`;
+    const send = `--gateway ${gateway} --connector ${created.id} --key ${key}`;
+    body = <>
+      <p>SQL Server. First set this source to Active.</p>
+      {block("s1", "1. On a machine inside your network, in integrations/sqlserver-reader", `npm install
+set WFM_SQL_PASSWORD=<read-only password>`)}
+      {block("s2", "2. Copy calls.example.sql to calls.sql, change the names to yours, and try it (sends nothing)", `node index.mjs ${conn} --test`)}
+      {block("s3", "3. Load past history (it waits for your review in Staged Ingestion)", `node index.mjs ${conn} ${send} --history-from ${new Date().getFullYear()}-01-01 --once`)}
+      {block("s4", "4. Keep today's actual calls up to date (every 15 minutes)", `node index.mjs ${conn} ${send}`)}
+    </>;
+  } else if (preset?.method === "ONPREM_RELAY" || created.preset === "GENERIC_DATABASE") {
     body = block("g1", "Send rows from your own connector", `curl -X POST ${gateway}/api/v1/integrations/${created.id}/live -H "Authorization: Bearer ${key}" -H "Content-Type: application/json" -d '{"rows":[{"queue":"Support","day":"2026-11-05","time":"09:00","volume":120}]}'`);
   } else if (preset?.method === "STREAM_SUBSCRIBE") {
     body = <ol className="list-decimal ps-5 space-y-0.5"><li>{tx("a.IntegrationStationPanel.setTheConnectorToActive")}</li><li>{tx("a.IntegrationStationPanel.openTheConnectorAndCheck")}</li><li>{tx("a.IntegrationStationPanel.matchEachAgentToAn")}</li></ol>;
@@ -247,7 +261,7 @@ export const IntegrationStationPanel: React.FC<{ focusId?: string; onChange?: ()
                     <Pill tone={needs ? "bad" : statusTone(c.status)}>{needs ? tx("a.IntegrationStationPanel.needsAttention") : c.status.charAt(0) + c.status.slice(1).toLowerCase()}</Pill>
                   </div>
                   <div className="text-[11px] text-[#6B6B6B] mt-0.5" title={c.lastReceivedAt ? when(c.lastReceivedAt) : undefined}>
-                    {pr && pr.label !== c.name ? `${pr.label} · ` : ""}{c.lastReceivedAt ? `last data ${agoText(c.lastReceivedAt)}` : tx("a.IntegrationStationPanel.noDataYet")}{typeof c.rows24h === "number" ? ` · ${c.rows24h.toLocaleString()} in 24 h` : ""}
+                    {pr && pr.label !== c.name ? `${pr.label} · ` : ""}{c.lastReceivedAt ? `last data ${agoText(c.lastReceivedAt)}` : tx("a.IntegrationStationPanel.noDataYet")}{typeof c.rows24h === "number" ? ` · ${c.rows24h.toLocaleString(loc())} in 24 h` : ""}
                   </div>
                   {c.proof && <div data-testid="connector-proof" data-state={c.proof.state} title={c.proof.evidence + (c.proof.next ? ' ' + c.proof.next : '')} className={`text-[11px] mt-1 font-medium ${c.proof.state === 'PROVEN' ? 'text-[#2A7553]' : c.proof.state === 'NOT_PROVEN' ? 'text-[#6B6B6B]' : 'text-[#8F6200]'}`}>{c.proof.state === 'PROVEN' ? '✓ ' : c.proof.state === 'NOT_PROVEN' ? '○ ' : '! '}{tx(c.proof.label)}</div>}
                   {c.lastError && <div className="text-[11px] text-[#BC3F3F] mt-1 line-clamp-2" title={c.lastError}>{c.lastError}</div>}
@@ -311,11 +325,19 @@ const FileField: React.FC<{ f: IntegrationField; value: string; onChange: (v: st
   );
 };
 
+/** A field that depends on another shows only while that one shows and holds the right value. */
+export const fieldShown = (fields: IntegrationField[], config: Record<string, string>, f: IntegrationField): boolean => {
+  if (!f.showWhen) return true;
+  const parent = fields.find((x) => x.key === f.showWhen!.key);
+  return (!parent || fieldShown(fields, config, parent)) && (config[f.showWhen.key] || parent?.defaultValue || "") === f.showWhen.value;
+};
+
 export const FieldInput: React.FC<{ f: IntegrationField; value: string; onChange: (v: string) => void }> = ({ f, value, onChange }) => {
   if (f.kind === "select") return <Select value={value || f.defaultValue || ""} onChange={(e) => onChange(e.target.value)}>{!f.defaultValue && <option value="">{tx("a.IntegrationStationPanel.choose")}</option>}{f.options?.map((o) => <option key={o} value={o}>{f.optionLabels?.[o] ?? o}</option>)}</Select>;
   if (f.kind === "textarea") return <textarea className="w-full p-2 border border-[#E5E5E0] rounded text-[12px] font-mono h-32" spellCheck={false} placeholder={tx("a.IntegrationStationPanel.selectQueueDayTimeVolume")} value={value} onChange={(e) => onChange(e.target.value)} />;
   if (f.kind === "file") return <FileField f={f} value={value} onChange={onChange} />;
-  return <Input type={f.kind === "password" ? "password" : "text"} value={value} onChange={(e) => onChange(e.target.value)} />;
+  // these are the source's sign-in details, not the person's own: the browser must not fill its saved login into them
+  return <Input type={f.kind === "password" ? "password" : "text"} autoComplete={f.kind === "password" ? "new-password" : "off"} name={`source-${f.key}`} value={value} onChange={(e) => onChange(e.target.value)} />;
 };
 
 const NewConnectorForm: React.FC<{ feeds?: boolean; catalog: IntegrationCatalog; groups: { id: string; name: string }[]; onCreated: (c: ConnectorCreated) => void; onError: (m: string) => void }> = ({ feeds, catalog, groups, onCreated, onError }) => {
@@ -328,16 +350,20 @@ const NewConnectorForm: React.FC<{ feeds?: boolean; catalog: IntegrationCatalog;
   const [groupId, setGroupId] = useState("");
   const [config, setConfig] = useState<Record<string, string>>({});
   useEffect(() => setConfig({}), [presetId]);
-  const shown = (f: IntegrationField) => !f.showWhen || (config[f.showWhen.key] || preset?.fields.find((x) => x.key === f.showWhen!.key)?.defaultValue || "") === f.showWhen.value;
+  // the From date under "Load past history" stands in for the older "weeks of history" box
+  const shown = (f: IntegrationField) => f.key !== "backfillWeeks" && fieldShown(preset?.fields ?? [], config, f);
   const [busy, setBusy] = useState(false);
   const { session } = useForecast();
   const [schedule, setSchedule] = useState<ScheduleDraft>(NO_SCHEDULE);
   useEffect(() => setSchedule(NO_SCHEDULE), [presetId]);
 
+  const kind = switchKind(preset);
+  const [choice, setChoice] = useState(newChoice(null));
+  useEffect(() => setChoice(newChoice(switchKind(preset))), [presetId, preset?.canPull]);
   const create = async () => {
     setBusy(true);
     try {
-      const c = await api<ConnectorCreated>("/integrations", { method: "POST", body: { category, preset: presetId, name: name || `${preset?.label} connector`, wfmGroupId: groupId || null, config: Object.fromEntries(Object.entries(config).filter(([k]) => { const f = preset?.fields.find((x) => x.key === k); return !f || shown(f); })), ...(feeds && preset?.canPull && (schedule.scheduleAt || schedule.scheduleMin) ? schedule : {}) } });
+      const c = await api<ConnectorCreated>("/integrations", { method: "POST", body: { category, preset: presetId, name: name || `${preset?.label} connector`, wfmGroupId: groupId || null, config: Object.fromEntries(Object.entries(config).filter(([k]) => { const f = preset?.fields.find((x) => x.key === k); return !f || shown(f); })), ...(kind ? choiceBody(kind, choice) : feeds && preset?.canPull && (schedule.scheduleAt || schedule.scheduleMin) ? schedule : {}) } });
       onCreated(c);
     } catch (e: any) { onError(e.message); } finally { setBusy(false); }
   };
@@ -360,10 +386,11 @@ const NewConnectorForm: React.FC<{ feeds?: boolean; catalog: IntegrationCatalog;
           ))}
         </div>
       )}
-      {feeds && preset?.canPull && (
+      {kind && <NewSwitches key={presetId} kind={kind} value={choice} onChange={setChoice} timezone={session.tenant.timezone} />}
+      {!kind && feeds && preset?.canPull && (
         <div className="space-y-1">
           <div className="text-[12px] font-semibold">{tx("a.IntegrationStationPanel.whenShouldWeFetchIt")}</div>
-          <ScheduleEditor value={schedule} onChange={setSchedule} timezone={session.tenant.timezone} />
+          <ScheduleEditor value={schedule} onChange={setSchedule} timezone={session.tenant.timezone} fast={presetId === "GENESYS_CLOUD_AGENTS"} />
           <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.itStartsRunningOnceThe")}</p>
         </div>
       )}
@@ -423,11 +450,7 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
     try { setTest(await api(`/integrations/${connector.id}/test-pull`, { method: "POST", timeoutMs: 90_000 })); }
     catch (e: any) { setError(e.message); } finally { setTesting(false); }
   };
-  const [loading, setLoading] = useState(false);               // the "Load history" box is open
-  const today = new Date().toISOString().slice(0, 10);
-  const earliest = new Date(Date.now() - 730 * 86_400_000).toISOString().slice(0, 10);
-  const [fromDay, setFromDay] = useState(new Date(Date.now() - 56 * 86_400_000).toISOString().slice(0, 10));   // eight weeks back, as before
-  const runNow = async (mode?: "backfill") => {
+  const runNow = async (mode?: "backfill", fromDay?: string) => {
     setBusy(true); setResult(null); setError("");
     try {
       const r = await api<{ status: string; message: string }>(`/integrations/${connector.id}/run`, { method: "POST", body: mode ? { mode, fromDay } : {}, timeoutMs: 10 * 60_000 });
@@ -444,9 +467,11 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
     try { await api(`/integrations/${connector.id}`, { method: "PUT", body: draft }); onChanged(); }
     catch (e: any) { setError(e.message); }
   };
-  const [test, setTest] = useState<{ columns: string[]; rowCount: number; sample: Record<string, unknown>[]; problems: string[] } | null>(null);
+  const [test, setTest] = useState<{ columns: string[]; rowCount: number; sample: Record<string, unknown>[]; problems: string[]; summary?: string } | null>(null);
   const [testing, setTesting] = useState(false);
-  const isDb = connector.preset === "DATABASE_POSTGRES_PULL";
+  const isDb = connector.preset === "DATABASE_POSTGRES_PULL" || connector.preset === "DATABASE_SQLSERVER_PULL";
+  const switches = connector.switches;
+  const hasHistory = switches?.kind === "pull";     // can load older days for review
   const attention = history.data?.files.filter((f) => f.status === "NEEDS_ATTENTION") ?? [];
 
   return (
@@ -456,15 +481,16 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
         {connector.canPull && (
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
             {(isDb || connector.method === "API_PULL") && <Btn disabled={!canWrite || testing} onClick={runTest}>{testing ? tx("a.IntegrationStationPanel.testing") : isDb ? tx("a.IntegrationStationPanel.testTheQuery") : tx("a.IntegrationStationPanel.testConnection")}</Btn>}
-            {isDb && <Btn disabled={!canWrite || busy || connector.status !== "ACTIVE"} onClick={() => setLoading((v) => !v)}>{tx("a.IntegrationStationPanel.loadHistory")}</Btn>}
-            <Btn variant="primary" disabled={!canWrite || busy || connector.status !== "ACTIVE"} onClick={() => runNow()}>{busy ? tx("a.IntegrationStationPanel.running") : isDb ? tx("a.IntegrationStationPanel.runNowLast2Days") : tx("a.IntegrationStationPanel.runNow")}</Btn>
+            <Btn variant="primary" disabled={!canWrite || busy || connector.status !== "ACTIVE"} onClick={() => runNow()}>{busy ? tx("a.IntegrationStationPanel.running") : hasHistory ? tx("a.IntegrationStationPanel.runNowLast2Days") : tx("a.IntegrationStationPanel.runNow")}</Btn>
           </div>
         )}
       </div>
-      {connector.canPull && (
+      {hasHistory && <FetchSwitches key={connector.id} connector={connector} canWrite={canWrite} busy={busy} timezone={session.tenant.timezone} draft={draft} setDraft={setDraft} dirty={dirty} saveSchedule={saveSchedule} load={(from) => runNow("backfill", from)} />}
+      {switches && !hasHistory && <AcceptSwitches connector={connector} canWrite={canWrite} onChanged={onChanged} onError={setError} />}
+      {connector.canPull && !hasHistory && (
         <div className="space-y-2 p-3 border border-[#E5E5E0] rounded bg-[#FAFAF8]">
           <div className="text-[12px] font-semibold">{tx("a.IntegrationStationPanel.whenWeFetchIt")}</div>
-          <ScheduleEditor value={draft} onChange={setDraft} disabled={!canWrite} timezone={session.tenant.timezone} />
+          <ScheduleEditor value={draft} onChange={setDraft} disabled={!canWrite} timezone={session.tenant.timezone} fast={connector.preset === "GENESYS_CLOUD_AGENTS"} />
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
             <Btn variant="primary" disabled={!canWrite || !dirty} onClick={saveSchedule}>{tx("a.IntegrationStationPanel.saveSchedule")}</Btn>
             <span className="text-[#6B6B6B]">{dirty ? tx("a.IntegrationStationPanel.notSavedYet") : describeSchedule(saved, session.tenant.timezone)}</span>
@@ -476,22 +502,10 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
         {connector.canPull && connector.status !== "ACTIVE" && tx("a.IntegrationStationPanel.setTheConnectorToActive2")}
         {connector.canPull && connector.status === "ACTIVE" && connector.scheduleMin && connector.nextRunAt && ` Next run ${when(connector.nextRunAt)} (${session.tenant.timezone}).`}
       </p>
-      {isDb && loading && (
-        <div className="space-y-2 p-3 border border-[#E5E5E0] rounded bg-[#FAFAF8]">
-          <div className="text-[12px] font-semibold">{tx("a.IntegrationStationPanel.loadHistoryFrom")}</div>
-          <div className="flex flex-wrap items-end gap-3 text-[12px]">
-            <input type="date" aria-label={tx("a.IntegrationStationPanel.startDay")} className="p-2 border border-[#E5E5E0] rounded text-[13px] bg-white" value={fromDay} min={earliest} max={today} onChange={(e) => setFromDay(e.target.value)} />
-            <Btn variant="primary" disabled={!canWrite || busy || !fromDay || fromDay < earliest || fromDay > today} onClick={async () => { await runNow("backfill"); setLoading(false); }}>{busy ? tx("a.IntegrationStationPanel.loading") : tx("a.IntegrationStationPanel.loadHistory")}</Btn>
-            <Btn onClick={() => setLoading(false)}>{tx("a.IntegrationStationPanel.cancel")}</Btn>
-          </div>
-          <p className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.readsFromThisDayUp")}</p>
-        </div>
-      )}
-      {isDb && connector.backfillStatus === "NOT_STARTED" && connector.status === "ACTIVE" && <Banner kind="info">{tx("a.IntegrationStationPanel.noHistoryHasBeenLoaded")}</Banner>}
       {error && <Banner kind="err" onClose={() => setError("")}>{error}</Banner>}
       {test && (
         <div className="space-y-2">
-          <div className="text-[12px] text-[#6B6B6B]">{tx("a.IntegrationStationPanel.theQueryReturnedRow", { rowCount: test.rowCount })}{test.rowCount === 1 ? "" : "s"}{' '}{tx("a.IntegrationStationPanel.forTheLastTwoDays")}</div>
+          <div className="text-[12px] text-[#6B6B6B]">{test.summary ?? <>{tx("a.IntegrationStationPanel.theQueryReturnedRow", { rowCount: test.rowCount })}{test.rowCount === 1 ? "" : "s"}{' '}{tx("a.IntegrationStationPanel.forTheLastTwoDays")}</>}</div>
           {test.problems.map((p) => <Banner key={p} kind="warn">{p}</Banner>)}
           {test.sample.length > 0 && (
             <div className="overflow-x-auto border border-[#E5E5E0] rounded">
@@ -516,7 +530,7 @@ const RunsPanel: React.FC<{ connector: Connector; canWrite: boolean; onChanged: 
               <td className="p-3 whitespace-nowrap">{when(r.startedAt)}</td>
               <td className="p-3">{KIND_LABEL[r.kind] ?? r.kind}<div className="text-[11px] text-[#6B6B6B]">{TRIGGER_LABEL[r.trigger] ?? r.trigger}</div></td>
               <td className="p-3"><Pill tone={RUN_TONE[r.status] ?? "neutral"}>{r.status === "OK" ? "OK" : r.status === "PARTIAL" ? tx("a.IntegrationStationPanel.partly") : tx("a.IntegrationStationPanel.failed")}</Pill></td>
-              <td className="p-3 text-end font-mono">{r.rowsOk.toLocaleString()} / {r.rowsIn.toLocaleString()}</td>
+              <td className="p-3 text-end font-mono">{r.rowsOk.toLocaleString(loc())} / {r.rowsIn.toLocaleString(loc())}</td>
               <td className="p-3 text-[12px]">{r.message}</td>
             </tr>
           ))}
@@ -584,6 +598,7 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
             className={`px-3 py-2 text-[13px] -mb-px border-b-2 ${tab === t.id ? "border-brand font-semibold text-[#171717]" : "border-transparent text-[#6B6B6B] hover:text-[#171717]"}`}>{tx(t.label)}</button>
         ))}
       </div>
+      {connector.historyPending && <Banner kind="info">{tx("Past history will load when you set this source to Active.")}</Banner>}
       {connector.lastError && <Banner kind="err">{tx("a.IntegrationStationPanel.lastError", { lastError: connector.lastError })}</Banner>}
 
       {tab === "overview" && (
@@ -593,7 +608,7 @@ export const ConnectorDetail: React.FC<{ feeds?: boolean; connector: Connector; 
               ? <Tile label={tx("a.IntegrationStationPanel.connection")} value={connector.connectedAt ? "Connected" : "Not connected"} tone={connector.connectedAt ? "good" : "neutral"} note={connector.connectedAt ? `since ${when(connector.connectedAt)}` : "Set the connector to Active"} />
               : <Tile label={tx("a.IntegrationStationPanel.backfill")} value={connector.backfillStatus.replace("_", " ").toLowerCase()} note={connector.backfillThrough ? `through ${connector.backfillThrough}` : undefined} />}
             <Tile label={tx("a.IntegrationStationPanel.lastDataReceived")} value={connector.lastReceivedAt ? agoText(connector.lastReceivedAt) : "never"} note={connector.lastReceivedAt ? when(connector.lastReceivedAt) : undefined} />
-            {typeof connector.rows24h === "number" && <Tile label={tx("a.IntegrationStationPanel.rowsIn24Hours")} value={connector.rows24h.toLocaleString()} />}
+            {typeof connector.rows24h === "number" && <Tile label={tx("a.IntegrationStationPanel.rowsIn24Hours")} value={connector.rows24h.toLocaleString(loc())} />}
             <Tile label={tx("a.IntegrationStationPanel.created2")} value={when(connector.createdAt)} note={connector.createdBy ? `by ${connector.createdBy}` : undefined} />
           </div>
           {preset?.method === "STREAM_SUBSCRIBE" && <ConnectionTest connector={connector} canWrite={canWrite} />}

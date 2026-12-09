@@ -115,6 +115,9 @@ export const SchedulingRulesPanel: React.FC = () => {
           <Field label={tr("a.PolicyPanels.mealAndBreakWindow")} hint={tr("a.PolicyPanels.howFarAMealOr")}>
             <div className="flex items-center gap-2"><Select disabled={!p.canWrite} value={d.scheduling.breakSlackMin} onChange={(e) => setSched({ breakSlackMin: Number(e.target.value) })}>{[0, 30, 60, 90, 120].map((m) => <option key={m} value={m}>{m === 0 ? 'Template flex only' : tr("a.PolicyPanels.minutes", { m })}</option>)}</Select></div>
           </Field>
+          <Field label={tr("a.PolicyPanels.workBetweenBreaks")} hint={tr("a.PolicyPanels.theLeastTimeWorked")}>
+            <div className="flex items-center gap-2"><Select disabled={!p.canWrite} value={d.scheduling.breakMinGapMin ?? 60} onChange={(e) => setSched({ breakMinGapMin: Number(e.target.value) })}>{[0, 30, 60, 90, 120].map((m) => <option key={m} value={m}>{m === 0 ? tr("a.PolicyPanels.noMinimum") : tr("a.PolicyPanels.atLeastMinutes", { m })}</option>)}</Select></div>
+          </Field>
         </div>
         <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5" disabled={!p.canWrite} checked={!!d.scheduling.requireApproval} onChange={(e) => setSched({ requireApproval: e.target.checked })} />
           <span><span className="font-medium">{tr("a.PolicyPanels.aScheduleMustBeApproved")}</span> <span className="text-[#6B6B6B]">{tr("a.PolicyPanels.thePlannerSubmitsTheDraft")}</span></span></label>

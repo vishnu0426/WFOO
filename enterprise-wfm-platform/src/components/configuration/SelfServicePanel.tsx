@@ -14,7 +14,7 @@ import { t as tx } from '../../i18n';
 type Policy = {
   timeOffAutoApprove: boolean; timeOffMinNoticeDays: number; timeOffMaxOffPercent: number; entitlements: Record<string, number>; agentCanEditAvailability: boolean;
   swapAutoApprove: boolean; swapMaxExtraGapSlots: number; swapMinNoticeHours: number; swapBoardHours: number;
-  accrualMode: 'UPFRONT' | 'MONTHLY'; carryOverDays: Record<string, number>; carryExpiry?: Record<string, string>;
+  accrualMode: 'UPFRONT' | 'MONTHLY'; carryOverDays: Record<string, number>; carryExpiry?: Record<string, string>; leaveYearStart?: string; proRataJoiners?: boolean; serviceBonus?: { type: string; afterYears: number; days: number }[]; autoCloseAfterDays?: number | null;
   supervisorFirst: boolean; escalateHours: number; limitSupervisorsToTeams: boolean;
   teamView?: 'MANAGERS' | 'PEERS_NOW' | 'PEERS_ROSTER';
 };
@@ -138,6 +138,33 @@ export const SelfServicePanel: React.FC = () => {
           <p className="text-[11px] text-[#6B6B6B] mb-3">{tx("a.SelfServicePanel.leaveABoxEmptyFor")}</p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {TYPES.map((t) => <Field key={t.id} label={tx(t.label)}><Input type="number" min={0} max={366} placeholder={tx("a.SelfServicePanel.noBalance")} disabled={!canWrite} value={d.entitlements[t.id] ?? ''} onChange={(e) => setEnt(t.id, e.target.value)} /></Field>)}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+            <Field label="Leave year starts on" hint="Month and day, for example 04-01. Change it between leave years: closed years are not recalculated.">
+              <Input maxLength={5} placeholder="01-01" disabled={!canWrite} value={d.leaveYearStart ?? '01-01'} onChange={(e) => set('leaveYearStart', e.target.value)} />
+            </Field>
+            <Field label="People who join part way through">
+              <Select disabled={!canWrite} value={yesNo(!!d.proRataJoiners)} onChange={(e) => set('proRataJoiners', e.target.value === 'y')}><option value="n">Get the full year</option><option value="y">Get a share from their hire date</option></Select>
+            </Field>
+            <Field label="Close a finished year by itself" hint="Days to wait after the year ends. Empty: someone closes it by hand.">
+              <Input type="number" min={0} max={180} placeholder="By hand" disabled={!canWrite} value={d.autoCloseAfterDays ?? ''} onChange={(e) => set('autoCloseAfterDays', e.target.value === '' ? null : Number(e.target.value))} />
+            </Field>
+          </div>
+          <div className="mt-4">
+            <div className="text-[12px] font-semibold mb-1">Extra days for length of service</div>
+            <p className="text-[11px] text-[#6B6B6B] mb-2">Counted on the first day of the leave year, from the hire date. The highest step reached applies; steps do not add up.</p>
+            <div className="space-y-2">{(d.serviceBonus ?? []).map((b, i) => {
+              const change = (patch: Partial<typeof b>) => set('serviceBonus', (d.serviceBonus ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)));
+              return (
+                <div key={i} className="flex flex-wrap items-center gap-2 text-[12px]">
+                  <Select className="!w-auto" disabled={!canWrite} value={b.type} onChange={(e) => change({ type: e.target.value })}>{TYPES.map((t) => <option key={t.id} value={t.id}>{tx(t.label)}</option>)}</Select>
+                  <span>after</span><Input className="!w-20" type="number" min={1} max={60} disabled={!canWrite} value={b.afterYears} onChange={(e) => change({ afterYears: Number(e.target.value) })} />
+                  <span>years, add</span><Input className="!w-20" type="number" min={0.5} step={0.5} disabled={!canWrite} value={b.days} onChange={(e) => change({ days: Number(e.target.value) })} /><span>days</span>
+                  {canWrite && <button type="button" className="underline" onClick={() => set('serviceBonus', (d.serviceBonus ?? []).filter((_, j) => j !== i))}>Remove</button>}
+                </div>
+              );
+            })}</div>
+            {canWrite && <button type="button" className="underline text-[12px] mt-2" onClick={() => set('serviceBonus', [...(d.serviceBonus ?? []), { type: 'VACATION', afterYears: 5, days: 1 }])}>Add a step</button>}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
             <Field label={tx("a.SelfServicePanel.whenTheDaysBecomeAvailable")} hint={d.accrualMode === 'MONTHLY' ? tx("a.SelfServicePanel.oneTwelfthBuildsUpEach") : tx("a.SelfServicePanel.theWholeYearIsAvailable")}>

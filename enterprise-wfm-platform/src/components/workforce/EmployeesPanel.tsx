@@ -20,6 +20,7 @@ import { ZoneSelect } from '../common/ZoneSelect';
 import { AvailabilityTab, OverviewTab, SkillsTab } from './EmployeeTabs';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Form = {
   employeeNumber: string; firstName: string; lastName: string; email: string; extension: string; timezone: string; teamId: string; primaryGroupId: string; eligibleGroupIds: string[]; status: EmployeeStatus; employmentType: EmploymentType;
   weeklyContractHours: number; maxWeeklyHours: number; workDaysPerWeek: number; minRestHours: number; maxConsecutiveDays: number; minDaysOffTogether: number; minWeekendsOffMonth: number; allowWeekend: boolean; allowOvernight: boolean; nightShiftConsent: boolean; skills: Record<string, number>;
@@ -570,7 +571,7 @@ export const EmployeesPanel: React.FC = () => {
           <MultiSelect ariaLabel="Status" allLabel="Any status" noun={['status', 'statuses']} value={statuses} onChange={setStatuses} options={Object.entries(EMP_STATUS_LABEL).map(([k, l]) => ({ value: k, label: l }))} />
           <span title={tx("a.EmployeesPanel.peopleWhoHaveEverySkill")}><MultiSelect ariaLabel="Skills (has all)" allLabel="Any skills" noun={['skill', 'skills']} value={skillIds} onChange={setSkillIds} options={(skills.data ?? []).filter((k) => k.status === 'ACTIVE').map((k) => ({ value: k.id, label: k.name }))} /></span>
           {anyFilter && <button className="text-[12px] underline text-[#525252] self-center" onClick={() => { setQ(''); setGroupIds([]); setTeamIds([]); setStatuses([]); setSkillIds([]); }}>{tx("a.EmployeesPanel.clearFilters")}</button>}
-          <Pill>{(total ?? 0).toLocaleString('en-US')} {total === 1 ? 'person' : 'people'}</Pill>
+          <span className="self-center"><Pill>{(total ?? 0).toLocaleString(loc('en-US'))} {total === 1 ? 'person' : 'people'}</Pill></span>
           <div className="relative ms-auto">
             <button type="button" aria-expanded={chooser} aria-haspopup="true" onClick={() => setChooser((o) => !o)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E5E5E0] bg-white text-[13px] font-semibold hover:bg-[#FAFAF8]"><Columns3 className="w-4 h-4" aria-hidden="true" />{tx("a.EmployeesPanel.columns")}</button>
             {chooser && (
@@ -606,8 +607,8 @@ export const EmployeesPanel: React.FC = () => {
         {people.length > 0 && <div aria-hidden="true" className="h-16" />}{/* room under the last row for the bar */}
         {people.length > 0 && !bulk && (
           <div role="region" aria-label={tx("a.EmployeesPanel.actionsForThePeopleSelected")} className="fixed bottom-4 start-[calc(50%+120px)] -translate-x-1/2 z-40 max-w-[calc(100vw-300px)] flex flex-wrap items-center gap-2 rounded-lg border border-brand bg-white px-3 py-2.5 shadow-xl text-[13px]">
-            <span className="font-semibold">{allPicked ? `All ${allPicked.length.toLocaleString('en-US')} matching selected` : `${picked.length} selected`}</span>
-            {!allPicked && (total ?? 0) > picked.length && <button className="underline text-[#525252]" onClick={selectAllMatching}>{tx("a.EmployeesPanel.selectAll")}{' '}{(total ?? 0).toLocaleString('en-US')} matching</button>}
+            <span className="font-semibold">{allPicked ? `All ${allPicked.length.toLocaleString(loc('en-US'))} matching selected` : `${picked.length} selected`}</span>
+            {!allPicked && (total ?? 0) > picked.length && <button className="underline text-[#525252]" onClick={selectAllMatching}>{tx("a.EmployeesPanel.selectAll")}{' '}{(total ?? 0).toLocaleString(loc('en-US'))} matching</button>}
             <span className="mx-1 h-5 w-px bg-[#E5E5E0]" aria-hidden="true" />
             {canWrite && <>
               <Btn onClick={() => { setError(''); setSelected(null); setBulkPreset('team'); setBulk(true); }}>{tx("a.EmployeesPanel.assignTeam")}</Btn>

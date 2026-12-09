@@ -10,8 +10,9 @@ import { Banner, Btn, Input, Pill } from '../forecasting/ui';
 import { Confirm } from '../configuration/groups/shared';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const STATUS_WORD: Record<string, string> = { ONBOARDING: 'Onboarding', LEAVE: 'On leave', SUSPENDED: 'Suspended', TERMINATED: 'Left' };
-const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString(loc('en-US'))} ${n === 1 ? one : many}`;
 
 type BulkResult = { updated: number; skipped: { id: string; name: string; reason: string }[] };
 /** Put these people in a team (teamId) or in none (null), with the reason on record. */
@@ -100,7 +101,7 @@ export const TeamMembers: React.FC<{ team: Team; canWrite: boolean; onChanged: (
   return (
     <div className="space-y-3 rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] p-4" data-testid="team-members">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="text-[13px] font-semibold">{tx("a.TeamMembers.peopleIn", { name: team.name })}{' '}<span className="font-normal text-[#6B6B6B]">· {all.length.toLocaleString('en-US')}</span></div>
+        <div className="text-[13px] font-semibold">{tx("a.TeamMembers.peopleIn", { name: team.name })}{' '}<span className="font-normal text-[#6B6B6B]">· {all.length.toLocaleString(loc('en-US'))}</span></div>
         <div className="flex-1" />
         {all.length > 8 && <div className="w-56"><Input aria-label={tx("a.TeamMembers.findInThisTeam")} placeholder={tx("a.TeamMembers.findInThisTeam")} value={filter} onChange={(e) => setFilter(e.target.value)} /></div>}
         {canWrite && tickedPeople.length > 0 && <Btn onClick={() => { setError(''); setTaking(tickedPeople); }}><UserMinus className="h-3.5 w-3.5" />{tx("a.TeamMembers.takeOut", { length: tickedPeople.length })}</Btn>}

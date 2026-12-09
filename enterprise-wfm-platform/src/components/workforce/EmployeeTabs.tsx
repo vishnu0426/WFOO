@@ -9,6 +9,7 @@ import { Banner, Btn, Pill } from '../forecasting/ui';
 import { SkillsPicker } from './EmployeePickers';
 
 import { t as tr, tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Glance = {
   employeeId: string; today: string;
   week: { from: string; to: string; paidHours: number; contractHours: number; maxHours: number; overMax: boolean; belowContract: boolean;
@@ -22,7 +23,7 @@ type Glance = {
 const label = (t: string) => t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, ' ');
 const NOW_TONE: Record<string, 'good' | 'bad' | 'warn' | 'neutral'> = { IN: 'good', OUT: 'bad', UNKNOWN: 'warn', UNSCHEDULED: 'neutral', IGNORED: 'neutral' };
 const NOW_TEXT: Record<string, string> = { IN: 'Doing what is scheduled', OUT: 'Out of adherence', UNKNOWN: 'State cannot be read', UNSCHEDULED: 'Not scheduled now', IGNORED: 'Not judged' };
-const shortDay = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en', { day: 'numeric', month: 'short' });
+const shortDay = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString(loc('en'), { day: 'numeric', month: 'short' });
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="space-y-2"><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B]">{title}</div>{children}</div>
 );

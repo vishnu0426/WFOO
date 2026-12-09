@@ -1,3 +1,4 @@
+import { HISTORY_PREFIX } from '../components/overview/assistantChat';
 import { tx } from '../i18n';
 /**
  * Gateway client. Everything the forecasting modules show comes from here (Node gateway -> Python engine -> Postgres).
@@ -5,12 +6,13 @@ import { tx } from '../i18n';
  */
 
 import { markStale, setScope } from './dataCache';
+import { loc } from '../i18n/locale';
 
 const TOKEN_KEY = 'wfm_token';
 const SESSION_KEY = 'wfm_session';
 const BASE = '/api/v1';
 
-export type SessionUser = { id: string; userName: string; username: string; email: string | null; role: string; tenantId: string; tenantName: string; orgId?: string; orgName?: string; workspaceId?: string; workspaceName?: string; employeeId: string | null };
+export type SessionUser = { id: string; userName: string; username: string; email: string | null; role: string; /** the name of a custom role, when the person has one */ roleName?: string | null; tenantId: string; tenantName: string; orgId?: string; orgName?: string; workspaceId?: string; workspaceName?: string; employeeId: string | null };
 export type Tenant = { id: string; name: string; code: string; timezone: string; currency: string; fourEyes: boolean };
 export type Workspace = {
   id: string;
@@ -52,6 +54,9 @@ export type LicenseRecord = {
   licenseKey: string;
   tenantId: string;
   planTier: string;
+  /** a plan change waiting for the end of the term */
+  pendingPlan?: string | null;
+  pendingFrom?: string | null;
   edition: string;
   status: 'DRAFT' | 'ISSUED' | 'PROVISIONING' | 'ACTIVE' | 'GRACE_PERIOD' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED';
   startDate: string;
@@ -157,9 +162,11 @@ export const getStoredSession = (): Session | null => {
 };
 /** A short id for the current sign-in, so remembered answers are never shown to a different one. */
 const scopeOf = (token: string | null) => (token ? token.slice(-24) : '');
+/** The Quick answers conversations hold names and figures: they go when the person signs out. */
+const forgetConversations = () => { try { for (const k of Object.keys(window.sessionStorage)) if (k.startsWith(HISTORY_PREFIX)) window.sessionStorage.removeItem(k); } catch { /* no storage */ } };
 export const storeSession = (token: string | null, session: Session | null) => {
   if (token && session) { localStorage.setItem(TOKEN_KEY, token); localStorage.setItem(SESSION_KEY, JSON.stringify(session)); setScope(scopeOf(token)); }
-  else { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(SESSION_KEY); setScope(''); }
+  else { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(SESSION_KEY); setScope(''); forgetConversations(); }
 };
 setScope(scopeOf(getToken()));
 
@@ -317,11 +324,11 @@ export type Channel = 'VOICE' | 'VIDEO' | 'CHAT' | 'MESSAGING' | 'SMS' | 'EMAIL'
 export const LIVE_TEXT: Channel[] = ['CHAT', 'MESSAGING', 'SMS'];
 export const DEFERRABLE: Channel[] = ['EMAIL', 'BACKOFFICE'];
 export const hasCapacity = (c: string) => (LIVE_TEXT as string[]).includes(c) || (DEFERRABLE as string[]).includes(c);
-export type Queue = { shapeFromQueueId?: string | null; aliases?: string[]; volumeBasis?: 'OFFERED' | 'ANSWERED'; abandonRepeatPct?: number; id: string; name: string; code: string; channel: Channel; wfmGroupId: string | null; ahtDefault: number; concurrency: number; openSlot: number; closeSlot: number; slaTargetSeconds: number; slaTargetPercent: number; turnaroundHours: number | null; skillId?: string | null; skills?: { skillId: string; name: string; minProficiency: number }[] };
+export type Queue = { skillMatch?: 'ALL' | 'ANY'; shapeFromQueueId?: string | null; aliases?: string[]; volumeBasis?: 'OFFERED' | 'ANSWERED'; abandonRepeatPct?: number; id: string; name: string; code: string; channel: Channel; wfmGroupId: string | null; ahtDefault: number; concurrency: number; openSlot: number; closeSlot: number; slaTargetSeconds: number; slaTargetPercent: number; turnaroundHours: number | null; skillId?: string | null; skills?: { skillId: string; name: string; minProficiency: number }[] };
 export type GroupDto = {
   id: string; name: string; code: string; description: string; timezone: string; status: 'ACTIVE' | 'INACTIVE'; queueIds: string[]; queueNames: string[]; channels: Channel[];
   serviceLevelGoal: number; serviceLevelThresholdSec: number; targetOccupancy: number; shrinkagePercent: number; chatEfficiency?: number; agentCostPerHour?: number | null; method: 'erlang_c' | 'erlang_a'; patienceSec: number;
-  blended: boolean; model: string; fteHoursWeek: number; allocationEnabled?: boolean; allocationAdjust?: boolean; chatConcurrency?: number; messagingConcurrency?: number; smsConcurrency?: number; deferrableConcurrency?: number;
+  blended: boolean; model: string; fteHoursWeek: number; allocationEnabled?: boolean; allocationAdjust?: boolean; chatConcurrency?: number; messagingConcurrency?: number; smsConcurrency?: number; deferrableConcurrency?: number; channelTargets?: Record<string, { answerSec?: number; serviceLevelGoal?: number }>;
   /** The shrinkage staffing really uses: the sum of the group's categories when it has any, otherwise the flat percentage. */
   shrinkageEffectivePercent?: number; shrinkageSource?: 'CATEGORIES' | 'FLAT'; shrinkageCategories?: { name: string; pct: number }[]; historyStaleDays?: number;
   /** Weekday a pay week begins on (Monday 0 ... Sunday 6) for this group; null = the company setting. */
@@ -388,14 +395,14 @@ export const CHANNEL_LABEL: Record<string, string> = { VOICE: 'Voice', VIDEO: 'V
 const p2 = (n: number) => String(n).padStart(2, '0');
 export const slotLabel = (s: number) => `${p2(Math.floor(s / 4))}:${p2((s % 4) * 15)}`;
 export const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
-export const int = (v: number) => Math.round(v).toLocaleString();
-export const dec = (v: number, d = 1) => v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+export const int = (v: number) => Math.round(v).toLocaleString(loc());
+export const dec = (v: number, d = 1) => v.toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d });
 /** 0.72 (error vs a "same as last week" guess) -> "28% better". */
 export const vsBase = (mase: number) => (Math.abs(mase - 1) < 0.005 ? 'same' : mase < 1 ? `${Math.round((1 - mase) * 100)}% better` : `${Math.round((mase - 1) * 100)}% worse`);
 export const lean = (b: number, d = 1) => (Math.abs(b) < 0.0005 ? 'on target' : `${b > 0 ? 'over' : 'under'} ${(Math.abs(b) * 100).toFixed(d)}%`);
-export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
-export const dayName = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
-export const dayYear = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
+export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(loc('en'), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
+export const dayName = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString(loc('en'), { weekday: 'short', month: 'short', day: 'numeric' });
+export const dayYear = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString(loc('en'), { month: 'short', day: 'numeric', year: 'numeric' });
 export const isNew = (v: { createdAt: string }) => Date.now() - new Date(v.createdAt).getTime() < 15 * 60 * 1000;
 
 export const fmtDate = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -518,7 +525,7 @@ export type Activity = { id: string; name: string; code: string; shortCode: stri
 export const ACTIVITY_CATEGORY_LABEL: Record<Activity['category'], string> = { WORK: 'Queue work', BREAK: 'Break', MEAL: 'Meal', TRAINING: 'Training', MEETING: 'Meeting', COACHING: 'Coaching', ABSENCE: 'Absence', OTHER: 'Other' };
 export type SchedulingPolicy = { minRestHours: number | null; maxWeeklyHours: number | null; maxConsecutiveDays: number | null; maxDaysPerWeek: number | null; minDaysOffTogether?: number | null; minWeekendsOffMonth?: number | null; adherenceGraceSeconds: number; timelineColors: { shift: string; manual: string; violation: string }; weights: Record<'understaffing' | 'overstaffing' | 'contractHours' | 'preferences' | 'fairness', number>; scheduling: SchedulingDefaults; updatedBy: string | null; updatedAt: string | null };
 export type ConsistentTimes = { mode: 'OFF' | 'PREFER' | 'REQUIRE'; startToleranceMin: number; endToleranceMin: number };
-export type SchedulingDefaults = { consistentTimes: ConsistentTimes; targetCoverage: number; enforcePublishChecks: boolean; breakSlackMin: number; payWeekStart: number; weekendDays: number[]; partTimeToleranceHours: number | null; overtime?: 'FREE' | 'WHEN_SHORT' | 'NEVER'; holidays?: 'ALLOW' | 'AVOID' | 'CLOSED'; requireApproval?: boolean; changeNoticeHours?: number };
+export type SchedulingDefaults = { consistentTimes: ConsistentTimes; targetCoverage: number; enforcePublishChecks: boolean; breakSlackMin: number; breakMinGapMin?: number; payWeekStart: number; weekendDays: number[]; partTimeToleranceHours: number | null; overtime?: 'FREE' | 'WHEN_SHORT' | 'NEVER'; holidays?: 'ALLOW' | 'AVOID' | 'CLOSED'; requireApproval?: boolean; changeNoticeHours?: number };
 
 // ---- schedule quality: report, evaluation, shortage
 export type ReportException = { level: 'WARNING' | 'INFO'; code: string; subject: string; message: string; people?: { id: string; name: string }[] };
@@ -587,7 +594,7 @@ export type Punch = { id: string; employeeId: string; employeeName: string; day:
 export type AttendanceIssue = 'missed' | 'late' | 'early' | 'open' | 'unscheduled' | 'upcoming' | 'excused' | 'ok';
 export type AttendanceReason = 'APPROVED_ABSENCE' | 'CLOCK_FAULT' | 'SYSTEM_OUTAGE' | 'WORKED_ELSEWHERE' | 'MANAGER_OVERRIDE' | 'OTHER';
 export type AttendanceExcuse = { id: string; kind: 'missed' | 'late' | 'early' | 'open'; reasonCode: AttendanceReason; note: string; paid: boolean; level: 'SUPERVISOR' | 'MANAGER'; by: string; at: string };
-export type AttendanceDay = { employeeId: string; employeeNumber: string; name: string; day: string; scheduledHours: number; actualHours: number; varianceHours: number; status: 'MATCHED' | 'MISSED' | 'UNSCHEDULED' | 'OPEN' | 'UPCOMING' | 'EXCUSED'; excused: AttendanceExcuse[]; paidExcuse: boolean; lateMinutes: number; earlyLeaveMinutes: number; due: boolean; issues: AttendanceIssue[]; shift: string | null; punches: { id: string; clockIn: string; clockOut: string | null; source: 'IMPORT' | 'MANUAL' }[] };
+export type AttendanceDay = { employeeId: string; employeeNumber: string; name: string; day: string; scheduledHours: number; actualHours: number; varianceHours: number; status: 'MATCHED' | 'MISSED' | 'UNSCHEDULED' | 'OPEN' | 'UPCOMING' | 'EXCUSED'; excused: AttendanceExcuse[]; paidExcuse: boolean; mealMinutes: number; mealWorked: { reason: string; by: string } | null; lateMinutes: number; earlyLeaveMinutes: number; due: boolean; issues: AttendanceIssue[]; shift: string | null; punches: { id: string; clockIn: string; clockOut: string | null; source: 'IMPORT' | 'MANUAL' }[] };
 export type AttendanceWeek = { employeeId: string; employeeNumber: string; name: string; weekStart: string; actualHours: number; scheduledHours: number; overtimeHours: number };
 export type AttendanceSummary = { days: AttendanceDay[]; weeks: AttendanceWeek[] };
 export type AttendanceCounts = Record<AttendanceIssue, number> & { total: number; punches: number; dueScheduled: number };
@@ -627,7 +634,7 @@ export type IntegrationPreset = { id: string; label: string; method: string; aut
 export type IntegrationCatalog = Record<string, IntegrationPreset[]>;
 export type Connector = {
   id: string; wfmGroupId: string | null; category: string; method: string; preset: string; name: string; status: string; config: Record<string, string>;
-  lastReceivedAt: string | null; lastError: string | null; lastSample: unknown; connectedAt: string | null; backfillStatus: string; backfillThrough: string | null; hasWebhookSecret: boolean; createdBy: string | null; createdAt: string;
+  lastReceivedAt: string | null; lastError: string | null; lastSample: unknown; connectedAt: string | null; backfillStatus: string; backfillThrough: string | null; switches: { kind: 'pull' | 'files' | 'push'; historyOn: boolean; todayOn: boolean } | null; historyPending?: boolean; hasWebhookSecret: boolean; createdBy: string | null; createdAt: string;
   scheduleMin: number | null; scheduleAt: string | null; scheduleDays: number[] | null; nextRunAt: string | null; rows24h?: number | null; proof?: { state: "PROVEN" | "REJECTING" | "FAILING" | "STALE" | "NOT_PROVEN"; label: string; evidence: string; next: string | null }; canPull: boolean; note: string;   // whether the server can pull this source itself, and why not
 };
 export type ConnectorCreated = Connector & { apiKey: string | null; webhookSecret: string | null; webhookUrl: string | null };

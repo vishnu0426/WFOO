@@ -32,6 +32,7 @@ export const config = {
   forcePasswordChange: process.env.FORCE_PASSWORD_CHANGE !== 'false',
   protoPath: path.resolve(here, '../../proto/wfm.proto'),
   migrationsDir: path.resolve(here, '../../db/migrations'),
+  releasesDir: process.env.RELEASE_NOTES_DIR || path.resolve(here, '../../releases'),   // release notes that ship with the code
   bootstrap: {
     tenantName: process.env.BOOTSTRAP_TENANT_NAME || 'My Organisation',
     tenantCode: process.env.BOOTSTRAP_TENANT_CODE || 'ORG',

@@ -11,6 +11,7 @@ import { useApi, usePayWeek } from '../forecasting/hooks';
 import { Banner, Busy, Card, Empty, Field, Input, Kpi, KpiRow, Pill, Select } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Day = { day: string; requiredHours: number; scheduledHours: number; coveragePercent: number; underIntervals: number; available: number };
 type Series = { hour: string; required: number; scheduled: number }[];
 type G = { groupId: string; groupName: string; siteName: string; timezone: string; scheduleName: string; days: Day[] };
@@ -43,7 +44,7 @@ export const RollupPanel: React.FC = () => {
       <Card title={tx("a.RollupPanel.dayByDay")} sub={tx("a.RollupPanel.publishedSchedulesForTheWeek")}
         actions={<div className="flex flex-wrap items-center gap-3">
           <Field label={tx("a.RollupPanel.weekStarting")}><Input type="date" value={from} onChange={(e) => e.target.value && setPicked(e.target.value)} /></Field>
-          <Field label={tx("a.RollupPanel.chartDay")}><Select value={data?.day ?? day} onChange={(e) => setDay(e.target.value)}>{days.map((d) => <option key={d} value={d}>{new Date(d + 'T00:00:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })}</option>)}</Select></Field>
+          <Field label={tx("a.RollupPanel.chartDay")}><Select value={data?.day ?? day} onChange={(e) => setDay(e.target.value)}>{days.map((d) => <option key={d} value={d}>{new Date(d + 'T00:00:00').toLocaleDateString(loc('en'), { weekday: 'short', month: 'short', day: 'numeric' })}</option>)}</Select></Field>
         </div>}>
         {r.loading && !data && <Waiting what="the roll-up" shape="table" reload={r.reload} />}
         {r.error && <Banner kind="err">{r.error}</Banner>}
@@ -67,7 +68,7 @@ export const RollupPanel: React.FC = () => {
             </div>
 
             <div>
-              <div className="text-[13px] font-semibold mb-1">{site || tx("a.RollupPanel.allSites")} on {new Date((data.day ?? from) + 'T00:00:00').toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' })}{tx("a.RollupPanel.hoursNeededAgainstScheduledBy")}</div>
+              <div className="text-[13px] font-semibold mb-1">{site || tx("a.RollupPanel.allSites")} on {new Date((data.day ?? from) + 'T00:00:00').toLocaleDateString(loc('en'), { weekday: 'long', month: 'short', day: 'numeric' })}{tx("a.RollupPanel.hoursNeededAgainstScheduledBy")}</div>
               <div style={{ height: 260 }}>
                 <ResponsiveContainer>
                   <ComposedChart data={series} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
@@ -90,7 +91,7 @@ export const RollupPanel: React.FC = () => {
           <div className="overflow-x-auto border border-[#E5E5E0] rounded-lg">
             <table className="w-full text-[13px]">
               <thead className="bg-[#FAFAF8] text-[#6B6B6B] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
-                <tr><th className="p-3 text-start">{tx("a.RollupPanel.group")}</th>{days.map((d) => <th key={d} className="p-3 text-center">{new Date(d + 'T00:00:00').toLocaleDateString('en', { weekday: 'short', day: 'numeric' })}</th>)}</tr>
+                <tr><th className="p-3 text-start">{tx("a.RollupPanel.group")}</th>{days.map((d) => <th key={d} className="p-3 text-center">{new Date(d + 'T00:00:00').toLocaleDateString(loc('en'), { weekday: 'short', day: 'numeric' })}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-[#E5E5E0]">
                 {data.groups.filter((g) => !site || g.siteName === site).map((g) => (

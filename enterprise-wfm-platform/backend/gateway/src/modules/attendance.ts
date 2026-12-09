@@ -4,6 +4,8 @@
  * rolled into a payroll export -- regular, overtime and premium hours per person per day, the thing nowhere else in
  * the platform produces even though overtime-premium *hours* are already computed for compliance.
  */
+import { loadPaySettings } from './payroll.ts';
+import { clockedGaps, mealDeduction } from './mealMath.ts';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '../db.ts';
@@ -156,6 +158,9 @@ export async function summarize(tx: Tx, groupId: string | null, from: string, to
      WHERE tenant_id = :t AND employee_id = ANY($1::uuid[]) AND day >= $2 AND day <= $3 ORDER BY employee_id, day, clock_in`, [empIds, from, to]);
   const excuses = await tx.q<any>(
     `SELECT id, employee_id, day::text AS day, kind, reason_code, note, paid, level, excused_by, excused_at FROM attendance_exceptions WHERE tenant_id = :t AND employee_id = ANY($1::uuid[]) AND day >= $2 AND day <= $3`, [empIds, from, to]);
+  const meal = (await loadPaySettings(tx));
+  const waivers = new Map((await tx.q<any>(`SELECT employee_id, day::text AS day, reason, waived_by FROM meal_waivers WHERE tenant_id = :t AND employee_id = ANY($1::uuid[]) AND day >= $2 AND day <= $3`, [empIds, from, to])).map((w) => [`${w.employeeId}|${w.day}`, { reason: w.reason as string, by: w.waivedBy as string }]));
+  const mealBy = new Map<string, number>();      // the unpaid meal (minutes) of each person-day's shifts
   const excByKey = new Map<string, any[]>();
   for (const x of excuses) { const k = `${x.employeeId}|${x.day}`; excByKey.set(k, [...(excByKey.get(k) ?? []), x]); }
   const shifts = await tx.q<any>(
@@ -167,6 +172,7 @@ export async function summarize(tx: Tx, groupId: string | null, from: string, to
   const sched = new Map<string, { hours: number; startMin: number; endMin: number; tz: string }>();
   for (const s of shifts) {
     const k = `${s.employeeId}|${s.day}`, h = (s.lengthSlots - joinedUnpaidMeal(s, s.lengthSlots)) / 4, a = s.startSlot * 15, b = (s.startSlot + s.lengthSlots) * 15, cur = sched.get(k);
+    mealBy.set(k, (mealBy.get(k) ?? 0) + joinedUnpaidMeal(s, s.lengthSlots) * 15);
     sched.set(k, cur ? { hours: cur.hours + h, startMin: Math.min(cur.startMin, a), endMin: Math.max(cur.endMin, b), tz: cur.tz } : { hours: h, startMin: a, endMin: b, tz: s.tz ?? 'UTC' });
   }
   const punchByKey = new Map<string, any[]>();
@@ -184,13 +190,19 @@ export async function summarize(tx: Tx, groupId: string | null, from: string, to
       nowMin: nowMinutesFrom(day, sc?.tz ?? 'UTC', now), graceMin: grace,
     });
     const scheduledHours = r1(sc?.hours ?? 0);
+    const closed = ps.filter((pu) => pu.clockOut).map((pu) => [Date.parse(pu.clockIn) / 60000, Date.parse(pu.clockOut) / 60000] as [number, number]).filter(([a, b]) => b > a);
+    const workedMin = closed.reduce((n, [a, b]) => n + b - a, 0);
+    const waiver = waivers.get(k) ?? null;
+    const dueMeal = mealDeduction({ workedMin, gapMin: clockedGaps(closed), shiftMealMin: sc ? mealBy.get(k) ?? 0 : null }, meal);
+    const mealMinutes = waiver ? 0 : Math.round(dueMeal);
+    const actualHours = mealMinutes ? r1((workedMin - mealMinutes) / 60) : r.actualHours;
     const e = empById.get(employeeId);
     // only the excuses for a problem the day really has are shown and applied
     const excused = (excByKey.get(k) ?? []).filter((x) => (r.issues as string[]).includes(x.kind));
     const issues = applyExcuses(r.issues, excused.map((x) => x.kind as ExcusableKind));
     const status = r.status === 'MISSED' && excused.some((x) => x.kind === 'missed') ? 'EXCUSED' : r.status;
     return {
-      employeeId, employeeNumber: e?.employeeNumber ?? '', name: e?.name ?? '', day, scheduledHours, actualHours: r.actualHours, varianceHours: r1(r.actualHours - scheduledHours), status,
+      employeeId, employeeNumber: e?.employeeNumber ?? '', name: e?.name ?? '', day, scheduledHours, actualHours, varianceHours: r1(actualHours - scheduledHours), status, mealMinutes, mealWorked: dueMeal ? waiver : null,
       lateMinutes: r.lateMinutes, earlyLeaveMinutes: r.earlyLeaveMinutes, due: r.due, issues, excused: excused.map((x) => ({ id: x.id as string, kind: x.kind as ExcusableKind, reasonCode: x.reasonCode as string, note: x.note as string, paid: !!x.paid, level: x.level as string, by: x.excusedBy as string, at: x.excusedAt as string })), paidExcuse: excused.some((x) => x.kind === 'missed' && x.paid), shift: sc ? `${hhmm(sc.startMin)}–${hhmm(sc.endMin)}` : null,
       punches: ps.map((pu) => ({ id: pu.id, clockIn: pu.clockIn, clockOut: pu.clockOut, source: pu.source })),
     };
@@ -308,6 +320,37 @@ attendance.delete('/exceptions/:id', requiresAny('workforce:write', 'requests:ap
     await assertNotLocked(tx, [{ day: r.day, groupId: r.primaryGroupId }]);
     await tx.exec('DELETE FROM attendance_exceptions WHERE tenant_id = :t AND id = $1', [id]);
     await audit(tx, p, req, { action: 'DELETE', entityType: 'ATTENDANCE_EXCEPTION', entityId: id, entityName: `${r.day} ${r.kind}`, before: excuseDto(r) });
+  });
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- the meal was worked
+
+/** Say a person worked through their meal on a day, so nothing is taken off it. Same people and same pay-period lock as excusing a problem. */
+attendance.post('/meal-worked', requiresAny('workforce:write', 'requests:approve'), async (req, res) => {
+  const p = me(req), b = parse(z.object({ employeeId: uuid, day: z.string().regex(isoDay), reason: z.string().trim().min(3).max(300) }), req.body);
+  await withTenant(p.tenantId, async (tx) => {
+    const e = await tx.one<any>(`SELECT first_name || ' ' || last_name AS name, primary_group_id FROM employees WHERE tenant_id = :t AND id = $1`, [b.employeeId]);
+    if (!e) throw notFound('Employee');
+    await approverLevel(tx, p, b.employeeId, 'workforce:write');
+    await assertNotLocked(tx, [{ day: b.day, groupId: e.primaryGroupId }]);
+    await tx.exec(`INSERT INTO meal_waivers (tenant_id, employee_id, day, reason, waived_by) VALUES (:t, $1, $2, $3, $4)
+                   ON CONFLICT (tenant_id, employee_id, day) DO UPDATE SET reason = EXCLUDED.reason, waived_by = EXCLUDED.waived_by, waived_at = now()`, [b.employeeId, b.day, b.reason, p.name]);
+    await audit(tx, p, req, { action: 'CREATE', entityType: 'MEAL_WORKED', entityId: b.employeeId, entityName: `${e.name}, ${b.day}`, reason: b.reason, after: { day: b.day } });
+  });
+  res.status(201).json({ ok: true });
+});
+
+attendance.delete('/meal-worked/:employeeId/:day', requiresAny('workforce:write', 'requests:approve'), async (req, res) => {
+  const p = me(req), b = parse(z.object({ employeeId: uuid, day: z.string().regex(isoDay) }), req.params);
+  await withTenant(p.tenantId, async (tx) => {
+    const e = await tx.one<any>(`SELECT first_name || ' ' || last_name AS name, primary_group_id FROM employees WHERE tenant_id = :t AND id = $1`, [b.employeeId]);
+    if (!e) throw notFound('Employee');
+    await approverLevel(tx, p, b.employeeId, 'workforce:write');
+    await assertNotLocked(tx, [{ day: b.day, groupId: e.primaryGroupId }]);
+    const gone = await tx.one<any>('DELETE FROM meal_waivers WHERE tenant_id = :t AND employee_id = $1 AND day = $2 RETURNING reason', [b.employeeId, b.day]);
+    if (!gone) throw notFound('Record');
+    await audit(tx, p, req, { action: 'DELETE', entityType: 'MEAL_WORKED', entityId: b.employeeId, entityName: `${e.name}, ${b.day}`, before: gone });
   });
   res.json({ ok: true });
 });

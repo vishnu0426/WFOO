@@ -9,9 +9,10 @@ import { OffLimits, OffRequestDto } from '../types';
 import { useLoad, Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select, Textarea, todayIso } from '../ui';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 const STATUS_TONE: Record<string, 'good' | 'bad' | 'warn' | 'neutral'> = { APPROVED: 'good', REJECTED: 'bad', CANCELLED: 'neutral', REQUESTED: 'warn' };
 const STATUS_TEXT: Record<string, string> = { APPROVED: 'Approved', REJECTED: 'Declined', CANCELLED: 'Cancelled', REQUESTED: 'Pending' };
-const fmt = (iso: string, year = true) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}) });
+const fmt = (iso: string, year = true) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-GB'), { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}) });
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const dow = (iso: string) => (new Date(`${iso}T00:00:00`).getDay() + 6) % 7;      // Monday = 0
@@ -153,7 +154,7 @@ export const DaysOff: React.FC = () => {
       </div>
 
       {toCancel && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => !busy && setToCancel(null)}>
+        <div className="fixed inset-0 z-50 !m-0 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => !busy && setToCancel(null)}>
           <div className="bg-white rounded-lg shadow-lg max-w-sm w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="text-[15px] font-semibold text-[#171717]">{tr("p.DaysOff.cancelThisRequest")}</div>
             <div className="text-[13px] text-[#525252]">{asked(toCancel)}.{toCancel.status === 'APPROVED' ? tr("p.DaysOff.itIsApprovedTheWeekends") : ''}</div>

@@ -14,6 +14,7 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Kpi, KpiRow, Pill, Seg, Select } from '../forecasting/ui';
 
 import { t as tr } from '../../i18n';
+import { soft } from '../../services/softColor';
 type Slot = { day: string; slot: number; time: string; required: number; scheduled: number; delta: number };
 type Cov = {
   day: string; grain: string; slots: Slot[]; shrinkage: number; projected?: boolean;
@@ -214,9 +215,9 @@ const Tip: React.FC<any> = ({ active, payload, label, showSL, compareSeq }) => {
 export const Heatmap: React.FC<{ heat: Cov['heat']; daily: Cov['daily']; onPick: (day: string, hour: number) => void }> = ({ heat, daily, onPick }) => {
   const cell = (need: number, have: number) => {
     const d = have - need;
-    if (need === 0 && have === 0) return { bg: '#F4F4F0', text: '', tip: tr("a.CoverageView.nobodyNeededNobodyScheduled") };
+    if (need === 0 && have === 0) return { bg: soft('#F4F4F0'), text: '', tip: tr("a.CoverageView.nobodyNeededNobodyScheduled") };
     const rel = d / Math.max(need, 1);
-    if (Math.abs(rel) <= 0.05) return { bg: '#DDF0E4', text: d === 0 ? '' : (d > 0 ? `+${d}` : `${d}`), tip: 'covered' };
+    if (Math.abs(rel) <= 0.05) return { bg: soft('#DDF0E4'), text: d === 0 ? '' : (d > 0 ? `+${d}` : `${d}`), tip: 'covered' };
     if (d < 0) return { bg: `rgba(200,74,74,${0.25 + 0.65 * Math.min(1, -rel * 2)})`, text: `${d}`, tip: 'short' };
     return { bg: `rgba(217,164,65,${0.15 + 0.5 * Math.min(1, rel / 1.5)})`, text: `+${d}`, tip: 'over' };
   };

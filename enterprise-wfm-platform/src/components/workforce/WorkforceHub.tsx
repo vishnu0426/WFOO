@@ -1,6 +1,7 @@
 /**
  * Workforce: Employees, Teams, Skills, Availability, Time Off. All data comes from the gateway.
  */
+import { orgToday } from '../../services/orgDay';
 import { LoadState, TableSkeleton, Waiting, LoadFailed } from '../common/loading';
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
@@ -133,7 +134,7 @@ const CoverPanel: React.FC = () => {
   const mayAsk = can('workforce:write') || can('requests:approve');
   const [tick, setTick] = useState(0);
   const list = useApi<Cover[]>('/workforce/cover', [tick]);
-  const today = new Date().toISOString().slice(0, 10), week = new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10);
+  const today = orgToday(), week = orgToday(6);
   const [f, setF] = useState<{ from: string; to: string; startsOn: string; endsOn: string; note: string } | null>(null);
   const [error, setError] = useState('');
   const save = async () => {

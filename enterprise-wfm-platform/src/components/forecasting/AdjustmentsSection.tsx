@@ -20,6 +20,7 @@ import { PrimaryButton, Section } from "../wfm/app-shell";
 import { Labeled, Notice, RefScope, RefTable, fieldCls } from "./RefScope";
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const MODES: { id: AdjustMode; label: string; help: string }[] = [
   { id: "pct", label: "Change by %", help: "Raise or lower every interval by a percentage. A minus sign lowers it." },
   { id: "add", label: "Add contacts", help: "Add (or, with a minus sign, take away) a number of contacts, shared across the intervals by their usual weight." },
@@ -114,7 +115,7 @@ function Body({ version, kind, can, reload, setNotice, group }: any) {
       if (mode === "zero") body.value = 0; else if (mode !== "reset") body.value = value;
       if (short) { body.slotFrom = timeSlot(tFrom); body.slotTo = timeSlot(tTo); }
       const r = await api<{ rows: number; beforeVolume: number; afterVolume: number }>(`/forecast/versions/${version.id}/adjustments`, { method: "PATCH", body });
-      setNotice({ kind: "ok", text: `Adjusted ${r.rows.toLocaleString()} rows: ${Math.round(r.beforeVolume).toLocaleString()} → ${Math.round(r.afterVolume).toLocaleString()} contacts. Recorded in the audit trail.` });
+      setNotice({ kind: "ok", text: `Adjusted ${r.rows.toLocaleString(loc())} rows: ${Math.round(r.beforeVolume).toLocaleString(loc())} → ${Math.round(r.afterVolume).toLocaleString(loc())} contacts. Recorded in the audit trail.` });
       setReason(""); setPicked(false);
       await reload(version.id);
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }

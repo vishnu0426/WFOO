@@ -17,7 +17,7 @@ export interface ProviderInfo { id: string; label: string; kind: 'SMTP' | 'API' 
 
 export interface SmtpOptions { host: string; port: number; secure: boolean; requireTLS?: boolean; ignoreTLS?: boolean; auth?: { user: string; pass: string }; tlsAllowSelfSigned?: boolean }
 export interface Attachment { name: string; type: string; content: string; /** 'base64' when content is already encoded (a PDF); plain text otherwise */ encoding?: 'base64' }
-export interface EmailMessage { from: string; to: string; subject: string; text: string; attachment?: Attachment | null; attachments?: Attachment[] | null }
+export interface EmailMessage { from: string; to: string; subject: string; text: string; html?: string; attachment?: Attachment | null; attachments?: Attachment[] | null }
 export const attachmentsOf = (m: { attachment?: Attachment | null; attachments?: Attachment[] | null }): Attachment[] => (m.attachments?.length ? m.attachments : m.attachment ? [m.attachment] : []);
 const b64 = (a: Attachment) => (a.encoding === 'base64' ? a.content : Buffer.from(a.content).toString('base64'));
 export type EmailPlan = { smtp: SmtpOptions } | { request: (m: EmailMessage) => { url: string; init: RequestInit }; verify: (status: number, body: string) => string | null };
@@ -78,21 +78,21 @@ const EMAIL = [
   {
     info: { id: 'RESEND', label: 'Resend (web API)', kind: 'API', help: 'Create an API key in Resend. The sender must be on a domain you have verified there.', fields: [f('apiKey', 'API key', { secret: true }), API_BASE] } as ProviderInfo,
     plan: (v: V): EmailPlan => ({
-      request: (m) => ({ url: `${base(v, 'https://api.resend.com')}/emails`, init: { method: 'POST', headers: { Authorization: `Bearer ${v.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: m.from, to: [m.to], subject: m.subject, text: m.text, ...(attachmentsOf(m).length ? { attachments: attachmentsOf(m).map((a) => ({ filename: a.name, content: b64(a) })) } : {}) }) } }),
+      request: (m) => ({ url: `${base(v, 'https://api.resend.com')}/emails`, init: { method: 'POST', headers: { Authorization: `Bearer ${v.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: m.from, to: [m.to], subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}), ...(attachmentsOf(m).length ? { attachments: attachmentsOf(m).map((a) => ({ filename: a.name, content: b64(a) })) } : {}) }) } }),
       verify: (s, b) => err(s, b, [200, 201, 202], (j) => j.message),
     }),
   },
   {
     info: { id: 'SENDGRID_API', label: 'SendGrid (web API)', kind: 'API', help: 'The same SendGrid key as above, but sent over the web API instead of SMTP. Useful where SMTP ports are blocked.', fields: [f('apiKey', 'API key', { secret: true }), API_BASE] } as ProviderInfo,
     plan: (v: V): EmailPlan => ({
-      request: (m) => ({ url: `${base(v, 'https://api.sendgrid.com')}/v3/mail/send`, init: { method: 'POST', headers: { Authorization: `Bearer ${v.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ personalizations: [{ to: [{ email: m.to }] }], from: { email: m.from.replace(/^.*<|>$/g, '') }, subject: m.subject, content: [{ type: 'text/plain', value: m.text || ' ' }], ...(attachmentsOf(m).length ? { attachments: attachmentsOf(m).map((a) => ({ filename: a.name, type: a.type, content: b64(a) })) } : {}) }) } }),
+      request: (m) => ({ url: `${base(v, 'https://api.sendgrid.com')}/v3/mail/send`, init: { method: 'POST', headers: { Authorization: `Bearer ${v.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ personalizations: [{ to: [{ email: m.to }] }], from: { email: m.from.replace(/^.*<|>$/g, '') }, subject: m.subject, content: [{ type: 'text/plain', value: m.text || ' ' }, ...(m.html ? [{ type: 'text/html', value: m.html }] : [])], ...(attachmentsOf(m).length ? { attachments: attachmentsOf(m).map((a) => ({ filename: a.name, type: a.type, content: b64(a) })) } : {}) }) } }),
       verify: (s, b) => err(s, b, [200, 201, 202], (j) => j.errors?.[0]?.message),
     }),
   },
   {
     info: { id: 'POSTMARK_API', label: 'Postmark (web API)', kind: 'API', help: 'A Postmark server token, sent over the web API.', fields: [f('token', 'Server API token', { secret: true }), API_BASE] } as ProviderInfo,
     plan: (v: V): EmailPlan => ({
-      request: (m) => ({ url: `${base(v, 'https://api.postmarkapp.com')}/email`, init: { method: 'POST', headers: { 'X-Postmark-Server-Token': v.token, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ From: m.from, To: m.to, Subject: m.subject, TextBody: m.text, ...(attachmentsOf(m).length ? { Attachments: attachmentsOf(m).map((a) => ({ Name: a.name, ContentType: a.type, Content: b64(a) })) } : {}) }) } }),
+      request: (m) => ({ url: `${base(v, 'https://api.postmarkapp.com')}/email`, init: { method: 'POST', headers: { 'X-Postmark-Server-Token': v.token, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ From: m.from, To: m.to, Subject: m.subject, TextBody: m.text, ...(m.html ? { HtmlBody: m.html } : {}), ...(attachmentsOf(m).length ? { Attachments: attachmentsOf(m).map((a) => ({ Name: a.name, ContentType: a.type, Content: b64(a) })) } : {}) }) } }),
       verify: (s, b) => err(s, b, [200], (j) => j.Message),
     }),
   },

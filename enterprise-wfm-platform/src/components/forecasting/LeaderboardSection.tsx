@@ -24,6 +24,7 @@ import { Metric, OutlineButton, PrimaryButton, Section, Select } from "../wfm/ap
 import { Notice, RefScope, RefTable, Segmented } from "./RefScope";
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const STAB = { HIGH: "bg-success-bg text-success", MEDIUM: "bg-warning-bg text-warning", VARIABLE: "bg-critical-bg text-critical" } as const;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const ACTION: Record<LearningRun["action"], { label: string; cls: string }> = {
@@ -269,7 +270,7 @@ function Learn({ groupId }: { groupId: string }) {
 /** How the average miss (WAPE) has moved over the runs the group has actually had, not a fixed sample: bursty import schedules mean the runs are not evenly spaced, so the x-axis is the date it looked, not a run count. */
 function AccuracyTrend({ runs, limitPct, days }: { runs: LearningRun[]; limitPct: number; days: number }) {
   const points = [...runs].filter((r) => r.wape !== null).sort((a, b) => (a.at < b.at ? -1 : 1))
-    .map((r) => ({ date: r.at.slice(0, 10), label: new Date(r.at).toLocaleDateString("en", { month: "short", day: "numeric" }), wapePct: Math.round(r.wape! * 1000) / 10, biasPct: r.bias === null ? null : Math.round(r.bias * 1000) / 10, drift: r.drift }));
+    .map((r) => ({ date: r.at.slice(0, 10), label: new Date(r.at).toLocaleDateString(loc('en'), { month: "short", day: "numeric" }), wapePct: Math.round(r.wape! * 1000) / 10, biasPct: r.bias === null ? null : Math.round(r.bias * 1000) / 10, drift: r.drift }));
   if (points.length < 2) {
     return (
       <div className="mx-6 mb-5 rounded-lg border border-dashed p-4">

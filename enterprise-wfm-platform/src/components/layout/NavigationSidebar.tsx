@@ -28,15 +28,19 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { useForecast } from '../../services/forecastStore';
+import { canSee } from '../../services/screens';
+import { markSeen, newScreens, setVisibleScreens, useReleases } from '../../services/releases';
 import { Session } from '../../services/api';
 
 import { t as tr } from '../../i18n';
 export type NavigationModule =
+  | 'profile'
   | 'overview'
   | 'workforce'
   | 'forecasting'
   | 'scheduling'
   | 'intraday'
+  | 'reports'
   | 'configuration'
   | 'data-management'
   | 'audit'
@@ -119,6 +123,16 @@ export const NAV_ITEMS = [
     ],
   },
   {
+    id: 'reports' as NavigationModule,
+    label: 'Reports',
+    icon: BarChart3,
+    subItems: [
+      { id: 'report-library', label: 'Report Library' },
+      { id: 'report-builder', label: 'Report Builder' },
+      { id: 'report-data', label: 'Connect Tools' },
+    ],
+  },
+  {
     id: 'configuration' as NavigationModule,
     label: 'Configuration',
     icon: Settings2,
@@ -160,7 +174,7 @@ export const NAV_ITEMS = [
       { id: 'users', label: 'Users Directory' },
       { id: 'roles', label: 'RBAC Matrix' },
       { id: 'api-access', label: 'API & Single Sign-On' },
-      { id: 'alerts-reports', label: 'Alerts & Reports' },
+      { id: 'alerts-reports', label: 'Alerts & Messaging' },
       { id: 'license', label: 'License & Subscription' },
     ],
   },
@@ -186,7 +200,7 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
   // opening a screen by its address (or with back / forward) expands the section it belongs to
   useEffect(() => { setExpandedSections((prev) => (prev[activeModule] ? prev : { ...prev, [activeModule]: true })); }, [activeModule]);
 
-  const { versions, groups } = useForecast();
+  const { versions, groups, can } = useForecast();
   const [engineUp, setEngineUp] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -213,7 +227,6 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
     if (item.id === 'forecasting') return isModuleLicensed('FORECASTING');
     if (item.id === 'scheduling') return isModuleLicensed('SCHEDULING');
     if (item.id === 'intraday') return isModuleLicensed('INTRADAY');
-    if (item.id === 'data-management' || item.id === 'audit') return isModuleLicensed('REPORTING');
     return true;
   };
 
@@ -230,8 +243,23 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
     .filter(isItemVisible)
     .map((item) => ({
       ...item,
-      subItems: item.subItems ? item.subItems.filter((sub) => isSubItemVisible(item.id, sub.id)) : undefined,
-    }));
+      subItems: item.subItems ? item.subItems.filter((sub) => isSubItemVisible(item.id, sub.id) && canSee(item.id, sub.id, can)
+        && (item.id !== 'reports' || !['report-builder', 'report-data'].includes(sub.id) || isModuleLicensed('REPORTING'))) : undefined,
+    }))
+    // a section with nothing left in it, or a single screen the role may not see, is not offered
+    .filter((item) => (item.subItems ? item.subItems.length > 0 : canSee(item.id, undefined, can)));
+
+  // release notes: "New" tags on screens this person has not opened since they arrived
+  const releases = useReleases();
+  const tagged = newScreens(releases);
+  const screenKeys = visibleNavItems.flatMap((item) => (item.subItems ? [item.id, ...item.subItems.map((s) => `${item.id}/${s.id}`)] : [item.id]));
+  useEffect(() => { setVisibleScreens(screenKeys); }, [screenKeys.join('|')]);
+  useEffect(() => {
+    const here = activeSubSection ? `${activeModule}/${activeSubSection}` : activeModule;
+    const keys = [...(tagged.get(here) ?? []), ...(tagged.get(activeModule) ?? [])];
+    if (keys.length) markSeen(keys);
+  }, [activeModule, activeSubSection, releases.releases]);
+  const NewTag = () => <span className="ms-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#EAF5EF] text-[#2A7553] border border-[#2F7D5A]/20">{tr('news.tag')}</span>;
 
   return (
     <aside className="w-60 border-e border-[#E5E5E0] bg-[#FAFAF8] flex flex-col justify-between select-none h-[calc(100vh-3.5rem)] sticky top-14">
@@ -268,6 +296,7 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
                 </button>
 
                 <div className="flex items-center gap-1.5 pe-2.5">
+                  {(tagged.has(item.id) || (!isExpanded && item.subItems?.some((s) => tagged.has(`${item.id}/${s.id}`)))) && <NewTag />}
                   {item.badge && (
                     <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-[#EAF5EF] text-[#2A7553] border border-[#2F7D5A]/20">
                       {tx(item.badge)}
@@ -308,7 +337,7 @@ export const NavigationSidebar: React.FC<NavigationSidebarProps> = ({
                             : 'text-[#525252] hover:text-[#171717] hover:bg-[#F5F5F2]'
                         }`}
                       >
-                        {tOr(`nav.${sub.id}`, sub.label)}
+                        {tOr(`nav.${sub.id}`, sub.label)}{tagged.has(`${item.id}/${sub.id}`) && <NewTag />}
                       </button>
                     );
                   })}

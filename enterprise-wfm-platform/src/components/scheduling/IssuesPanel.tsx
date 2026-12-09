@@ -106,7 +106,7 @@ export const IssuesPanel: React.FC<{
           <ul className="space-y-0.5">
             {gaps.map((g) => (
               <li key={g.from} className="flex items-center gap-1">
-                <button type="button" data-testid="gap-item" className={`${item} items-center`} onClick={() => onFocusGap(g)} title={tr("a.IssuesPanel.showOnTheSchedule")}>
+                <button type="button" data-testid="gap-item" className={`${item} items-center flex-wrap whitespace-nowrap`} onClick={() => onFocusGap(g)} title={tr("a.IssuesPanel.showOnTheSchedule")}>
                   <span className="font-mono text-[12px] font-semibold">{gapLabel(g)}</span><span className="text-[#8E2F2F]">{tr("a.IssuesPanel.shortBy", { need: g.need })}</span><span className="ms-auto text-[11px] text-[#6B6B6B]">{gapMinutes(g)} min</span>
                 </button>
                 {canEdit && onFillGap && <button type="button" className="shrink-0 rounded border border-[#E5E5E0] bg-white px-2 py-1 text-[11px] hover:bg-[#F3F6FB]" onClick={() => onFillGap(g)}>{tr("a.IssuesPanel.addShift")}</button>}

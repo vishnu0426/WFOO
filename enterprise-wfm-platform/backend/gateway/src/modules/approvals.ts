@@ -9,7 +9,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { raw, withTenant, type Tx } from '../db.ts';
-import { me, permissionsFor, requires, type Principal } from '../auth.ts';
+import { me, requires, type Principal, permsOf } from '../auth.ts';
 import { audit } from '../audit.ts';
 import { HttpError, bad, conflict, isoDay, notFound, parse } from '../http.ts';
 import { notify } from '../notify.ts';
@@ -42,7 +42,7 @@ export async function firstLineUsers(tx: Tx, teamId: string | null, employeeId: 
   const rows = await tx.q<{ id: string }>(
     `SELECT DISTINCT u.id FROM users u
      WHERE u.tenant_id = :t AND u.status = 'ACTIVE' AND u.employee_id IS NOT NULL AND u.employee_id <> $2
-       AND u.role IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'requests:approve')
+       AND coalesce(u.custom_role, u.role) IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'requests:approve')
        AND (u.employee_id IN (SELECT manager_id FROM teams WHERE tenant_id = :t AND id = $1) OR u.employee_id IN (SELECT deputy_id FROM teams WHERE tenant_id = :t AND id = $1)
          OR u.employee_id IN (SELECT c.to_employee_id FROM approval_cover c JOIN teams t ON t.tenant_id = c.tenant_id AND t.id = $1 AND (t.manager_id = c.from_employee_id OR t.deputy_id = c.from_employee_id)
                               WHERE c.tenant_id = :t AND c.cancelled_at IS NULL AND current_date BETWEEN c.starts_on AND c.ends_on))`, [teamId, employeeId]);
@@ -69,7 +69,7 @@ export async function waitingFor(tx: Tx, employeeId: string): Promise<{ level: '
 
 /** At what level may this person decide the request of this employee? Throws when they may not. `full` is the permission managers and schedulers already use. */
 export async function approverLevel(tx: Tx, p: Principal, employeeId: string, full: 'workforce:write' | 'schedule:edit'): Promise<'MANAGER' | 'SUPERVISOR'> {
-  const have = p.scopes ? new Set(p.scopes) : await permissionsFor(p.tenantId, p.role);
+  const have = await permsOf(p);
   if (have.has(full)) return 'MANAGER';
   if (have.has('requests:approve') && (await approvalSettings(tx)).supervisorFirst) {
     const mine = await tx.one<{ employeeId: string | null }>('SELECT employee_id FROM users WHERE tenant_id = :t AND id = $1', [p.userId]);
@@ -108,7 +108,7 @@ const COVER_SQL = `SELECT c.*, c.starts_on::text AS starts_on, c.ends_on::text A
 
 /** Who may hand a supervisor's teams over: whoever manages workforce data, or the supervisor themselves. */
 async function mayHandOver(tx: Tx, p: Principal, fromEmployeeId: string): Promise<boolean> {
-  const have = p.scopes ? new Set(p.scopes) : await permissionsFor(p.tenantId, p.role);
+  const have = await permsOf(p);
   if (have.has('workforce:write')) return true;
   if (!have.has('requests:approve')) return false;
   const u = await tx.one<{ employeeId: string | null }>('SELECT employee_id FROM users WHERE tenant_id = :t AND id = $1', [p.userId]);
@@ -133,7 +133,7 @@ approvalRoutes.post('/cover', requires('self:use'), async (req, res) => {
     if (!leads.length) throw bad(`${from.firstName} ${from.lastName} is not the supervisor or deputy of any team, so there is nothing to cover.`);
     if (to.status === 'TERMINATED') throw bad(`${to.firstName} ${to.lastName} has left.`);
     // the cover has to be able to act: a login whose role may approve requests
-    const login = await tx.one<{ id: string }>(`SELECT u.id FROM users u WHERE u.tenant_id = :t AND u.employee_id = $1 AND u.status = 'ACTIVE' AND u.role IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'requests:approve')`, [b.toEmployeeId]);
+    const login = await tx.one<{ id: string }>(`SELECT u.id FROM users u WHERE u.tenant_id = :t AND u.employee_id = $1 AND u.status = 'ACTIVE' AND coalesce(u.custom_role, u.role) IN (SELECT role FROM role_permissions WHERE tenant_id = :t AND permission = 'requests:approve')`, [b.toEmployeeId]);
     if (!login) throw bad(`${to.firstName} ${to.lastName} has no login whose role can approve requests, so could not act as cover. Give them a login with the Supervisor role first.`);
     if (await tx.one(`SELECT 1 FROM approval_cover WHERE tenant_id = :t AND cancelled_at IS NULL AND from_employee_id = $1 AND to_employee_id = $2 AND starts_on <= $4::date AND ends_on >= $3::date`, [b.fromEmployeeId, b.toEmployeeId, b.startsOn, b.endsOn])) throw conflict('That cover already exists for some of those days.');
     const c = await tx.one<{ id: string }>('INSERT INTO approval_cover (tenant_id, from_employee_id, to_employee_id, starts_on, ends_on, note, created_by) VALUES (:t, $1, $2, $3, $4, $5, $6) RETURNING id', [b.fromEmployeeId, b.toEmployeeId, b.startsOn, b.endsOn, b.note, p.name]);

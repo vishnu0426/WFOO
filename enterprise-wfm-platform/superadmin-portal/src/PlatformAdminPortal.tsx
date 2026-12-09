@@ -10,9 +10,11 @@ import { ZoneSelect } from './ZoneSelect';
 import { PasswordInput } from './PasswordInput';
 import React, { useEffect, useState } from 'react';
 import { NewOrganisationForm } from './NewOrganisationForm';
+import { InviteDialog, type Invite, type InviteTarget } from './InviteDialog';
 import { AccountPage } from './AccountPage';
-import { LanguagePicker } from './LanguagePicker';
 import { SettingsPage } from './SettingsPage';
+import { ReleaseNotesPage } from './ReleaseNotesPage';
+import { EmailLogPage } from './EmailLogPage';
 import { MODULE_LABELS, type CountryTemplate, type Plan } from './PlansSettings';
 import { RefreshCw, ChevronDown, ChevronRight, X, Eye, EyeOff } from 'lucide-react';
 import {
@@ -20,6 +22,8 @@ import {
 } from 'recharts';
 
 import { t as tx, tx as txOr } from './i18n';
+import { loc } from './i18n/locale';
+import { BrandLogo } from './BrandLogo';
 interface PlatformAdmin {
   id: string;
   email: string;
@@ -161,6 +165,7 @@ interface EmergencyResetLedgerItem {
 }
 
 interface EmergencyResetResult {
+  email: { sent: boolean; error?: string } | null;
   success: boolean;
   user: {
     id: string;
@@ -352,7 +357,7 @@ const MODULE_CODES = ['FORECASTING', 'SCHEDULING', 'INTRADAY', 'ADHERENCE', 'TIM
 
 const TENANT_APP_URL = (import.meta as any).env?.VITE_TENANT_APP_URL || `${window.location.protocol}//${window.location.hostname}:3000`;
 
-type PortalTab = 'DASHBOARD' | 'SETTINGS' | 'ACCOUNT' | 'NEW_ORG' | 'TREE' | 'DIRECTORY' | 'ANALYTICS' | 'SECURITY' | 'LICENSING';
+type PortalTab = 'DASHBOARD' | 'SETTINGS' | 'ACCOUNT' | 'NEW_ORG' | 'TREE' | 'DIRECTORY' | 'ANALYTICS' | 'SECURITY' | 'LICENSING' | 'RELEASES' | 'EMAIL_LOG';
 
 // One address per section, so refresh, back/forward and bookmarks all work
 const TAB_PATHS: Record<PortalTab, string> = {
@@ -361,6 +366,8 @@ const TAB_PATHS: Record<PortalTab, string> = {
   NEW_ORG: '/organisations/new',
   ACCOUNT: '/account',
   SETTINGS: '/settings',
+  RELEASES: '/release-notes',
+  EMAIL_LOG: '/email-log',
   TREE: '/hierarchy',
   LICENSING: '/licensing',
   ANALYTICS: '/usage-analytics',
@@ -372,6 +379,8 @@ const TAB_TITLES: Record<PortalTab, string> = {
   NEW_ORG: 'New organisation',
   ACCOUNT: 'Account',
   SETTINGS: 'Settings',
+  RELEASES: 'Release notes',
+  EMAIL_LOG: 'Email log',
   TREE: 'Hierarchy',
   LICENSING: 'Licensing',
   ANALYTICS: 'Usage analytics',
@@ -397,6 +406,7 @@ export const PlatformAdminPortal: React.FC = () => {
   // Licensing Subsystem & Quota Governance
   const [licenses, setLicenses] = useState<any[]>([]);
   const [capacityRequests, setCapacityRequests] = useState<any[]>([]);
+  const [releaseDrafts, setReleaseDrafts] = useState<string[]>([]);
   const [selectedLicenseForEdit, setSelectedLicenseForEdit] = useState<any | null>(null);
   const [editLicenseForm, setEditLicenseForm] = useState<any>({
     planTier: 'ENTERPRISE',
@@ -423,6 +433,7 @@ export const PlatformAdminPortal: React.FC = () => {
   const [targetAdminForReset, setTargetAdminForReset] = useState<{ id: string; username: string; displayName?: string; email?: string; orgName?: string; orgCode?: string } | null>(null);
   const [resetMethod, setResetMethod] = useState<'TEMPORARY_PASSWORD' | 'RESET_LINK' | 'BOTH'>('BOTH');
   const [resetResult, setResetResult] = useState<EmergencyResetResult | null>(null);
+  const [inviteTarget, setInviteTarget] = useState<InviteTarget | null>(null);
   const [resetCopied, setResetCopied] = useState<'PWD' | 'LINK' | null>(null);
 
   // Login form
@@ -544,6 +555,12 @@ export const PlatformAdminPortal: React.FC = () => {
     const known = Object.values(TAB_PATHS).includes(here);
     window.history[known && admin ? 'pushState' : 'replaceState'](null, '', want);
   }, [tab, admin, loading]);
+
+  // read again each time the dashboard is opened, so a release published a moment ago is no longer listed as waiting
+  useEffect(() => {
+    if (!admin || tab !== 'DASHBOARD') return;
+    platformApi<{ releases: { title: string; status: string }[] }>('/releases').then((r) => setReleaseDrafts(r.releases.filter((x) => x.status === 'DRAFT').map((x) => x.title))).catch(() => {});
+  }, [admin, tab]);
 
   const loadData = async () => {
     try {
@@ -1020,11 +1037,11 @@ export const PlatformAdminPortal: React.FC = () => {
     setBusy(true);
     setError('');
     try {
-      await platformApi(`/capacity-requests/${requestId}/decide`, {
+      const decided = await platformApi<{ scheduledFor?: string | null }>(`/capacity-requests/${requestId}/decide`, {
         method: 'POST',
         body: JSON.stringify({ action, notes: decisionNotes[requestId] || undefined, grant: grants[requestId] ? Number(grants[requestId]) : undefined }),
       });
-      setNotice(`Request ${action === 'APPROVE' ? 'approved and the licence updated' : 'rejected'}. The customer can see your note.`);
+      setNotice(`Request ${action !== 'APPROVE' ? 'rejected' : decided?.scheduledFor ? `approved. The change starts on ${new Date(decided.scheduledFor).toLocaleDateString(loc())}` : 'approved and the licence updated'}. The customer can see your note.`);
       await loadData();
     } catch (err: any) {
       setError(err.message || tx("s.PlatformAdminPortal.failedToDecideRequest"));
@@ -1073,12 +1090,9 @@ export const PlatformAdminPortal: React.FC = () => {
       <div className="min-h-screen bg-[#FAFAF8] text-[#171717] flex flex-col font-sans antialiased">
         <main className="flex-1 flex items-center justify-center p-4">
           <div className="w-full max-w-[400px]">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded bg-[#171717] flex items-center justify-center text-white font-bold text-[12px] tracking-wider">WFM</div>
-              <div>
-                <div className="text-[15px] font-bold tracking-tight leading-tight">{tx("s.PlatformAdminPortal.enterpriseWfm")}</div>
-                <div className="text-[12px] text-[#737373]">{tx("s.PlatformAdminPortal.platformAdministrationConsole")}</div>
-              </div>
+            <div className="mb-6 space-y-2">
+              <div className="text-[#171717]"><BrandLogo className="h-10" /></div>
+              <div className="text-[12px] text-[#737373]">{tx("s.PlatformAdminPortal.platformAdministrationConsole")}</div>
             </div>
 
             <div className="bg-white border border-[#E5E5E0] rounded-lg shadow-xs p-6">
@@ -1132,13 +1146,13 @@ export const PlatformAdminPortal: React.FC = () => {
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder={tx("s.PlatformAdminPortal.enterYourPassword")}
                       required
-                      className={`${inputCls} pr-10`}
+                      className={`${inputCls} pe-10`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowLoginPassword((v) => !v)}
                       aria-label={showLoginPassword ? tx("s.PlatformAdminPortal.hidePassword") : tx("s.PlatformAdminPortal.showPassword")}
-                      className="absolute right-0 top-0 h-10 w-10 flex items-center justify-center text-[#737373] hover:text-[#171717]"
+                      className="absolute end-0 top-0 h-10 w-10 flex items-center justify-center text-[#737373] hover:text-[#171717]"
                     >
                       {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1155,7 +1169,6 @@ export const PlatformAdminPortal: React.FC = () => {
               </form>
             </div>
 
-            <div className="mt-3"><LanguagePicker /></div>
             <p className="text-[11px] text-[#737373] mt-4 leading-relaxed">{tx("s.PlatformAdminPortal.thisSystemIsForAuthorised")}</p>
           </div>
         </main>
@@ -1218,6 +1231,7 @@ export const PlatformAdminPortal: React.FC = () => {
   const recentAudit = (auditData?.items || []).slice(0, 8);
   const failedSignIns = (auditData?.items || []).filter((i) => i.action === 'SIGN_IN_FAILED').length;
   const attention: { level: 'bad' | 'warn'; text: string; to: PortalTab }[] = [
+    ...releaseDrafts.map((title) => ({ level: 'warn' as const, text: `Release notes ready to publish: ${title}`, to: 'RELEASES' as PortalTab })),
     ...expiredLicences.map((l) => ({ level: 'bad' as const, text: `${l.tenantName}: licence expired ${Math.abs(daysLeft(l.endDate) || 0)} day(s) ago`, to: 'LICENSING' as PortalTab })),
     ...expiringSoon.map((l) => ({ level: 'warn' as const, text: `${l.tenantName}: licence expires in ${daysLeft(l.endDate)} day(s)`, to: 'LICENSING' as PortalTab })),
     ...nearLimit.map((l) => ({ level: 'warn' as const, text: `${l.tenantName}: ${seatPct(l)}% of employee seats in use`, to: 'LICENSING' as PortalTab })),
@@ -1234,11 +1248,8 @@ export const PlatformAdminPortal: React.FC = () => {
       {/* Platform header */}
       <header className="h-14 border-b border-[#E5E5E0] bg-[#FFFFFF] px-6 flex items-center justify-between shrink-0 select-none z-30">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded bg-[#171717] flex items-center justify-center text-white font-bold text-[11px] tracking-wider">WFM</div>
-          <div className="leading-tight">
-            <div className="font-bold text-[#171717] text-[15px] tracking-tight">{tx("s.PlatformAdminPortal.enterpriseWfm")}</div>
-            <div className="text-[12px] text-[#737373]">{tx("s.PlatformAdminPortal.platformAdministration")}</div>
-          </div>
+          <BrandLogo className="h-8 text-[#171717]" />
+          <div className="text-[12px] text-[#737373] border-s border-[#E5E5E0] ps-3">{tx("s.PlatformAdminPortal.platformAdministration")}</div>
         </div>
 
         <div className="flex items-center gap-4">
@@ -1259,7 +1270,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
       {/* 2-Column Shell: Left Side Menu Bar + Main Content Area */}
       <div className="flex-1 flex overflow-hidden">
-        <aside className="w-56 border-r border-[#E5E5E0] bg-[#FAFAF8] select-none shrink-0 h-full overflow-y-auto">
+        <aside className="w-56 border-e border-[#E5E5E0] bg-[#FAFAF8] select-none shrink-0 h-full overflow-y-auto">
           <nav className="p-3 space-y-0.5" aria-label={tx("s.PlatformAdminPortal.platformSections")}>
             {([
               ['DASHBOARD', tx("s.PlatformAdminPortal.dashboard")],
@@ -1268,6 +1279,8 @@ export const PlatformAdminPortal: React.FC = () => {
               ['LICENSING', tx("s.PlatformAdminPortal.licensing")],
               ['ANALYTICS', tx("s.PlatformAdminPortal.usageAnalytics")],
               ['SECURITY', tx("s.PlatformAdminPortal.auditAndSecurity")],
+              ['RELEASES', 'Release notes'],
+              ['EMAIL_LOG', 'Email log'],
               ['SETTINGS', tx("s.PlatformAdminPortal.settings")],
             ] as [PortalTab, string][]).map(([id, label]) => (
               <button
@@ -1280,7 +1293,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 }}
                 aria-current={tab === id || (id === 'DIRECTORY' && tab === 'NEW_ORG') ? 'page' : undefined}
                 disabled={mfaForced}
-                className={`w-full text-left px-3 py-2 rounded text-[13px] transition-colors ${
+                className={`w-full text-start px-3 py-2 rounded text-[13px] transition-colors ${
                   tab === id || (id === 'DIRECTORY' && tab === 'NEW_ORG')
                     ? 'bg-white text-[#171717] shadow-xs border border-[#E5E5E0] font-semibold'
                     : 'border border-transparent text-[#525252] font-medium hover:bg-[#F5F5F2] hover:text-[#171717]'
@@ -1315,7 +1328,7 @@ export const PlatformAdminPortal: React.FC = () => {
           )}
 
           {/* Overview Stats */}
-          {tab === 'DASHBOARD' || tab === 'NEW_ORG' || tab === 'ACCOUNT' || tab === 'SETTINGS' ? null : tab === 'ANALYTICS' ? (
+          {tab === 'DASHBOARD' || tab === 'NEW_ORG' || tab === 'ACCOUNT' || tab === 'SETTINGS' || tab === 'RELEASES' || tab === 'EMAIL_LOG' ? null : tab === 'ANALYTICS' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
               <div className="bg-white border border-[#E5E5E0] rounded-lg p-3.5 shadow-xs">
                 <div className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider flex items-center justify-between">
@@ -1347,7 +1360,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   
                 </div>
                 <div className="text-[22px] font-bold tabular-nums text-[#171717] mt-1">
-                  {analyticsData?.platform.totalShifts?.toLocaleString() ?? 0}
+                  {analyticsData?.platform.totalShifts?.toLocaleString(loc()) ?? 0}
                 </div>
                 <div className="text-[11px] text-[#737373] mt-0.5">
                   {analyticsData?.platform.totalSchedules ?? 0}{' '}{tx("s.PlatformAdminPortal.versions")}{analyticsData?.platform.totalPublishedSchedules ?? 0}{' '}{tx("s.PlatformAdminPortal.published")}</div>
@@ -1359,7 +1372,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   
                 </div>
                 <div className="text-[22px] font-bold tabular-nums text-[#171717] mt-1">
-                  {analyticsData?.platform.totalIntervals?.toLocaleString() ?? 0}
+                  {analyticsData?.platform.totalIntervals?.toLocaleString(loc()) ?? 0}
                 </div>
                 <div className="text-[11px] text-[#737373] mt-0.5">{tx("s.PlatformAdminPortal.15MinIntervals")}{' '}{analyticsData?.platform.totalForecasts ?? 0} models
                 </div>
@@ -1486,7 +1499,11 @@ export const PlatformAdminPortal: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E0] pb-3">
             <div>
               <h2 className="text-[18px] font-bold text-[#171717] flex items-center gap-2">
-                {tab === 'SETTINGS' ? (
+                {tab === 'RELEASES' ? (
+                  <>Release notes</>
+                ) : tab === 'EMAIL_LOG' ? (
+                  <>Email log</>
+                ) : tab === 'SETTINGS' ? (
                   <>{tx("s.PlatformAdminPortal.settings")}</>
                 ) : tab === 'ACCOUNT' ? (
                   <>{tx("s.PlatformAdminPortal.account")}</>
@@ -1507,7 +1524,11 @@ export const PlatformAdminPortal: React.FC = () => {
                 )}
               </h2>
               <p className="text-[12px] text-[#737373] mt-0.5">
-                {tab === 'SETTINGS'
+                {tab === 'RELEASES'
+                  ? "Tell organisations what changed"
+                  : tab === 'EMAIL_LOG'
+                  ? "Who the platform's mail server sent to, and whether it went"
+                  : tab === 'SETTINGS'
                   ? tx("s.PlatformAdminPortal.mailServerAndSignIn")
                   : tab === 'ACCOUNT'
                   ? tx("s.PlatformAdminPortal.yourProfilePasswordTwoFactor")
@@ -1527,7 +1548,7 @@ export const PlatformAdminPortal: React.FC = () => {
               </p>
             </div>
 
-            <div className={`flex items-center gap-2.5 flex-wrap ${tab === 'NEW_ORG' || tab === 'ACCOUNT' || tab === 'SETTINGS' ? 'hidden' : ''}`}>
+            <div className={`flex items-center gap-2.5 flex-wrap ${tab === 'NEW_ORG' || tab === 'ACCOUNT' || tab === 'SETTINGS' || tab === 'RELEASES' || tab === 'EMAIL_LOG' ? 'hidden' : ''}`}>
               <input
                 type="text"
                 placeholder={
@@ -1622,6 +1643,10 @@ export const PlatformAdminPortal: React.FC = () => {
             </div>
           </div>
 
+        {/* RELEASE NOTES */}
+        {tab === 'RELEASES' && <ReleaseNotesPage api={platformApi} />}
+        {tab === 'EMAIL_LOG' && <EmailLogPage api={platformApi} />}
+
         {/* SETTINGS */}
         {tab === 'SETTINGS' && (
           <SettingsPage api={platformApi} mfaEnabled={!!admin?.mfaEnabled} goAccount={() => setTab('ACCOUNT')} />
@@ -1661,7 +1686,7 @@ export const PlatformAdminPortal: React.FC = () => {
             <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
               {([
                 ['Organisations', String(organizations.length), `${totalWorkspaces} workspace${totalWorkspaces !== 1 ? 's' : ''}`],
-                ['Employee seats in use', `${seatsUsed.toLocaleString()} / ${seatsMax.toLocaleString()}`, `${seatsMax ? Math.round((seatsUsed / seatsMax) * 100) : 0}% of licensed seats`],
+                ['Employee seats in use', `${seatsUsed.toLocaleString(loc())} / ${seatsMax.toLocaleString(loc())}`, `${seatsMax ? Math.round((seatsUsed / seatsMax) * 100) : 0}% of licensed seats`],
                 ['Licences expiring', String(expiringSoon.length), tx("s.PlatformAdminPortal.within30DaysAlreadyExpired", { length: expiredLicences.length })],
                 ['Customer requests', String(pendingRequests.length), tx("s.PlatformAdminPortal.seatsOrPlanChangesWaiting")],
                 ['Unlicensed organisations', String(unlicensedOrgs.length), tx("s.PlatformAdminPortal.noActiveLicence2")],
@@ -1726,7 +1751,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 {liveLicences.length === 0 ? (
                   <div className="p-6 text-[13px] text-[#737373]">{tx("s.PlatformAdminPortal.noLicencesHaveBeenIssued")}</div>
                 ) : (
-                  <table className="w-full text-left text-[13px]">
+                  <table className="w-full text-start text-[13px]">
                     <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
                       <tr><th className="px-4 py-2">{tx("s.PlatformAdminPortal.organisation")}</th><th className="px-4 py-2">{tx("s.PlatformAdminPortal.plan")}</th><th className="px-4 py-2 w-48">{tx("s.PlatformAdminPortal.seats")}</th><th className="px-4 py-2">{tx("s.PlatformAdminPortal.expires")}</th></tr>
                     </thead>
@@ -1741,10 +1766,10 @@ export const PlatformAdminPortal: React.FC = () => {
                             <td className="px-4 py-2.5">
                               <div className="flex items-center gap-2">
                                 <div className="h-1.5 flex-1 rounded bg-[#EDEDE8] overflow-hidden"><div className={`h-full ${pct >= 90 ? 'bg-[#BC3F3F]' : pct >= 75 ? 'bg-[#B7791F]' : 'bg-[#2F7D5A]'}`} style={{ width: `${Math.min(pct, 100)}%` }} /></div>
-                                <span className="tabular-nums text-[12px] text-[#525252] w-24 text-right">{(l.activeEmployees || 0).toLocaleString()} / {(l.maxEmployees || 0).toLocaleString()}</span>
+                                <span className="tabular-nums text-[12px] text-[#525252] w-24 text-end">{(l.activeEmployees || 0).toLocaleString(loc())} / {(l.maxEmployees || 0).toLocaleString(loc())}</span>
                               </div>
                             </td>
-                            <td className="px-4 py-2.5 text-[#525252] whitespace-nowrap">{l.endDate ? new Date(l.endDate).toLocaleDateString() : tx("s.PlatformAdminPortal.noEndDate")}{d !== null && d >= 0 && d <= 30 ? tx("s.PlatformAdminPortal.d", { d }) : ''}</td>
+                            <td className="px-4 py-2.5 text-[#525252] whitespace-nowrap">{l.endDate ? new Date(l.endDate).toLocaleDateString(loc()) : tx("s.PlatformAdminPortal.noEndDate")}{d !== null && d >= 0 && d <= 30 ? tx("s.PlatformAdminPortal.d", { d }) : ''}</td>
                           </tr>
                         );
                       })}
@@ -1761,7 +1786,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 {recentAudit.length === 0 ? (
                   <div className="p-6 text-[13px] text-[#737373]">{tx("s.PlatformAdminPortal.noActivityRecordedYet")}</div>
                 ) : (
-                  <table className="w-full text-left text-[13px]">
+                  <table className="w-full text-start text-[13px]">
                     <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
                       <tr><th className="px-4 py-2">{tx("s.PlatformAdminPortal.when")}</th><th className="px-4 py-2">{tx("s.PlatformAdminPortal.who")}</th><th className="px-4 py-2">{tx("s.PlatformAdminPortal.action")}</th><th className="px-4 py-2">{tx("s.PlatformAdminPortal.result")}</th></tr>
                     </thead>
@@ -1826,7 +1851,7 @@ export const PlatformAdminPortal: React.FC = () => {
             </div>
 
             {/* Tree Branches */}
-            <div className="space-y-3 pl-3 sm:pl-4 border-l-2 border-[#E5E5E0] ml-3.5 sm:ml-4">
+            <div className="space-y-3 ps-3 sm:ps-4 border-s-2 border-[#E5E5E0] ms-3.5 sm:ms-4">
               {filteredTreeOrgs.length === 0 ? (
                 <div className="py-8 text-center text-[#737373] text-[13px] border border-dashed border-[#E5E5E0] rounded-lg bg-[#FAFAF8]">{tx("s.PlatformAdminPortal.noOrganisationsMatchYourSearch")}</div>
               ) : (
@@ -1915,7 +1940,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
                       {/* Sub-tree branches when Org is expanded */}
                       {isExpanded && (
-                        <div className="space-y-3 pl-5 border-l-2 border-[#E5E5E0] ml-4 pt-1">
+                        <div className="space-y-3 ps-5 border-s-2 border-[#E5E5E0] ms-4 pt-1">
                           {/* Workspaces Sub-folder */}
                           <div className="space-y-1.5">
                             <div
@@ -1933,7 +1958,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             </div>
 
                             {isWsExpanded && (
-                              <div className="space-y-1.5 pl-4 border-l border-[#E5E5E0] ml-2">
+                              <div className="space-y-1.5 ps-4 border-s border-[#E5E5E0] ms-2">
                                 {org.workspaces.length === 0 ? (
                                   <div className="text-[11px] text-[#737373] italic py-1">{tx("s.PlatformAdminPortal.noWorkspacesConfiguredYet")}</div>
                                 ) : (
@@ -1990,7 +2015,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             </div>
 
                             {isAdminsExpanded && (
-                              <div className="space-y-1.5 pl-4 border-l border-[#E5E5E0] ml-2">
+                              <div className="space-y-1.5 ps-4 border-s border-[#E5E5E0] ms-2">
                                 {org.admins.length === 0 ? (
                                   <div className="text-[11px] text-[#737373] italic py-1 flex items-center justify-between">
                                     <span>{tx("s.PlatformAdminPortal.noAdministratorAssignedYet")}</span>
@@ -2026,6 +2051,13 @@ export const PlatformAdminPortal: React.FC = () => {
                                         <span className="text-[10px] font-mono text-[#737373] bg-white border border-[#E5E5E0] px-1.5 py-0.5 rounded font-semibold">
                                           {u.role}
                                         </span>
+                                        {u.status === 'ACTIVE' && (
+                                          <button
+                                            onClick={() => setInviteTarget({ orgId: org.id, orgName: org.name, userId: u.id, username: u.username, email: u.email })}
+                                            className="px-2 py-0.5 rounded bg-white hover:bg-[#FAFAF8] text-[#171717] border border-[#E5E5E0] text-[11px] font-semibold transition-colors shadow-2xs"
+                                            aria-label={tx("s.PlatformAdminPortal.resendInvitationTo", { username: u.username })}
+                                          >{tx("s.PlatformAdminPortal.resendInvitation")}</button>
+                                        )}
                                         <button
                                           onClick={() => {
                                             setTargetAdminForReset({
@@ -2071,7 +2103,7 @@ export const PlatformAdminPortal: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-[13px]">
+              <table className="w-full text-start text-[13px]">
                 <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                   <tr>
                     <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.organisation")}</th>
@@ -2080,7 +2112,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.workspaces")}</th>
                     <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.users")}</th>
                     <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.created")}</th>
-                    <th className="p-3 font-semibold text-right">{tx("s.PlatformAdminPortal.actions")}</th>
+                    <th className="p-3 font-semibold text-end">{tx("s.PlatformAdminPortal.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E5E0] text-[#171717]">
@@ -2116,9 +2148,9 @@ export const PlatformAdminPortal: React.FC = () => {
                           </td>
                           <td className="p-3 text-[#171717] font-mono">{uCount}</td>
                           <td className="p-3 text-[#737373]">
-                            {org.createdAt || org.created_at ? new Date(org.createdAt || org.created_at!).toLocaleDateString() : '-'}
+                            {org.createdAt || org.created_at ? new Date(org.createdAt || org.created_at!).toLocaleDateString(loc()) : '-'}
                           </td>
-                          <td className="p-3 text-right">
+                          <td className="p-3 text-end">
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() => openWorkspacesModal(org)}
@@ -2265,7 +2297,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <div key={idx} className="p-3 rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] space-y-1.5">
                       <div className="text-[11px] font-semibold text-[#737373] truncate">{item.name}</div>
                       <div className="text-[18px] font-bold tabular-nums text-[#171717]">
-                        {item.records.toLocaleString()}
+                        {item.records.toLocaleString(loc())}
                       </div>
                       <div className="w-full bg-[#E5E5E0] h-1.5 rounded-full overflow-hidden">
                         <div className="bg-[#171717] h-full rounded-full" style={{ width: `${Math.max(pct, 2)}%` }} />
@@ -2308,7 +2340,7 @@ export const PlatformAdminPortal: React.FC = () => {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[13px]">
+                <table className="w-full text-start border-collapse text-[13px]">
                   <thead>
                     <tr className="border-b border-[#E5E5E0] bg-[#FAFAF8] text-[#737373] font-semibold text-[11px] uppercase tracking-wider">
                       <th className="py-3 px-4">{tx("s.PlatformAdminPortal.organisation")}</th>
@@ -2320,7 +2352,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       <th className="py-3 px-3">{tx("s.PlatformAdminPortal.ingestedRows")}</th>
                       <th className="py-3 px-3">{tx("s.PlatformAdminPortal.lastActive")}</th>
                       <th className="py-3 px-3">{tx("s.PlatformAdminPortal.adoptionTier")}</th>
-                      <th className="py-3 px-4 text-right">{tx("s.PlatformAdminPortal.actions")}</th>
+                      <th className="py-3 px-4 text-end">{tx("s.PlatformAdminPortal.actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E5E0]">
@@ -2346,7 +2378,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
                             <td className="py-3 px-3">
                               <span className="font-mono font-semibold text-[#171717]">{t.workspaceCount}</span>
-                              <span className="text-[11px] text-[#737373] ml-1">ws</span>
+                              <span className="text-[11px] text-[#737373] ms-1">ws</span>
                             </td>
 
                             <td className="py-3 px-3">
@@ -2379,7 +2411,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             </td>
 
                             <td className="py-3 px-3 font-mono text-[12px] text-[#171717]">
-                              {t.intervalCount.toLocaleString()}
+                              {t.intervalCount.toLocaleString(loc())}
                             </td>
 
                             <td className="py-3 px-3 text-[12px] text-[#737373]">
@@ -2399,13 +2431,13 @@ export const PlatformAdminPortal: React.FC = () => {
                               )}
                             </td>
 
-                            <td className="py-3 px-4 text-right">
+                            <td className="py-3 px-4 text-end">
                               <button
                                 onClick={() => {
                                   setSearch(t.code);
                                   setTab('TREE');
                                 }}
-                                className="text-[12px] text-[#171717] hover:underline font-semibold flex items-center gap-1 ml-auto"
+                                className="text-[12px] text-[#171717] hover:underline font-semibold flex items-center gap-1 ms-auto"
                               >
                                 <span>{tx("s.PlatformAdminPortal.viewTree")}</span>
                                 
@@ -2459,7 +2491,7 @@ export const PlatformAdminPortal: React.FC = () => {
                           <span className="font-medium text-[#737373]">{audit.entityType}:</span>{' '}
                           <span className="font-semibold">{audit.entityName || tx("s.PlatformAdminPortal.system")}</span>
                           {audit.diffSummary && (
-                            <span className="text-[#737373] text-[11px] ml-2">({audit.diffSummary})</span>
+                            <span className="text-[#737373] text-[11px] ms-2">({audit.diffSummary})</span>
                           )}
                         </div>
                       </div>
@@ -2506,7 +2538,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[12px]">
+                  <table className="w-full text-start text-[12px]">
                     <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.targetAdministrator")}</th>
@@ -2539,7 +2571,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             <td className="p-3">
                               <span className="font-semibold text-[#171717]">{tenantName}</span>
                               {tenantCode && (
-                                <span className="ml-1.5 font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#FAFAF8] border border-[#E5E5E0] text-[#737373]">
+                                <span className="ms-1.5 font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#FAFAF8] border border-[#E5E5E0] text-[#737373]">
                                   {tenantCode}
                                 </span>
                               )}
@@ -2553,7 +2585,7 @@ export const PlatformAdminPortal: React.FC = () => {
                               </span>
                             </td>
                             <td className="p-3 text-[#737373] text-[11px] whitespace-nowrap">
-                              {createdAt ? new Date(createdAt).toLocaleString() : tx("s.PlatformAdminPortal.nA")}
+                              {createdAt ? new Date(createdAt).toLocaleString(loc()) : tx("s.PlatformAdminPortal.nA")}
                             </td>
                             <td className="p-3">
                               {status === 'ACTIVE' ? (
@@ -2566,7 +2598,7 @@ export const PlatformAdminPortal: React.FC = () => {
                                   EXPIRED
                                 </span>
                               )}
-                              <div className="text-[10px] text-[#737373] mt-0.5">{tx("s.PlatformAdminPortal.expires")}{' '}{expiresAt ? new Date(expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : tx("s.PlatformAdminPortal.nA")}
+                              <div className="text-[10px] text-[#737373] mt-0.5">{tx("s.PlatformAdminPortal.expires")}{' '}{expiresAt ? new Date(expiresAt).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : tx("s.PlatformAdminPortal.nA")}
                               </div>
                             </td>
                           </tr>
@@ -2597,7 +2629,7 @@ export const PlatformAdminPortal: React.FC = () => {
 
               {/* Action Filter Pills */}
               <div className="p-3 bg-white border-b border-[#E5E5E0] flex items-center gap-2 overflow-x-auto text-[11px]">
-                <span className="text-[#737373] font-semibold uppercase text-[10px] tracking-wider shrink-0 mr-1">{tx("s.PlatformAdminPortal.quickFilter")}</span>
+                <span className="text-[#737373] font-semibold uppercase text-[10px] tracking-wider shrink-0 me-1">{tx("s.PlatformAdminPortal.quickFilter")}</span>
                 {[
                   { label: tx("s.PlatformAdminPortal.allEvents"), value: '' },
                   { label: tx("s.PlatformAdminPortal.signIns"), value: 'SIGN_IN' },
@@ -2632,7 +2664,7 @@ export const PlatformAdminPortal: React.FC = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[12px]">
+                  <table className="w-full text-start text-[12px]">
                     <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.timestamp")}</th>
@@ -2641,7 +2673,7 @@ export const PlatformAdminPortal: React.FC = () => {
                         <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.targetTenant")}</th>
                         <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.targetEntity")}</th>
                         <th className="p-3 font-semibold">{tx("s.PlatformAdminPortal.details")}</th>
-                        <th className="p-3 font-semibold text-right">{tx("s.PlatformAdminPortal.status")}</th>
+                        <th className="p-3 font-semibold text-end">{tx("s.PlatformAdminPortal.status")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E5E5E0]">
@@ -2691,7 +2723,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             <td className="p-3 text-[#737373] font-mono text-[11px] whitespace-nowrap">
                               <div className="flex items-center gap-1.5">
                                 
-                                <span>{new Date(log.at).toLocaleString()}</span>
+                                <span>{new Date(log.at).toLocaleString(loc())}</span>
                               </div>
                             </td>
 
@@ -2739,7 +2771,7 @@ export const PlatformAdminPortal: React.FC = () => {
                               {detailSummary}
                             </td>
 
-                            <td className="p-3 text-right whitespace-nowrap">
+                            <td className="p-3 text-end whitespace-nowrap">
                               {status === 'SUCCESS' ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#2F7D5A] bg-[#EAF5EF] border border-[#2F7D5A]/30 px-2 py-0.5 rounded">
                                   <span className="w-1.5 h-1.5 rounded-full bg-[#2F7D5A]" />
@@ -2799,8 +2831,10 @@ export const PlatformAdminPortal: React.FC = () => {
                               </div>
                               {planFor(r.requestedPlan) && (
                                 <div className="text-[11px] text-[#737373]">
-                                  {planFor(r.requestedPlan)!.name}: {planFor(r.requestedPlan)!.maxUsers.toLocaleString()}{' '}{tx("s.PlatformAdminPortal.users2")}{' '}{planFor(r.requestedPlan)!.maxSites}{' '}{tx("s.PlatformAdminPortal.sites")}{' '}{planFor(r.requestedPlan)!.maxWorkspaces}{' '}{tx("s.PlatformAdminPortal.workspaces2")}{' '}{planFor(r.requestedPlan)!.modules.length}{' '}{tx("s.PlatformAdminPortal.modulesTheir")}{' '}{r.currentCapacity.toLocaleString()}{' '}{tx("s.PlatformAdminPortal.employeeSeatsAndDatesStay")}</div>
+                                  {planFor(r.requestedPlan)!.name}: {planFor(r.requestedPlan)!.maxUsers.toLocaleString(loc())}{' '}{tx("s.PlatformAdminPortal.users2")}{' '}{planFor(r.requestedPlan)!.maxSites}{' '}{tx("s.PlatformAdminPortal.sites")}{' '}{planFor(r.requestedPlan)!.maxWorkspaces}{' '}{tx("s.PlatformAdminPortal.workspaces2")}{' '}{planFor(r.requestedPlan)!.modules.length} modules, {planFor(r.requestedPlan)!.seatsMax.toLocaleString(loc())} employee seats. The licence key and dates stay.</div>
                               )}
+                              {r.preview?.keeps && <div className="text-[11px] text-[#2A7553]">Their extras stay on top of the plan: {r.preview.keeps}.</div>}
+                              {r.preview?.startsOn && <div className="text-[11px] text-[#8F6200]">This takes something away, so it starts on {new Date(r.preview.startsOn).toLocaleDateString(loc())}, when their current term ends.</div>}
                             </div>
                           ) : r.resourceType === 'MODULES' ? (
                             <div className="text-[12px] text-[#525252]">{tx("s.PlatformAdminPortal.wants")}{' '}<b>{(r.requestedModules || []).map(moduleName).join(', ')}</b>{tx("s.PlatformAdminPortal.requestedBy")}{' '}<b>{r.requesterName}</b>{' '}{tx("s.PlatformAdminPortal.approvingTurnsThemOnFor", { requesterEmail: r.requesterEmail })}</div>
@@ -2868,7 +2902,7 @@ export const PlatformAdminPortal: React.FC = () => {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-start text-xs">
                   <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
                     <tr>
                       <th className="py-3 px-4">{tx("s.PlatformAdminPortal.customerTenant")}</th>
@@ -2878,7 +2912,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       <th className="py-3 px-4">{tx("s.PlatformAdminPortal.namedUsers")}</th>
                       <th className="py-3 px-4">{tx("s.PlatformAdminPortal.status")}</th>
                       <th className="py-3 px-4">{tx("s.PlatformAdminPortal.validUntil")}</th>
-                      <th className="py-3 px-4 text-right">{tx("s.PlatformAdminPortal.actions")}</th>
+                      <th className="py-3 px-4 text-end">{tx("s.PlatformAdminPortal.actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E5E0]">
@@ -2954,11 +2988,11 @@ export const PlatformAdminPortal: React.FC = () => {
                           </td>
 
                           <td className="py-3 px-4 text-[#737373] whitespace-nowrap">
-                            <div>{lic.endDate ? new Date(lic.endDate).toLocaleDateString() : tx("s.PlatformAdminPortal.nA")}</div>
+                            <div>{lic.endDate ? new Date(lic.endDate).toLocaleDateString(loc()) : tx("s.PlatformAdminPortal.nA")}</div>
                             <div className="text-[10px]">{tx("s.PlatformAdminPortal.dGracePeriod", { gracePeriodDays: lic.gracePeriodDays })}</div>
                           </td>
 
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 text-end">
                             <button
                               onClick={() => openEditLicenseModal(lic)}
                               className="px-2.5 py-1 text-[11px] font-semibold rounded border border-[#E5E5E0] bg-white hover:bg-[#FAFAF8] text-[#171717] transition-colors shadow-xs"
@@ -3006,7 +3040,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <div><strong>{tx("s.PlatformAdminPortal.licenseKey2")}</strong> {createdLicenseSummary.license.license_key}</div>
                     <div><strong>{tx("s.PlatformAdminPortal.planTier")}</strong> {createdLicenseSummary.license.plan_tier}</div>
                     <div><strong>{tx("s.PlatformAdminPortal.capacityQuota")}</strong>{' '}{tx("s.PlatformAdminPortal.employeesUsersSites", { max_employees: createdLicenseSummary.license.max_employees, max_users: createdLicenseSummary.license.max_users, max_sites: createdLicenseSummary.license.max_sites })}</div>
-                    <div><strong>{tx("s.PlatformAdminPortal.validUntil2")}</strong> {new Date(createdLicenseSummary.license.end_date).toLocaleDateString()}</div>
+                    <div><strong>{tx("s.PlatformAdminPortal.validUntil2")}</strong> {new Date(createdLicenseSummary.license.end_date).toLocaleDateString(loc())}</div>
                   </div>
                   <button
                     type="button"
@@ -3072,7 +3106,7 @@ export const PlatformAdminPortal: React.FC = () => {
                       <div>
                         <span className="font-semibold text-[#171717]">{tx("s.PlatformAdminPortal.selected")}{' '}</span>
                         <span className="text-[#525252]">{selectedOrg.name}</span>
-                        <span className="ml-1.5 font-mono px-1.5 py-0.5 rounded bg-white border border-[#E5E5E0] text-[10px]">{selectedOrg.code}</span>
+                        <span className="ms-1.5 font-mono px-1.5 py-0.5 rounded bg-white border border-[#E5E5E0] text-[10px]">{selectedOrg.code}</span>
                       </div>
                       <div className="text-[#737373]">
                         {existingLic ? (
@@ -3502,7 +3536,7 @@ export const PlatformAdminPortal: React.FC = () => {
               )}
 
               <div className="border border-[#E5E5E0] rounded-lg overflow-hidden">
-                <table className="w-full text-left text-[13px]">
+                <table className="w-full text-start text-[13px]">
                   <thead className="bg-[#FAFAF8] border-b border-[#E5E5E0] text-[#737373] text-[11px] uppercase tracking-wider">
                     <tr>
                       <th className="p-2.5 font-semibold">{tx("s.PlatformAdminPortal.workspace")}</th>
@@ -3836,6 +3870,11 @@ export const PlatformAdminPortal: React.FC = () => {
       )}
 
       {/* Modal: Emergency Credential Reset */}
+      {inviteTarget && (
+        <InviteDialog target={inviteTarget} onClose={() => setInviteTarget(null)}
+          send={() => platformApi<Invite>(`/organizations/${inviteTarget.orgId}/admin/${inviteTarget.userId}/invite`, { method: 'POST', body: '{}' })} />
+      )}
+
       {showEmergencyResetModal && targetAdminForReset && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 animate-in fade-in">
           <div className="bg-white border border-[#E5E5E0] rounded-lg shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -3883,6 +3922,14 @@ export const PlatformAdminPortal: React.FC = () => {
                       <span className="font-mono text-[#B35900] font-semibold">{tx("s.PlatformAdminPortal.validFor24Hours")}</span>
                     </div>
                   </div>
+
+                  {resetResult.method !== 'TEMPORARY_PASSWORD' && (
+                    <p role="status" className={`text-[12px] font-semibold ${resetResult.email?.sent ? 'text-[#2F7D5A]' : 'text-[#8F6200]'}`}>
+                      {resetResult.email?.sent ? tx("s.PlatformAdminPortal.resetLinkEmailedTo", { email: resetResult.user.email ?? '' })
+                        : resetResult.email ? tx("s.PlatformAdminPortal.resetLinkNotEmailed", { error: resetResult.email.error ?? '' })
+                          : tx("s.PlatformAdminPortal.resetLinkNoAddress")}
+                    </p>
+                  )}
 
                   {resetResult.temporaryPassword && (
                     <div className="bg-white p-3 rounded border border-[#E5E5E0] space-y-1.5">
@@ -4057,6 +4104,10 @@ export const PlatformAdminPortal: React.FC = () => {
                     </label>
                   </div>
                 </div>
+
+                {resetMethod !== 'TEMPORARY_PASSWORD' && (
+                  <p className="text-[12px] text-[#737373]">{targetAdminForReset.email ? tx("s.PlatformAdminPortal.theResetLinkWillBeEmailed", { email: targetAdminForReset.email }) : tx("s.PlatformAdminPortal.noEmailSoCopyTheLink")}</p>
+                )}
 
                 <div className="flex justify-end gap-2 pt-3 border-t border-[#E5E5E0]">
                   <button

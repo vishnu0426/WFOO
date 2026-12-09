@@ -12,11 +12,12 @@ import { addScopes, claimChoices, customScopes, removeScope, toggleScope } from 
 import { HelpTip } from '../common/HelpTip';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Key = { id: string; name: string; prefix: string; scopes: string[]; status: 'ACTIVE' | 'REVOKED'; rateLimit: number; expiresAt: string | null; lastUsedAt: string | null; createdBy: string | null; createdAt: string };
 type Hook = { id: string; name: string; url: string; events: string[]; active: boolean; consecutiveFailures: number; disabledReason: string | null; pending: number; failedLastWeek: number; lastDeliveredAt: string | null };
 type Delivery = { id: string; event: string; status: 'PENDING' | 'DELIVERED' | 'FAILED'; attempts: number; responseStatus: number | null; error: string | null; createdAt: string; deliveredAt: string | null; nextAttemptAt: string | null };
 type Catalog = { id: string; label: string }[];
-const when = (d: string | null) => (d ? new Date(d).toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
+const when = (d: string | null) => (d ? new Date(d).toLocaleString(loc('en'), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
 
 const Secret: React.FC<{ title: string; value: string; onDone: () => void }> = ({ title, value, onDone }) => {
   const [copied, setCopied] = useState(false);

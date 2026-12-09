@@ -162,6 +162,7 @@ groupAdmin.post('/groups/:id/clone', requires('config:write'), async (req, res) 
        SELECT tenant_id, $2, $3, description, timezone, service_level, answer_sec, shrinkage, occupancy_cap, method, patience_sec, blended, model, fte_hours_week, pay_week_start, site_id, manager_id, chat_efficiency, weekend_days, chat_concurrency, messaging_concurrency, sms_concurrency, deferrable_concurrency, allocation_enabled, allocation_adjust
        FROM wfm_groups WHERE tenant_id = :t AND id = $1 RETURNING id`, [id, b.name, newCode]);
     const gid = g!.id;
+    await tx.exec('UPDATE wfm_groups n SET channel_targets = o.channel_targets FROM wfm_groups o WHERE n.tenant_id = :t AND n.id = $2 AND o.id = $1', [id, gid]);
     if (b.shrinkage) await tx.exec('INSERT INTO shrinkage_categories (tenant_id, wfm_group_id, name, pct, sort) SELECT tenant_id, $2, name, pct, sort FROM shrinkage_categories WHERE tenant_id = :t AND wfm_group_id = $1', [id, gid]);
     if (b.coverage) await tx.exec('INSERT INTO coverage_windows (tenant_id, wfm_group_id, day_of_week, start_slot, end_slot, headcount, kind) SELECT tenant_id, $2, day_of_week, start_slot, end_slot, headcount, kind FROM coverage_windows WHERE tenant_id = :t AND wfm_group_id = $1', [id, gid]);
     let queues = 0;
@@ -174,6 +175,7 @@ groupAdmin.post('/groups/:id/clone', requires('config:write'), async (req, res) 
           `INSERT INTO queues (tenant_id, wfm_group_id, name, code, channel, aht_default, concurrency, open_slot, close_slot, sla_target_seconds, sla_target_percent, turnaround_hours, skill_id, volume_basis, abandon_repeat_pct)
            VALUES (:t, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
           [gid, name, qc, q.channel, q.ahtDefault, q.concurrency, q.openSlot, q.closeSlot, q.slaTargetSeconds, q.slaTargetPercent, q.turnaroundHours, q.skillId, q.volumeBasis, q.abandonRepeatPct]);
+        await tx.exec('UPDATE queues SET skill_match = $2 WHERE tenant_id = :t AND id = $1', [copy!.id, q.skillMatch ?? 'ALL']);
         await tx.exec('INSERT INTO queue_skills (tenant_id, queue_id, skill_id, min_proficiency) SELECT tenant_id, $2, skill_id, min_proficiency FROM queue_skills WHERE tenant_id = :t AND queue_id = $1', [q.id, copy!.id]);
         queues++;
       }

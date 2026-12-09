@@ -1,6 +1,6 @@
 /**
  * What a queue's contacts need from the person who takes them: one or more skills, each at a minimum level. A person qualifies for the queue when they hold ALL of them at
- * the level asked (level 1 = any level). Queues with the same needs are one kind of work; queues with different needs are staffed need by need (see skillRequirements.ts).
+ * the level asked (level 1 = any level), or, for a queue set to ANY, at least one of them. Queues with the same needs are one kind of work; queues with different needs are staffed need by need (see skillRequirements.ts).
  * Pure, so every rule is tested without a database.
  */
 export interface Need { skillId: string; minProficiency: number }
@@ -21,25 +21,26 @@ export function normaliseNeeds(input: Need[], skillName: (id: string) => string 
 }
 
 /** One text for a set of needs, equal for equal needs whatever order they were given in. Empty when there are none. */
-export const needKey = (needs: Need[]): string => [...needs].sort((a, b) => a.skillId.localeCompare(b.skillId)).map((n) => `${n.skillId}:${n.minProficiency}`).join('+');
+export const needKey = (needs: Need[], any = false): string => (any && needs.length > 1 ? 'any:' : '') + [...needs].sort((a, b) => a.skillId.localeCompare(b.skillId)).map((n) => `${n.skillId}:${n.minProficiency}`).join('+');
 
 /** "Swahili", "Swahili 3+", "Swahili 3+ and Billing": level 1 is not written, since it means any level. */
-export function needName(needs: Need[], skillName: (id: string) => string): string {
+export function needName(needs: Need[], skillName: (id: string) => string, any = false): string {
+  const joiner = any ? 'or' : 'and';
   const parts = [...needs].sort((a, b) => skillName(a.skillId).localeCompare(skillName(b.skillId))).map((n) => (n.minProficiency > 1 ? `${skillName(n.skillId)} ${n.minProficiency}+` : skillName(n.skillId)));
-  return parts.length <= 2 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return parts.length <= 2 ? parts.join(` ${joiner} `) : `${parts.slice(0, -1).join(', ')} ${joiner} ${parts[parts.length - 1]}`;
 }
 
-/** Whether a person holds every skill at the level asked. `levelOf` is the person's level in a skill (0 when they do not have it). */
-export const qualifies = (needs: Need[], levelOf: (skillId: string) => number): boolean => needs.length > 0 && needs.every((n) => levelOf(n.skillId) >= n.minProficiency);
+/** Whether a person holds every skill at the level asked (or, with `any`, one of them). `levelOf` is the person's level in a skill (0 when they do not have it). */
+export const qualifies = (needs: Need[], levelOf: (skillId: string) => number, any = false): boolean => needs.length > 0 && needs[any ? 'some' : 'every']((n) => levelOf(n.skillId) >= n.minProficiency);
 
-export interface QueueNeeds { queueId: string; needs: Need[] }
+export interface QueueNeeds { queueId: string; needs: Need[]; any?: boolean }
 /** Distinct kinds of work among a group's queues. Queues with no needs are "any skill" and are not a kind of their own. */
-export function distinctNeeds(queues: QueueNeeds[]): { key: string; needs: Need[]; queueIds: string[] }[] {
-  const by = new Map<string, { key: string; needs: Need[]; queueIds: string[] }>();
+export function distinctNeeds(queues: QueueNeeds[]): { key: string; needs: Need[]; queueIds: string[]; any?: boolean }[] {
+  const by = new Map<string, { key: string; needs: Need[]; queueIds: string[]; any?: boolean }>();
   for (const q of queues) {
     if (!q.needs.length) continue;
-    const key = needKey(q.needs);
-    const e = by.get(key) ?? { key, needs: [...q.needs].sort((a, b) => a.skillId.localeCompare(b.skillId)), queueIds: [] };
+    const any = !!q.any && q.needs.length > 1, key = needKey(q.needs, any);
+    const e = by.get(key) ?? { key, needs: [...q.needs].sort((a, b) => a.skillId.localeCompare(b.skillId)), queueIds: [], ...(any ? { any } : {}) };
     e.queueIds.push(q.queueId);
     by.set(key, e);
   }

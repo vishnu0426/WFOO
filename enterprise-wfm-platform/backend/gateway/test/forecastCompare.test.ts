@@ -42,3 +42,12 @@ describe('comparing two versions day by day', () => {
     assert.equal(compareDays([d('2026-01-01', 0)], [d('2026-01-01', 10)]).rows[0].deltaPct, null, 'no percentage against nothing');
   });
 });
+
+it('queue by queue: totals, average handle time, a queue only one side has, biggest difference first', async () => {
+  const { compareQueues } = await import('../src/modules/forecast/compare.ts');
+  const row = (queueId: string, queueName: string, volume: number, aht: number) => ({ queueId, queueName, volume, work: volume * aht });
+  const out = compareQueues([row('a', 'Billing', 100, 300), row('b', 'Sales', 50, 200)], [row('a', 'Billing', 110, 330), row('c', 'Support', 70, 400)]);
+  assert.deepEqual(out.map((q) => q.name), ['Billing', 'Sales', 'Support']);
+  assert.deepEqual([out[0].a, out[0].b, out[0].delta, out[0].deltaPct, out[0].ahtA, out[0].ahtB], [100, 110, 10, 10, 300, 330]);
+  assert.equal(out[1].b, null); assert.equal(out[1].delta, null); assert.equal(out[2].a, null);
+});

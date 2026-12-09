@@ -11,6 +11,7 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Empty, Input, Kpi, KpiRow, PageHeader, Pill, Select } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Rec = {
   id: string; actorName: string; actorRole: string; action: string; entityType: string; entityId: string; entityName: string | null; timestamp: string; source: string;
   reason: string | null; beforeSnapshot: any; afterSnapshot: any; diffSummary: string | null; ipAddress: string | null; requestId: string | null;
@@ -108,8 +109,8 @@ export const AuditView: React.FC = () => {
       {error && <Banner kind="err" onClose={() => setError('')}>{error}</Banner>}
 
       <KpiRow>
-        <Kpi label={filtered ? tx("a.AuditView.matchingRecords") : tx("a.AuditView.records")} value={summary.data ? summary.data.total.toLocaleString() : '–'} />
-        <Kpi label={tx("a.AuditView.last24Hours")} value={summary.data ? summary.data.last24h.toLocaleString() : '–'} sub={tx("a.AuditView.allActivityAnyFilter")} />
+        <Kpi label={filtered ? tx("a.AuditView.matchingRecords") : tx("a.AuditView.records")} value={summary.data ? summary.data.total.toLocaleString(loc()) : '–'} />
+        <Kpi label={tx("a.AuditView.last24Hours")} value={summary.data ? summary.data.last24h.toLocaleString(loc()) : '–'} sub={tx("a.AuditView.allActivityAnyFilter")} />
         <Kpi label={tx("a.AuditView.peopleInvolved")} value={summary.data ? summary.data.actors : '–'} sub={filtered ? tx("a.AuditView.inTheMatchingRecords") : tx("a.AuditView.whoHasMadeChanges")} />
       </KpiRow>
 
@@ -144,7 +145,7 @@ export const AuditView: React.FC = () => {
                 <React.Fragment key={r.id}>
                   <tr onClick={() => setOpen(open === r.id ? null : r.id)} className="cursor-pointer hover:bg-[#FAFAF8] align-top">
                     <td className="p-3 text-[#6B6B6B]">{open === r.id ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</td>
-                    <td className="p-3 whitespace-nowrap font-mono text-[12px] text-[#525252]">{new Date(r.timestamp).toLocaleString()}</td>
+                    <td className="p-3 whitespace-nowrap font-mono text-[12px] text-[#525252]">{new Date(r.timestamp).toLocaleString(loc())}</td>
                     <td className="p-3"><div className="font-semibold">{r.actorName}</div><div className="text-[11px] text-[#6B6B6B]">{r.actorRole}</div></td>
                     <td className="p-3"><Pill tone={ACTION_TONE[r.action] ?? 'neutral'}>{r.action}</Pill></td>
                     <td className="p-3"><div>{r.entityName ?? r.entityId}</div><div className="text-[11px] text-[#6B6B6B]">{entityLabel(r.entityType)}</div></td>
@@ -156,7 +157,7 @@ export const AuditView: React.FC = () => {
             </tbody>
           </table>
           <div className="p-3 border-t border-[#E5E5E0] bg-[#FAFAF8] flex items-center justify-between text-[12px] text-[#6B6B6B]">
-            <span>{tx("a.AuditView.showing")}{' '}{rows.length.toLocaleString()}{summary.data ? ` of ${summary.data.total.toLocaleString()}` : ''}{' '}{tx("a.AuditView.recordsNewestFirst")}</span>
+            <span>{tx("a.AuditView.showing")}{' '}{rows.length.toLocaleString(loc())}{summary.data ? ` of ${summary.data.total.toLocaleString(loc())}` : ''}{' '}{tx("a.AuditView.recordsNewestFirst")}</span>
             {more && <Btn onClick={loadMore} disabled={loading}>{loading ? tx("a.AuditView.loading") : tx("a.AuditView.loadOlderRecords")}</Btn>}
           </div>
         </div>

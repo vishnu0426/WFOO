@@ -10,6 +10,8 @@
  */
 import { z } from 'zod';
 
+import { GENESYS_REGIONS } from './genesysRegions.ts';
+
 export type Category = 'ACD' | 'CRM' | 'HRMS' | 'DATABASE' | 'ONPREM' | 'SFTP';
 export type Method = 'API_PULL' | 'STREAM_SUBSCRIBE' | 'WEBHOOK' | 'ONPREM_RELAY' | 'DATABASE' | 'FILE_SFTP';
 export type AuthType = 'API_KEY_HEADER' | 'BEARER_STATIC' | 'OAUTH2_CLIENT_CREDENTIALS' | 'AWS_SIGV4' | 'MUTUAL_TLS' | 'BASIC' | 'NONE';
@@ -39,6 +41,9 @@ const NATS_TLS_FIELDS: FieldSpec[] = [
   { key: 'tlsCaCert', label: 'CA certificate (optional)', kind: 'file', showWhen: { key: 'tlsRejectUnauthorized', value: 'true' }, help: 'Only if your server\'s certificate was signed by your own company authority. Public certificate, .pem or .crt. Leave empty for a normal public certificate.' },
 ];
 
+/** The same two settings for an encrypted database connection. */
+const DB_TLS_FIELDS: FieldSpec[] = [{ ...NATS_TLS_FIELDS[0], showWhen: { key: 'ssl', value: 'require' } }, NATS_TLS_FIELDS[1]];
+
 const authField = (authType: AuthType): FieldSpec[] => {
   switch (authType) {
     case 'OAUTH2_CLIENT_CREDENTIALS': return [
@@ -54,13 +59,42 @@ const authField = (authType: AuthType): FieldSpec[] => {
   }
 };
 
+const GENESYS_REGION: FieldSpec = { key: 'region', label: 'Region', kind: 'select', required: true, options: Object.keys(GENESYS_REGIONS), optionLabels: Object.fromEntries(Object.entries(GENESYS_REGIONS).map(([k, [domain, label]]) => [k, `${label} (${domain})`])) };
+
 export const PRESETS: Preset[] = [
   // ---------------------------------------------------------------- ACD
   {
-    id: 'GENESYS_CLOUD', category: 'ACD', method: 'API_PULL', label: 'Genesys Cloud', authType: 'OAUTH2_CLIENT_CREDENTIALS', writesTo: 'interval_history',
-    fields: [...authField('OAUTH2_CLIENT_CREDENTIALS'), { key: 'region', label: 'Region', kind: 'select', options: ['us-east-1', 'us-west-2', 'eu-west-1', 'eu-central-1', 'ap-southeast-2'], required: true }, { key: 'divisionId', label: 'Division ID', kind: 'text', help: 'Scopes which queues this connector can see' }],
-    defaultMaps: [{ targetField: 'volume', sourcePath: 'nOffered' }, { targetField: 'ahtSec', sourcePath: 'tHandle' }, { targetField: 'abandoned', sourcePath: 'nAbandon' }],
-    note: 'OAuth2 client-credentials grant; historical export is capped at ~6 weeks per request, chained for a deeper backfill.',
+    id: 'GENESYS_CLOUD', category: 'ACD', method: 'API_PULL', label: 'Genesys Cloud (call history)', authType: 'OAUTH2_CLIENT_CREDENTIALS', writesTo: 'interval_history',
+    fields: [...authField('OAUTH2_CLIENT_CREDENTIALS'), GENESYS_REGION, { key: 'divisionId', label: 'Division ID', kind: 'text', help: 'Optional: only read the queues of this division' }],
+    defaultMaps: ['day', 'time', 'volume', 'ahtSec', 'abandoned'].map((f) => ({ targetField: f, sourcePath: f })),
+    guide: {
+      what: 'Reads offered calls, abandoned calls and handle time per queue per 15 minutes from Genesys Cloud.',
+      needs: [
+        'A Genesys OAuth client using "Client Credentials", with a role that can view conversation analytics and queues',
+        'Queue names that match yours, or the Genesys name added as an alias or matched below',
+      ],
+      limits: [
+        'Not yet run against a real Genesys organisation: use "Test connection" and compare a day with Genesys before relying on it',
+        'No field mapping needed: the field-mapping rows do not change anything here',
+      ],
+    },
+  },
+  {
+    id: 'GENESYS_CLOUD_AGENTS', category: 'ACD', method: 'API_PULL', label: 'Genesys Cloud (live agent status)', authType: 'OAUTH2_CLIENT_CREDENTIALS', writesTo: 'agent_state',
+    fields: [...authField('OAUTH2_CLIENT_CREDENTIALS'), GENESYS_REGION],
+    guide: {
+      what: 'Reads each agent\'s presence and routing status from Genesys Cloud, for real-time adherence. Schedule it every 1 or 2 minutes.',
+      needs: [
+        'A Genesys OAuth client using "Client Credentials", with a role that can view users and presence',
+        'Employees with the same e-mail address as in Genesys, or matched below',
+        'After the first run, map the statuses (Configuration, RTA mapping)',
+      ],
+      limits: [
+        'Not yet run against a real Genesys organisation',
+        'Read at intervals, not streamed: a status shorter than the interval can be missed',
+        'Custom presence names arrive as their system presence (for example Break or Meeting)',
+      ],
+    },
   },
   {
     id: 'AMAZON_CONNECT', category: 'ACD', method: 'API_PULL', label: 'Amazon Connect', authType: 'AWS_SIGV4', writesTo: 'interval_history',
@@ -148,7 +182,7 @@ export const PRESETS: Preset[] = [
     ],
     note: 'Same cluster as AGNOSHIN_NATS_RTA, a separate subject for interval volume. Pairs with a DATABASE or API_PULL connector against workspace_admin for historical backfill.',
   },
-  { id: 'GENERIC_ACD_API', category: 'ACD', method: 'API_PULL', label: 'Generic (has its own REST API)', authType: 'BEARER_STATIC', writesTo: 'interval_history', fields: [...authField('BEARER_STATIC'), { key: 'baseUrl', label: 'Base URL', kind: 'text', required: true }, { key: 'volumeEndpoint', label: 'Historical volume endpoint (path)', kind: 'text', required: true }], note: 'No defaults pre-filled -- map fields to your own response shape during setup.' },
+  { id: 'GENERIC_ACD_API', category: 'ACD', method: 'API_PULL', label: 'Generic (has its own REST API)', authType: 'BEARER_STATIC', writesTo: 'interval_history', fields: [...authField('BEARER_STATIC'), { key: 'baseUrl', label: 'Base URL', kind: 'text', required: true }, { key: 'volumeEndpoint', label: 'Volume endpoint (path)', kind: 'text', required: true, help: 'Put {from} and {to} where your API takes the dates, e.g. calls?from={from}&to={to}' }], defaultMaps: [{ targetField: 'day', sourcePath: 'day' }, { targetField: 'time', sourcePath: 'time' }, { targetField: 'volume', sourcePath: 'volume' }, { targetField: 'ahtSec', sourcePath: 'ahtSec' }, { targetField: 'abandoned', sourcePath: 'abandoned' }], note: 'Rows with queue, day, time and volume are read as they are. For other names, open Field mapping after creating it.' },
   { id: 'GENERIC_ACD_RELAY', category: 'ACD', method: 'ONPREM_RELAY', label: 'Generic / custom or closed system', authType: 'NONE', writesTo: 'interval_history', fields: [], note: 'Nothing to call from our side. We issue an API key; your own team\'s connector reads your system and posts to our documented ingest endpoint.' },
 
   // ---------------------------------------------------------------- CRM
@@ -187,24 +221,56 @@ export const PRESETS: Preset[] = [
       { key: 'database', label: 'Database name', kind: 'text', required: true },
       { key: 'username', label: 'Read-only username', kind: 'text', required: true },
       { key: 'password', label: 'Password', kind: 'password', required: true },
-      { key: 'ssl', label: 'Encrypt the connection', kind: 'select', options: ['off', 'require'] },
+      { key: 'ssl', label: 'Encrypt the connection', kind: 'select', options: ['off', 'require'], defaultValue: 'off', optionLabels: { off: 'No', require: 'Yes' } },
+      ...DB_TLS_FIELDS,
       { key: 'intervalMinutes', label: 'Interval length in the data', kind: 'select', options: ['15', '30', '60'], help: '15 if blank' },
       { key: 'backfillWeeks', label: 'Weeks of history to load', kind: 'text', help: '8 if blank. Forecasts need at least 4, and 8 or more is comfortable.' },
       { key: 'query', label: 'Query', kind: 'textarea', required: true, help: 'One SELECT that returns queue, day, time, volume and, if you have them, ahtSec and abandoned. Use {from} and {to} (inclusive dates) to limit the range. Return day as text YYYY-MM-DD and time as text HH24:MI in your local time.' },
     ],
     defaultMaps: [{ targetField: 'day', sourcePath: 'day' }, { targetField: 'time', sourcePath: 'time' }, { targetField: 'volume', sourcePath: 'volume' }, { targetField: 'ahtSec', sourcePath: 'ahtSec' }, { targetField: 'abandoned', sourcePath: 'abandoned' }],
-    note: 'We connect to your database ourselves, with a login that can only read, and run your query inside a read-only transaction. For other database engines, or a database we cannot reach, use the relay connector below.',
+    note: 'We connect to your database ourselves, with a login that can only read, and run your query inside a read-only transaction.',
   },
-  { id: 'GENERIC_DATABASE', category: 'DATABASE', method: 'DATABASE', label: 'Oracle / SQL Server / Postgres / Informix', authType: 'NONE', writesTo: 'interval_history',
-    fields: [{ key: 'engine', label: 'Database engine', kind: 'select', options: ['oracle', 'sqlserver', 'postgres', 'informix'], required: true }, { key: 'host', label: 'Host', kind: 'text', required: true }, { key: 'port', label: 'Port', kind: 'text', required: true }, { key: 'database', label: 'Database name', kind: 'text', required: true }, { key: 'table', label: 'Table / view', kind: 'text', required: true }, { key: 'watermarkColumn', label: 'Watermark column (e.g. updated_at)', kind: 'text', required: true }],
-    note: 'No password stored here: the reader runs on the customer\'s own network against a read-only login they hold, not us reaching into their network.',
+  { id: 'DATABASE_SQLSERVER_PULL', category: 'DATABASE', method: 'DATABASE', label: 'SQL Server (we read it on a schedule)', authType: 'NONE', writesTo: 'interval_history',
+    fields: [
+      { key: 'host', label: 'Host', kind: 'text', required: true, help: 'The server must be reachable from this platform.' },
+      { key: 'port', label: 'Port', kind: 'text', help: '1433 if blank' },
+      { key: 'database', label: 'Database name', kind: 'text', required: true },
+      { key: 'username', label: 'Read-only username', kind: 'text', required: true, help: 'A SQL Server login. Windows sign-in is not supported.' },
+      { key: 'password', label: 'Password', kind: 'password', required: true },
+      { key: 'ssl', label: 'Encrypt the connection', kind: 'select', options: ['require', 'off'], defaultValue: 'require', optionLabels: { require: 'Yes (recommended)', off: 'No' } },
+      ...DB_TLS_FIELDS,
+      { key: 'intervalMinutes', label: 'Interval length in the data', kind: 'select', options: ['15', '30', '60'], help: '15 if blank' },
+      { key: 'query', label: 'Query', kind: 'textarea', required: true, help: 'One SELECT that returns queue, day, time, volume and, if you have them, ahtSec and abandoned. Use {from} and {to} (inclusive dates) to limit the range. Return day as text, CONVERT(char(10), t, 23), and time as text, CONVERT(char(5), t, 108).' },
+    ],
+    defaultMaps: [{ targetField: 'day', sourcePath: 'day' }, { targetField: 'time', sourcePath: 'time' }, { targetField: 'volume', sourcePath: 'volume' }, { targetField: 'ahtSec', sourcePath: 'ahtSec' }, { targetField: 'abandoned', sourcePath: 'abandoned' }],
+    note: 'We connect to your SQL Server ourselves. Give us a login that can only read.',
+  },
+  { id: 'DATABASE_ORACLE_PULL', category: 'DATABASE', method: 'DATABASE', label: 'Oracle (we read it on a schedule)', authType: 'NONE', writesTo: 'interval_history',
+    fields: [
+      { key: 'host', label: 'Host', kind: 'text', required: true, help: 'The server must be reachable from this platform.' },
+      { key: 'port', label: 'Port', kind: 'text', help: '1521 if blank (2484 when encrypted)' },
+      { key: 'database', label: 'Service name', kind: 'text', required: true },
+      { key: 'username', label: 'Read-only username', kind: 'text', required: true },
+      { key: 'password', label: 'Password', kind: 'password', required: true },
+      { key: 'ssl', label: 'Encrypt the connection', kind: 'select', options: ['off', 'require'], defaultValue: 'off', optionLabels: { off: 'No', require: 'Yes (TCPS)' } },
+      { ...NATS_TLS_FIELDS[1], showWhen: { key: 'ssl', value: 'require' } },
+      { key: 'intervalMinutes', label: 'Interval length in the data', kind: 'select', options: ['15', '30', '60'], help: '15 if blank' },
+      { key: 'query', label: 'Query', kind: 'textarea', required: true, help: "One SELECT that returns queue, day, time, volume and, if you have them, ahtSec and abandoned. Use {from} and {to} (inclusive dates) to limit the range. Return day as text, TO_CHAR(t, 'YYYY-MM-DD'), and time as text, TO_CHAR(t, 'HH24:MI')." },
+    ],
+    defaultMaps: [{ targetField: 'day', sourcePath: 'day' }, { targetField: 'time', sourcePath: 'time' }, { targetField: 'volume', sourcePath: 'volume' }, { targetField: 'ahtSec', sourcePath: 'ahtSec' }, { targetField: 'abandoned', sourcePath: 'abandoned' }],
+    note: 'We connect to your Oracle database ourselves. Give us a login that can only read.',
+  },
+  { id: 'GENERIC_DATABASE', category: 'DATABASE', method: 'DATABASE', label: 'Another database (read by your relay)', authType: 'NONE', writesTo: 'interval_history',
+    fields: [],      // the reader holds the database settings where it runs; nothing about the database is stored here
+    defaultMaps: [{ targetField: 'day', sourcePath: 'day' }, { targetField: 'time', sourcePath: 'time' }, { targetField: 'volume', sourcePath: 'volume' }, { targetField: 'ahtSec', sourcePath: 'ahtSec' }, { targetField: 'abandoned', sourcePath: 'abandoned' }],
+    note: 'For a database this platform cannot reach. A small reader on your own network sends us the totals (we supply one for SQL Server), and the password stays with you.',
   },
 
   // ---------------------------------------------------------------- On-prem ACD (duplicated categorisation of AVAYA_CMS/CISCO_UCCE for the picker's ACD vs On-prem grouping)
   { id: 'GENERIC_ONPREM', category: 'ONPREM', method: 'ONPREM_RELAY', label: 'Generic / custom on-prem system', authType: 'NONE', writesTo: 'interval_history', fields: [], note: 'We issue an API key; your team\'s connector posts to our documented ingest endpoint.' },
 
   // ---------------------------------------------------------------- File/SFTP
-  { id: 'GENERIC_SFTP', category: 'SFTP', method: 'FILE_SFTP', label: 'Scheduled export file', authType: 'NONE', writesTo: 'interval_history', fields: [{ key: 'direction', label: 'Who hosts the SFTP endpoint', kind: 'select', options: ['we_host', 'they_host'], required: true, help: 'They host: we sign in to your server and pick up new files on a schedule. We host is not available yet.' }, { key: 'host', label: 'SFTP host (when they host)', kind: 'text' }, { key: 'port', label: 'Port', kind: 'text', help: '22 if blank' }, { key: 'username', label: 'Username', kind: 'text' }, { key: 'password', label: 'Password', kind: 'password' }, { key: 'remotePath', label: 'Folder or filename pattern', kind: 'text', help: 'e.g. /exports or /exports/queue_*.csv. Every new CSV found is staged for review.' }] },
+  { id: 'GENERIC_SFTP', category: 'SFTP', method: 'FILE_SFTP', label: 'Scheduled export file', authType: 'NONE', writesTo: 'interval_history', fields: [{ key: 'direction', label: 'Who hosts the SFTP endpoint', kind: 'select', options: ['we_host', 'they_host'], required: true, help: 'They host: we sign in to your server and pick up new files on a schedule. We host is not available yet.' }, { key: 'host', label: 'SFTP host (when they host)', kind: 'text' }, { key: 'port', label: 'Port', kind: 'text', help: '22 if blank' }, { key: 'username', label: 'Username', kind: 'text' }, { key: 'password', label: 'Password', kind: 'password' }, { key: 'hostFingerprint', label: 'Server fingerprint (recommended)', kind: 'text', help: 'SHA256:… from your server, so the password is only ever sent to that server. Empty: any server answering at that address is trusted.' }, { key: 'remotePath', label: 'Folder or filename pattern', kind: 'text', help: 'e.g. /exports or /exports/queue_*.csv. Every new CSV found is staged for review.' }] },
 ];
 
 export const presetById = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id);

@@ -2,6 +2,7 @@
  * Rules behind the Scenarios (what-if) screen, with no React and no browser so they are tested on their own: the starting points (presets), how a scenario in the form becomes the
  * parameters the server takes and back, and how a change against the baseline is worded.
  */
+import { loc } from '../i18n/locale';
 export interface Params { volumePct?: number; ahtPct?: number; ahtAddSec?: number; shrinkage?: number; serviceLevel?: number; occupancyCap?: number }
 /** What is typed for one scenario. Targets are percentages as text so that blank means "keep the group's setting". */
 export interface Draft { name: string; volumePct: number; aht: number; ahtUnit: 'pct' | 'sec'; shrinkage: string; serviceLevel: string; occupancyCap: string }
@@ -57,11 +58,11 @@ export function deltaText(v: number | null | undefined, unit: string, digits = 1
   if (v === null || v === undefined || !Number.isFinite(v)) return '–';
   const r = Math.round(v * 10 ** digits) / 10 ** digits;
   if (r === 0) return 'No change';
-  return `${r > 0 ? '+' : '−'}${Math.abs(r).toLocaleString('en', { minimumFractionDigits: digits, maximumFractionDigits: digits })}${unit ? ` ${unit}` : ''}`;
+  return `${r > 0 ? '+' : '−'}${Math.abs(r).toLocaleString(loc('en'), { minimumFractionDigits: digits, maximumFractionDigits: digits })}${unit ? ` ${unit}` : ''}`;
 }
 export function money(v: number | null | undefined, currency: string): string {
   if (v === null || v === undefined) return '–';
-  try { return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(v); } catch { return `${currency} ${Math.round(v).toLocaleString('en')}`; }
+  try { return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(v); } catch { return `${currency} ${Math.round(v).toLocaleString(loc('en'))}`; }
 }
 export function moneyDelta(v: number | null | undefined, currency: string): string {
   if (v === null || v === undefined) return '–';

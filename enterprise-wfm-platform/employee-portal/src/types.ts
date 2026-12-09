@@ -55,7 +55,7 @@ export type Offer = {
 
 /** What the Schedule day-detail panel hands off when the person wants to act on a specific day -- carried through
     App -> Requests -> the relevant sub-tab, which pre-fills its form from it instead of starting blank. */
-export type RequestPrefill = { tab: 'timeoff'; date?: string } | { tab: 'swaps'; shiftId?: string } | { tab: 'opportunities' } | { tab: 'daysoff' };
+export type RequestPrefill = { tab: 'timeoff'; date?: string; sick?: boolean } | { tab: 'swaps'; shiftId?: string } | { tab: 'opportunities' } | { tab: 'daysoff' };
 
 export type BidPattern = { id: string; name: string; days: string[]; startTime: string; endTime: string; overnight: boolean; paidHours: number; capacity: number; templateName: string | null; fits: boolean; why: string };
 export type Bid = {

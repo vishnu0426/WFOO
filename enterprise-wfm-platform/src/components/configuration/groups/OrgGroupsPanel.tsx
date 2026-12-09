@@ -13,6 +13,7 @@ import { useForecast } from '../../../services/forecastStore';
 import { Confirm, useDebounced } from './shared';
 
 import { t as tx } from '../../../i18n';
+import { loc } from '../../../i18n/locale';
 type Row = { id: string; name: string; description: string; updatedAt: string; schedulingGroups: number; queues: number; agents: number; supervisors: number };
 type ListPage = { total: number; limit: number; offset: number; items: Row[] };
 type Detail = Row & {
@@ -67,7 +68,7 @@ export const OrgGroupsPanel: React.FC = () => {
                 <tr key={r.id} className="hover:bg-[#FAFAF8] cursor-pointer" onClick={() => setView({ kind: 'detail', id: r.id })}>
                   <td className="p-3"><button className="font-semibold text-[#171717] hover:underline text-start" onClick={(e) => { e.stopPropagation(); setView({ kind: 'detail', id: r.id }); }}>{r.name}</button>{r.description && <div className="text-[12px] text-[#6B6B6B] truncate max-w-md">{r.description}</div>}</td>
                   <td className="p-3 text-end font-mono">{r.schedulingGroups}</td><td className="p-3 text-end font-mono">{r.queues}</td>
-                  <td className="p-3 text-end font-mono">{r.agents.toLocaleString()}</td><td className="p-3 text-end font-mono">{r.supervisors.toLocaleString()}</td>
+                  <td className="p-3 text-end font-mono">{r.agents.toLocaleString(loc())}</td><td className="p-3 text-end font-mono">{r.supervisors.toLocaleString(loc())}</td>
                   <td className="p-3 text-[12px] text-[#525252] whitespace-nowrap">{when(r.updatedAt)}</td>
                 </tr>
               ))}
@@ -89,7 +90,7 @@ export const OrgGroupsPanel: React.FC = () => {
 // ---------------------------------------------------------------- one group
 
 const Tile: React.FC<{ label: string; value: number }> = ({ label, value }) => (
-  <div className="p-3 bg-[#FAFAF8] rounded-lg border border-[#E5E5E0]"><div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">{label}</div><div className="text-[22px] font-bold font-mono tabular-nums text-[#171717] mt-0.5">{value.toLocaleString()}</div></div>
+  <div className="p-3 bg-[#FAFAF8] rounded-lg border border-[#E5E5E0]"><div className="text-[11px] font-semibold text-[#6B6B6B] uppercase tracking-wider">{label}</div><div className="text-[22px] font-bold font-mono tabular-nums text-[#171717] mt-0.5">{value.toLocaleString(loc())}</div></div>
 );
 
 const OrgGroupDetail: React.FC<{ id: string; canWrite: boolean; tick: number; onBack: () => void; onEdit: () => void; onDeleted: (name: string) => void }> = ({ id, canWrite, tick, onBack, onEdit, onDeleted }) => {
@@ -121,7 +122,7 @@ const OrgGroupDetail: React.FC<{ id: string; canWrite: boolean; tick: number; on
               ))}
             </div>
             {tab === 'groups' && (g.schedulingGroups.length === 0 ? <Empty title={tx("a.OrgGroupsPanel.noSchedulingGroups")}>{tx("a.OrgGroupsPanel.thisGroupOnlyHasThe")}</Empty> : (
-              <Table head={['Scheduling group', 'Queues', 'People']} right={[1, 2]}>{g.schedulingGroups.map((w) => <tr key={w.id}><td className="p-3 font-medium">{w.name}{w.status === 'INACTIVE' && <span className="ms-2"><Pill>{tx("a.OrgGroupsPanel.switchedOff")}</Pill></span>}</td><td className="p-3 text-end font-mono">{w.queues}</td><td className="p-3 text-end font-mono">{w.people.toLocaleString()}</td></tr>)}</Table>
+              <Table head={['Scheduling group', 'Queues', 'People']} right={[1, 2]}>{g.schedulingGroups.map((w) => <tr key={w.id}><td className="p-3 font-medium">{w.name}{w.status === 'INACTIVE' && <span className="ms-2"><Pill>{tx("a.OrgGroupsPanel.switchedOff")}</Pill></span>}</td><td className="p-3 text-end font-mono">{w.queues}</td><td className="p-3 text-end font-mono">{w.people.toLocaleString(loc())}</td></tr>)}</Table>
             ))}
             {tab === 'queues' && (g.queueList.length === 0 ? <Empty title={tx("a.OrgGroupsPanel.noQueues")}>{tx("a.OrgGroupsPanel.queuesComeFromTheScheduling")}</Empty> : (
               <Table head={['Queue', 'Channel', 'Scheduling group']}>{g.queueList.map((x) => <tr key={x.id}><td className="p-3 font-medium">{x.name}</td><td className="p-3">{CHANNEL[x.channel] ?? x.channel}</td><td className="p-3 text-[#525252]">{x.groupName}</td></tr>)}</Table>
@@ -154,7 +155,7 @@ const OrgGroupPeople: React.FC<{ id: string }> = ({ id }) => {
         {(d) => d.items.length === 0 ? <Empty title={tx("a.OrgGroupsPanel.nobodyHere")}>{tx("a.OrgGroupsPanel.addSchedulingGroupsOrPeople")}</Empty> : (
           <>
             <Table head={['Person', 'Role', 'Team', 'How they are in it']}>{d.items.map((p) => <tr key={p.id}><td className="p-3"><div className="font-medium">{p.name}</div><div className="text-[11px] font-mono text-[#6B6B6B]">{p.employeeNumber}</div></td><td className="p-3">{p.role}</td><td className="p-3 text-[#525252]">{p.teamName ?? tx("a.OrgGroupsPanel.noTeam")}</td><td className="p-3 text-[12px] text-[#6B6B6B]">{p.named ? tx("a.OrgGroupsPanel.addedByName") : tx("a.OrgGroupsPanel.throughASchedulingGroup")}</td></tr>)}</Table>
-            <div className="flex items-center justify-between text-[12px] text-[#6B6B6B]"><span>{offset + 1}–{Math.min(offset + limit, d.total)} of {d.total.toLocaleString()}</span>
+            <div className="flex items-center justify-between text-[12px] text-[#6B6B6B]"><span>{offset + 1}–{Math.min(offset + limit, d.total)} of {d.total.toLocaleString(loc())}</span>
               <div className="flex gap-1"><Btn disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))} aria-label={tx("a.OrgGroupsPanel.previousPage")}><ChevronLeft className="w-3.5 h-3.5" /></Btn><Btn disabled={offset + limit >= d.total} onClick={() => setOffset(offset + limit)} aria-label={tx("a.OrgGroupsPanel.nextPage")}><ChevronRight className="w-3.5 h-3.5" /></Btn></div></div>
           </>
         )}

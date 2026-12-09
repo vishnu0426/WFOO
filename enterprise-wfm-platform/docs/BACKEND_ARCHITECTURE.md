@@ -107,6 +107,7 @@ POST /data/imports/:id/rollback
 GET  /data/quality                (issues) ;  GET /data/coverage
 POST /data/ingest                 (live interval feed)   NATS: wfm.<tenant>.ingest.interval
 ```
+Live feed body: `{ "timeZone"?: "UTC", "rows": [{ queue, day, time, volume, ahtSec?, abandoned? }] }`. `volume` is the total for that 15 minutes and replaces what was there. Without `timeZone` (or an offset on `time`, such as `09:15+05:30`) days and times are read in the organisation's time zone. A missing `abandoned` means "not sent" and is not counted as 0.
 
 ## 5. gRPC contract (`backend/proto/wfm.proto`)
 

@@ -9,6 +9,7 @@ import { CHART, LineChart } from '../forecasting/charts';
 import { Banner, Btn, Busy, Card, Field, Kpi, KpiRow, Pill, Select } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Sim = {
   from: string; to: string; target: number; answerSec: number; replications: number; wallSec: number; notes: string[];
   overall: { serviceLevel: number; serviceLevelCi?: [number, number]; replicationsRequested?: number; abandon: number; occupancy: number; offered: number; chanceOfMeetingTarget: number };
@@ -120,7 +121,7 @@ export const StressTest: React.FC<{ version: ScheduleVersion }> = ({ version }) 
               {sim.days.map((d) => (
                 <tr key={d.day} className={`border-t border-[#E5E5E0] cursor-pointer ${view === d.day ? 'bg-[#FAFAF8]' : ''}`} onClick={() => setView(d.day)}>
                   <td className="py-1.5 font-medium">{dayName(d.day)}</td><td className="tabular-nums">{pct(d.serviceLevel)}</td><td className="tabular-nums text-[#6B6B6B]">{pct(d.badDayServiceLevel)}</td>
-                  <td className="tabular-nums">{pct(d.abandon, 1)}</td><td className="tabular-nums">{pct(d.occupancy)}</td><td className="tabular-nums">{d.offered.toLocaleString()}</td>
+                  <td className="tabular-nums">{pct(d.abandon, 1)}</td><td className="tabular-nums">{pct(d.occupancy)}</td><td className="tabular-nums">{d.offered.toLocaleString(loc())}</td>
                   <td><Pill tone={d.meetsTarget ? 'good' : 'bad'}>{d.meetsTarget ? tx("a.StressTest.meetsTarget") : tx("a.StressTest.short")}</Pill></td>
                 </tr>
               ))}

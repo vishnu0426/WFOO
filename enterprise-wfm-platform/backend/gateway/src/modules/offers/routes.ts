@@ -241,7 +241,10 @@ offersAdmin.get('/', requires('schedule:read'), async (req, res) => {
 /** From the forecast: stretches of a day where more people are scheduled than needed (offer time off) or fewer (offer overtime). */
 offersAdmin.get('/suggestions', requires('schedule:read'), async (req, res) => {
   const p = me(req), q = parse(z.object({ groupId: uuid, day: z.string().regex(isoDay) }), req.query);
-  const { live } = await liveForDay(p.tenantId, q.groupId, q.day);
+  let got: { v: any; live: Live };
+  // no published schedule on that day is an ordinary state, not a failed request: say so and return no suggestions
+  try { got = await liveForDay(p.tenantId, q.groupId, q.day); } catch (e) { if (e instanceof HttpError && e.status === 400) return void res.json({ day: q.day, ready: false, reason: e.message, reforecastApplied: false, vto: [], overtime: [] }); throw e; }
+  const { live } = got;
   const i = live.days.indexOf(q.day);
   // for today, act on the live reforecast (what is actually arriving) rather than the stale plain forecast
   const reforecast = await liveReforecast(p.tenantId, q.groupId, q.day);

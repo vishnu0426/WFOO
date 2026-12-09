@@ -10,11 +10,12 @@ import { useApi } from '../forecasting/hooks';
 import { Btn, Card, Empty, Kpi, Pill, Select, Table } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Revision = { n: number; at: string; actorName: string; actorRole: string; kind: 'GENERATE' | 'EDIT' | 'PUBLISH'; summary: string; reason: string | null; coverage: number | null; underSlots: number | null; overtimeHours: number | null; paidHours: number | null; shifts: number | null; people: number | null; violations: number | null };
 type Replay = { version: ScheduleVersion; revisions: Revision[] };
 
 const KIND: Record<Revision['kind'], { label: string; tone: 'info' | 'warn' | 'good' }> = { GENERATE: { label: 'Generated', tone: 'info' }, EDIT: { label: 'Manual edit', tone: 'warn' }, PUBLISH: { label: 'Published', tone: 'good' } };
-const when = (s: string) => new Date(s).toLocaleString();
+const when = (s: string) => new Date(s).toLocaleString(loc());
 const signed = (v: number, d = 1) => (v > 0 ? '+' : '') + dec(v, d);
 
 export const ReplayPanel: React.FC<{ versions: ScheduleVersion[]; version: ScheduleVersion | null; select: (id: string) => void; go: (sub: string) => void }> = ({ versions, version, select, go }) => {

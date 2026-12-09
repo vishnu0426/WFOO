@@ -58,7 +58,7 @@ export const DateRangeField: React.FC<{
       </button>
       {open && box && createPortal(
         <div ref={panel} role="dialog" aria-label={ariaLabel} style={{ position: 'fixed', left: box.left, zIndex: 2000, ...(box.up ? { bottom: window.innerHeight - box.top + 4 } : { top: box.top + 4 }) }}
-          className="rounded-lg border border-[#E5E5E0] bg-white p-4 shadow-xl">
+          className="text-larger rounded-lg border border-[#E5E5E0] bg-white p-4 shadow-xl">
           <div className="flex gap-6">
             {months.map((ym, mi) => (
               <div key={ym} className="w-[266px]">

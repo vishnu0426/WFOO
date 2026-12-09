@@ -10,6 +10,7 @@ import { ruleLine, scopeText } from './complianceText';
 import type { Assignment, Pack } from './CompliancePanel';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Place = { id: string; name: string };
 export interface DrawerPlaces { regions: Place[]; sites: Place[]; groups: Place[]; teams: Place[] }
 const KINDS = [['TENANT', 'The whole organisation'], ['REGION', 'A region'], ['SITE', 'A site'], ['GROUP', 'A WFM group'], ['TEAM', 'A team']] as const;
@@ -102,7 +103,7 @@ export const PackDrawer: React.FC<{
             </div>
             {ready && (
               <p className="text-[12px] text-[#525252]" role="status">
-                {people === null ? tr("a.PackDrawer.countingThePeopleThisTouches") : <>{tr("a.PackDrawer.itWouldApplyTo")}{' '}<span className="font-semibold">{people.toLocaleString('en-US')} {people === 1 ? 'person' : 'people'}</span>{' '}{tr("a.PackDrawer.in", { placeName })}</>}
+                {people === null ? tr("a.PackDrawer.countingThePeopleThisTouches") : <>{tr("a.PackDrawer.itWouldApplyTo")}{' '}<span className="font-semibold">{people.toLocaleString(loc('en-US'))} {people === 1 ? 'person' : 'people'}</span>{' '}{tr("a.PackDrawer.in", { placeName })}</>}
                 {' '}{already ? tr("a.PackDrawer.theyAlreadyFollowThisPack") : today ? <>{tr("a.PackDrawer.itReplaces")}{' '}<span className="font-semibold">{packs.find((p) => p.id === today.packId)?.name ?? today.packName}</span> there.</> : tr("a.PackDrawer.thereIsNoPackSet")}
                 {kind === 'TENANT' ? tr("a.PackDrawer.anythingSetForARegion") : ''}
               </p>)}

@@ -98,3 +98,34 @@ export function shortByDay(days: string[], required: number[], staffed: number[]
 }
 
 export const slotTime = (s: number) => `${String(Math.floor(s / 4)).padStart(2, '0')}:${String((s % 4) * 15).padStart(2, '0')}`;
+
+// ---------------------------------------------------------------- follow-up questions
+
+/** What the last answered question was about. The browser sends it back with the next one; nothing is kept on the server. */
+export interface Previous { intent: Intent; when: When | null }
+
+/** The answers that change with the dates asked about. The others are one figure for now, so "and next week?" after them has to say so. */
+export const BY_DATE: ReadonlySet<Intent> = new Set<Intent>(['WHO_OFF', 'NEED', 'SHORT_DAYS', 'LEAVE_ROOM']);
+
+const TIME_NAMES = ['today', 'tomorrow', 'yesterday', 'this', 'next', 'last', 'week', 'weeks', 'month', 'months', 'day', 'days', ...MONTHS, ...MONTHS.map((m) => m.slice(0, 3)), ...DAYS, ...DAYS.map((d) => d.slice(0, 3))];
+const TIME_WORDS = new RegExp('\\b(' + TIME_NAMES.join('|') + ')\\b', 'g');
+const FILLER = /\b(and|or|also|then|so|what|how|about|for|in|on|the|of|same|again|from|to)\b/g;
+
+/** True when the message says nothing but a time: "and next week?", "what about Friday", "in the next 14 days". */
+export function onlyATime(text: string): boolean {
+  const rest = text.toLowerCase().replace(/\d{4}-\d{2}-\d{2}|\d{1,3}|[?.,!'’]/g, ' ').replace(TIME_WORDS, ' ').replace(FILLER, ' ');
+  return rest.trim() === '';
+}
+
+/**
+ * Reads a question with the one before it in mind. A message that is only a time keeps the earlier topic and takes the new time. A message that starts "and ..." or "what about ..." and names
+ * a topic but no time keeps the earlier time. Everything else is read on its own, so an unrelated sentence that happens to hold "tomorrow" is not taken for a follow-up.
+ */
+export function readFollowUp(text: string, today: string, weekStart = 0, previous?: Previous | null): Reading & { followUp: boolean } {
+  const read = readQuestion(text, today, weekStart);
+  const alone = { ...read, followUp: false };
+  if (!previous || previous.intent === 'HELP') return alone;
+  if (read.intent === 'HELP') return read.when && onlyATime(text) ? { intent: previous.intent, when: read.when, matched: [], followUp: true } : alone;
+  const continues = /^\s*(and|what about|how about)\b/i.test(text);
+  return continues && !read.when && previous.when ? { ...read, when: previous.when, followUp: true } : alone;
+}

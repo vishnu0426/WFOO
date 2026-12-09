@@ -19,6 +19,7 @@ import {
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend
 } from 'recharts';
+import { loc } from '../../i18n/locale';
 
 interface PlatformAdmin {
   id: string;
@@ -1279,7 +1280,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <Clock className="w-3.5 h-3.5 text-[#4F6F8F]" />
                 </div>
                 <div className="text-[22px] font-bold tabular-nums font-mono text-[#171717] mt-1">
-                  {analyticsData?.platform.totalShifts?.toLocaleString() ?? 0}
+                  {analyticsData?.platform.totalShifts?.toLocaleString(loc()) ?? 0}
                 </div>
                 <div className="text-[11px] text-[#737373] mt-0.5">
                   {analyticsData?.platform.totalSchedules ?? 0} versions ({analyticsData?.platform.totalPublishedSchedules ?? 0} published)
@@ -1292,7 +1293,7 @@ export const PlatformAdminPortal: React.FC = () => {
                   <HardDrive className="w-3.5 h-3.5 text-[#7A62A8]" />
                 </div>
                 <div className="text-[22px] font-bold tabular-nums font-mono text-[#171717] mt-1">
-                  {analyticsData?.platform.totalIntervals?.toLocaleString() ?? 0}
+                  {analyticsData?.platform.totalIntervals?.toLocaleString(loc()) ?? 0}
                 </div>
                 <div className="text-[11px] text-[#737373] mt-0.5">
                   15-min intervals | {analyticsData?.platform.totalForecasts ?? 0} models
@@ -1944,7 +1945,7 @@ export const PlatformAdminPortal: React.FC = () => {
                           </td>
                           <td className="p-3 text-[#171717] font-mono">{uCount}</td>
                           <td className="p-3 text-[#737373]">
-                            {org.createdAt || org.created_at ? new Date(org.createdAt || org.created_at!).toLocaleDateString() : '-'}
+                            {org.createdAt || org.created_at ? new Date(org.createdAt || org.created_at!).toLocaleDateString(loc()) : '-'}
                           </td>
                           <td className="p-3 text-end">
                             <div className="inline-flex items-center gap-1.5">
@@ -2122,7 +2123,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <div key={idx} className="p-3 rounded-lg border border-[#E5E5E0] bg-[#FAFAF8] space-y-1.5">
                       <div className="text-[11px] font-semibold text-[#737373] truncate">{item.name}</div>
                       <div className="text-[18px] font-bold tabular-nums font-mono text-[#171717]">
-                        {item.records.toLocaleString()}
+                        {item.records.toLocaleString(loc())}
                       </div>
                       <div className="w-full bg-[#E5E5E0] h-1.5 rounded-full overflow-hidden">
                         <div className="bg-brand h-full rounded-full" style={{ width: `${Math.max(pct, 2)}%` }} />
@@ -2242,7 +2243,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             </td>
 
                             <td className="py-3 px-3 font-mono text-[12px] text-[#171717]">
-                              {t.intervalCount.toLocaleString()}
+                              {t.intervalCount.toLocaleString(loc())}
                             </td>
 
                             <td className="py-3 px-3 text-[12px] text-[#737373]">
@@ -2434,7 +2435,7 @@ export const PlatformAdminPortal: React.FC = () => {
                               </span>
                             </td>
                             <td className="p-3 text-[#737373] text-[11px] whitespace-nowrap">
-                              {createdAt ? new Date(createdAt).toLocaleString() : 'N/A'}
+                              {createdAt ? new Date(createdAt).toLocaleString(loc()) : 'N/A'}
                             </td>
                             <td className="p-3">
                               {status === 'ACTIVE' ? (
@@ -2453,7 +2454,7 @@ export const PlatformAdminPortal: React.FC = () => {
                                 </span>
                               )}
                               <div className="text-[10px] text-[#737373] mt-0.5">
-                                Expires {expiresAt ? new Date(expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'N/A'}
+                                Expires {expiresAt ? new Date(expiresAt).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : 'N/A'}
                               </div>
                             </td>
                           </tr>
@@ -2585,7 +2586,7 @@ export const PlatformAdminPortal: React.FC = () => {
                             <td className="p-3 text-[#737373] font-mono text-[11px] whitespace-nowrap">
                               <div className="flex items-center gap-1.5">
                                 <Clock className="w-3 h-3 text-[#737373]" />
-                                <span>{new Date(log.at).toLocaleString()}</span>
+                                <span>{new Date(log.at).toLocaleString(loc())}</span>
                               </div>
                             </td>
 
@@ -2824,7 +2825,7 @@ export const PlatformAdminPortal: React.FC = () => {
                           </td>
 
                           <td className="py-3 px-4 text-[#737373] whitespace-nowrap">
-                            <div>{lic.endDate ? new Date(lic.endDate).toLocaleDateString() : 'N/A'}</div>
+                            <div>{lic.endDate ? new Date(lic.endDate).toLocaleDateString(loc()) : 'N/A'}</div>
                             <div className="text-[10px]">{lic.gracePeriodDays}d grace period</div>
                           </td>
 
@@ -3063,7 +3064,7 @@ export const PlatformAdminPortal: React.FC = () => {
                     <div><strong>License Key:</strong> {createdLicenseSummary.license.license_key}</div>
                     <div><strong>Plan Tier:</strong> {createdLicenseSummary.license.plan_tier}</div>
                     <div><strong>Capacity Quota:</strong> {createdLicenseSummary.license.max_employees} Employees | {createdLicenseSummary.license.max_users} Users | {createdLicenseSummary.license.max_sites} Sites</div>
-                    <div><strong>Valid Until:</strong> {new Date(createdLicenseSummary.license.end_date).toLocaleDateString()}</div>
+                    <div><strong>Valid Until:</strong> {new Date(createdLicenseSummary.license.end_date).toLocaleDateString(loc())}</div>
                   </div>
                   <button
                     type="button"

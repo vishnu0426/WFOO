@@ -6,6 +6,7 @@ import { TimeOff as TimeOffDto, TimeOffBalance, TimeOffCheck, TimeOffRules, Time
 import { useLoad, Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Textarea, todayIso } from '../ui';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 const TYPES: TimeOffType[] = ['VACATION', 'SICK', 'PERSONAL', 'HOLIDAY', 'TRAINING', 'LEAVE', 'OTHER'];
 const STATUS_TONE: Record<string, 'good' | 'bad' | 'warn' | 'neutral'> = { APPROVED: 'good', REJECTED: 'bad', CANCELLED: 'neutral', PENDING: 'warn', REQUESTED: 'warn' };
 const STATUS_TEXT: Record<string, string> = { APPROVED: 'Approved', REJECTED: 'Declined', CANCELLED: 'Cancelled', PENDING: 'Pending', REQUESTED: 'Pending' };
@@ -13,7 +14,7 @@ const FILTERS = [['ALL', 'All'], ['PENDING', 'Pending'], ['APPROVED', 'Approved'
 type Filter = typeof FILTERS[number][0];
 
 const nice = (t: string) => { const s = t.replace(/_/g, ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
-const fmt = (iso: string, year = true) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}) });
+const fmt = (iso: string, year = true) => new Date(`${iso}T00:00:00`).toLocaleDateString(loc('en-GB'), { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}) });
 const range = (a: string, b: string) => (a === b ? fmt(a) : `${fmt(a, false)} – ${fmt(b)}`);
 const isWaiting = (s: string) => s === 'PENDING' || s === 'REQUESTED';
 const matches = (f: Filter, s: string) => f === 'ALL' || (f === 'PENDING' ? isWaiting(s) : f === 'APPROVED' ? s === 'APPROVED' : s === 'REJECTED' || s === 'CANCELLED');
@@ -40,7 +41,7 @@ const BalanceCard: React.FC<{ b: TimeOffBalance; pending: number }> = ({ b, pend
   );
 };
 
-export const TimeOff: React.FC<{ initialDate?: string; onConsumed?: () => void }> = ({ initialDate, onConsumed }) => {
+export const TimeOff: React.FC<{ initialDate?: string; initialSick?: boolean; onConsumed?: () => void }> = ({ initialDate, initialSick, onConsumed }) => {
   const { data, error, loading, reload } = useLoad<{ requests: TimeOffDto[]; balances: TimeOffBalance[]; rules: TimeOffRules; today: string }>('/me/time-off');
   const [form, setForm] = useState(false);
   const [type, setType] = useState<TimeOffType>('VACATION');
@@ -55,7 +56,7 @@ export const TimeOff: React.FC<{ initialDate?: string; onConsumed?: () => void }
 
   useEffect(() => {
     if (!initialDate) return;
-    setForm(true); setStart(initialDate); setEnd(initialDate);
+    setForm(true); setStart(initialDate); setEnd(initialDate); if (initialSick) setType('SICK');
     onConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDate]);
@@ -157,7 +158,6 @@ export const TimeOff: React.FC<{ initialDate?: string; onConsumed?: () => void }
           {data.requests.length === 0 ? (
             <div className="py-6 text-center space-y-3">
               <Empty title={tr("p.TimeOff.noRequestsYet")}>{tr("p.TimeOff.planSomeTimeOffAnd")}</Empty>
-              {!form && <Btn variant="primary" onClick={() => setForm(true)}>{tr("p.TimeOff.requestTimeOff")}</Btn>}
             </div>
           ) : shown.length === 0 ? <div className="text-[13px] text-[#6B6B6B]">{tr("p.TimeOff.nothingMatchesThisFilter")}</div> : (
             <div className="space-y-4">
@@ -169,7 +169,7 @@ export const TimeOff: React.FC<{ initialDate?: string; onConsumed?: () => void }
       </div>
 
       {toCancel && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => !busy && setToCancel(null)}>
+        <div className="fixed inset-0 z-50 !m-0 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => !busy && setToCancel(null)}>
           <div className="bg-white rounded-lg shadow-lg max-w-sm w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="text-[15px] font-semibold text-[#171717]">{tr("p.TimeOff.cancelThisRequest")}</div>
             <div className="text-[13px] text-[#525252]">{nice(toCancel.type)}, {range(toCancel.startDate, toCancel.endDate)} ({toCancel.days} {toCancel.days === 1 ? 'day' : 'days'}).{toCancel.status === 'APPROVED' ? tr("p.TimeOff.itIsApprovedSoYour") : ''}</div>

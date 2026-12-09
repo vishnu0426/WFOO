@@ -12,7 +12,8 @@ import { Banner, Btn } from '../forecasting/ui';
 import { Confirm } from '../configuration/groups/shared';
 
 import { t as tr } from '../../i18n';
-const n = (v: number) => v.toLocaleString('en-US');
+import { loc } from '../../i18n/locale';
+const n = (v: number) => v.toLocaleString(loc('en-US'));
 const people = (v: number) => `${n(v)} ${v === 1 ? 'person' : 'people'}`;
 
 type Setup = {

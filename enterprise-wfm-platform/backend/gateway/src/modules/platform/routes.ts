@@ -14,11 +14,15 @@ import { HttpError, bad, conflict, notFound, parse } from '../../http.ts';
 import { ensureRolePermissions } from '../../bootstrap.ts';
 import { adminFromMfaToken, authenticatePlatform, signMfaToken, signPlatformToken } from './auth.ts';
 import { getPlatformUrls, getSecuritySetting, sendPlatformEmail, settingsRouter } from './settings.ts';
-import { findRecoveryCode, mfaFailed, mfaLocked, mfaPassed, newRecoveryCodes, newSecret, otpauthUri, verifyTotp } from './mfa.ts';
+import { releaseAdminRouter } from '../releases.ts';
+import { emailLogRouter } from './emailLog.ts';
+import { findRecoveryCode, newRecoveryCodes, newSecret, otpauthUri, verifyTotp } from './mfa.ts';
+import { TOO_MANY_CODES, mfaAttempt, mfaPassed } from '../mfaStore.ts';
 import { decrypt, encrypt } from '../../secrets.ts';
 import { cleanWeekend } from '../payWeek.ts';
 import { BUILT_INS } from '../compliance/rules.ts';
-import { addMonths, ALL_MODULES, applyPlanToLicence, forget as forgetTenant, getPlan, plansRouter, resolveTerms, usageOf, whyNotFit, type Terms, type PlanRow } from './plans.ts';
+import { addMonths, ALL_MODULES, forget as forgetTenant, getPlan, plansRouter, resolveTerms, usageOf, whyNotFit, type Terms, type PlanRow } from './plans.ts';
+import { addExtra, approvePlanChange, planMove, recordHistory, recordTypedExtras, snapshot } from './licenceChanges.ts';
 import { hasCountry, publicHolidays } from '../holidays.ts';
 
 export const platform = Router();
@@ -335,7 +339,7 @@ platform.post('/auth/login/mfa', async (req, res) => {
   const userAgent = (req.headers['user-agent'] as string) || 'Unknown';
   const [a] = await raw<any>('SELECT id, email, status, totp_secret_enc, recovery_codes FROM wfm.platform_admins WHERE id = $1 AND totp_enabled', [adminId]);
   if (!a || a.status !== 'ACTIVE') throw bad('That code is not correct.');
-  if (mfaLocked(adminId)) throw bad('Too many wrong codes. Wait 10 minutes and try again.');
+  if (!(await mfaAttempt(adminId))) throw bad(TOO_MANY_CODES);
   const hashes: string[] = a.recoveryCodes ?? a.recovery_codes ?? [];
   let method = '';
   if (verifyTotp(decrypt(a.totpSecretEnc ?? a.totp_secret_enc), b.code)) method = 'authenticator app';
@@ -348,11 +352,10 @@ platform.post('/auth/login/mfa', async (req, res) => {
     }
   }
   if (!method) {
-    mfaFailed(adminId);
     await logPlatformAudit({ adminId, adminEmail: a.email, action: 'SIGN_IN_FAILED', targetEntityType: 'PLATFORM_SESSION', ipAddress: ip, userAgent, details: { reason: 'Wrong two-factor code' }, status: 'FAILURE' });
     throw bad('That code is not correct.');
   }
-  mfaPassed(adminId);
+  await mfaPassed(adminId);
   await completeSignIn(req, res, a, method);
 });
 
@@ -371,6 +374,8 @@ platform.use(async (req, _res, next) => {
   } catch (e) { next(e); }
 });
 platform.use('/settings', settingsRouter(logPlatformAudit, getClientIp));
+platform.use('/releases', releaseAdminRouter(logPlatformAudit, getClientIp));   // release notes
+platform.use('/email-log', emailLogRouter());                                  // who the platform's mail server sent to
 platform.use('/', plansRouter(logPlatformAudit, getClientIp));       // plan catalogue and country templates
 
 platform.post('/auth/logout', async (req, res) => {
@@ -459,16 +464,15 @@ platform.post('/auth/change-password', async (req, res) => {
 // ---- two-factor sign-in (authenticator app)
 async function secondFactorOk(adminId: string, code: string, consume = false): Promise<boolean> {
   const [a] = await raw<any>('SELECT totp_secret_enc, recovery_codes FROM wfm.platform_admins WHERE id = $1 AND totp_enabled', [adminId]);
-  if (!a || mfaLocked(adminId)) return false;
-  if (verifyTotp(decrypt(a.totpSecretEnc ?? a.totp_secret_enc), code)) { mfaPassed(adminId); return true; }
+  if (!a || !(await mfaAttempt(adminId))) return false;
+  if (verifyTotp(decrypt(a.totpSecretEnc ?? a.totp_secret_enc), code)) { await mfaPassed(adminId); return true; }
   const hashes: string[] = a.recoveryCodes ?? a.recovery_codes ?? [];
   const idx = findRecoveryCode(hashes, code);
   if (idx >= 0) {
     if (consume) { hashes.splice(idx, 1); await raw('UPDATE wfm.platform_admins SET recovery_codes = $2::jsonb WHERE id = $1', [adminId, JSON.stringify(hashes)]); }
-    mfaPassed(adminId);
+    await mfaPassed(adminId);
     return true;
   }
-  mfaFailed(adminId);
   return false;
 }
 const passwordOk = async (adminId: string, password: string) => {
@@ -492,8 +496,9 @@ platform.post('/auth/mfa/enable', async (req, res) => {
   const [a] = await raw<any>('SELECT totp_secret_enc, totp_enabled FROM wfm.platform_admins WHERE id = $1', [req.platformAdmin!.id]);
   const enc = a?.totpSecretEnc ?? a?.totp_secret_enc;
   if (!enc || (a.totpEnabled ?? a.totp_enabled)) throw bad('Start the setup again to get a new key.');
-  if (mfaLocked(req.platformAdmin!.id) || !verifyTotp(decrypt(enc), b.code)) { mfaFailed(req.platformAdmin!.id); throw bad('That code is not correct. Check the time on your phone and try the next code.'); }
-  mfaPassed(req.platformAdmin!.id);
+  if (!(await mfaAttempt(req.platformAdmin!.id))) throw bad(TOO_MANY_CODES);
+  if (!verifyTotp(decrypt(enc), b.code)) throw bad('That code is not correct. Check the time on your phone and try the next code.');
+  await mfaPassed(req.platformAdmin!.id);
   const codes = newRecoveryCodes();
   await raw('UPDATE wfm.platform_admins SET totp_enabled = true, totp_enabled_at = now(), recovery_codes = $2::jsonb WHERE id = $1', [req.platformAdmin!.id, JSON.stringify(codes.hashes)]);
   await mfaAudit(req, 'MFA_ENABLED');
@@ -819,6 +824,7 @@ async function createInvite(
   let email: { sent: boolean; error?: string } | null = null;
   if (u.email) {
     const r = await sendPlatformEmail(
+      { kind: 'INVITATION', organizationId: u.tenantId },
       u.email,
       `Your Enterprise WFM account for ${u.tenantName}`,
       `Hello ${u.name},\n\nAn Enterprise WFM account has been created for you as administrator of ${u.tenantName}.\n\nSet your password here (the link works once and expires in ${INVITE_DAYS} days):\n${link}\n\nYour sign-in name is: ${u.username}\nOrganisation code: ${u.tenantCode}\n\nIf you were not expecting this message, you can ignore it.`
@@ -928,6 +934,8 @@ platform.post('/organizations', async (req, res) => {
         [lic.id, t.id, m, L.modules.includes(m)]
       );
     }
+    await recordTypedExtras(lic.id, { maxEmployees: L.maxEmployees, maxUsers: L.maxUsers, maxSites: L.maxSites, maxWorkspaces: L.maxWorkspaces, modules: L.modules });
+    await recordHistory(lic.id, null, 'LICENCE_ISSUED', { kind: 'PROVIDER', name: req.platformAdmin?.email ?? '' });
   }
 
   let initialAdmin: any = null;
@@ -1244,11 +1252,13 @@ platform.post('/organizations/:id/admin/:userId/invite', async (req, res) => {
   const orgId = parse(uuid, req.params.id);
   const userId = parse(uuid, req.params.userId);
   const [row] = await raw<any>(
-    `SELECT u.id, u.username, u.display_name, u.email, t.name AS tenant_name, t.code AS tenant_code
+    `SELECT u.id, u.username, u.display_name, u.email, u.status, t.name AS tenant_name, t.code AS tenant_code
      FROM wfm.users u JOIN wfm.tenants t ON t.id = u.tenant_id WHERE u.id = $1 AND u.tenant_id = $2`,
     [userId, orgId]
   );
   if (!row) throw notFound('User');
+  // setting a password through the link also switches an account on, so an invitation must not go to one that was switched off
+  if (row.status !== 'ACTIVE') throw conflict('This account is switched off. Use Emergency Reset to switch it back on.');
   const invite = await createInvite({ tenantId: orgId, tenantName: row.tenantName ?? row.tenant_name, tenantCode: row.tenantCode ?? row.tenant_code, userId, username: row.username, email: row.email, name: row.displayName ?? row.display_name }, req.platformAdmin);
   await logPlatformAudit({
     adminId: req.platformAdmin!.id, adminEmail: req.platformAdmin!.email, action: 'SEND_INVITE', targetTenantId: orgId, targetTenantName: row.tenantName ?? row.tenant_name,
@@ -1307,6 +1317,21 @@ platform.post('/emergency-reset', async (req, res) => {
     ]
   );
 
+  const urls = await getPlatformUrls();
+  const code = user.tenantCode || user.tenant_code;
+  const resetUrl = `${urls.tenantApp}/reset-password?token=${rawToken}&org=${encodeURIComponent(code)}`;
+  // Only the link is emailed. A temporary password is never put in an email: the Super Admin passes it on another way.
+  let email: { sent: boolean; error?: string } | null = null;
+  if (b.method !== 'TEMPORARY_PASSWORD' && user.email) {
+    const r = await sendPlatformEmail(
+      { kind: 'PASSWORD_RESET', organizationId: user.tenantId || user.tenant_id },
+      user.email,
+      `Reset your AgnoWFM password for ${user.tenantName || user.tenant_name}`,
+      `Hello ${user.displayName || user.display_name || user.username},\n\nThe platform administrator has started a password reset for your account.\n\nChoose a new password here (the link works once and expires in 24 hours):\n${resetUrl}\n\nYour sign-in name is: ${user.username}\nOrganisation code: ${code}\n\nIf you did not ask for this, contact your platform administrator.`
+    );
+    email = { sent: r.ok, error: r.error };
+  }
+
   const ip = getClientIp(req);
   await logPlatformAudit({
     adminId: req.platformAdmin!.id,
@@ -1325,6 +1350,7 @@ platform.post('/emergency-reset', async (req, res) => {
       userEmail: user.email,
       mustChangePassword: true,
       expiresAt: expiresAt.toISOString(),
+      emailSent: email?.sent ?? false,
     },
     status: 'SUCCESS',
   });
@@ -1344,7 +1370,8 @@ platform.post('/emergency-reset', async (req, res) => {
     method: b.method,
     temporaryPassword: (b.method === 'TEMPORARY_PASSWORD' || b.method === 'BOTH') ? tempPassword : null,
     resetToken: rawToken,
-    resetUrl: `/reset-password?token=${rawToken}&org=${user.tenantCode || user.tenant_code}`,
+    resetUrl,
+    email,
     expiresAt: expiresAt.toISOString(),
     mustChangePassword: true,
   });
@@ -1503,11 +1530,12 @@ platform.post('/licenses', async (req, res) => {
   if (!(endDate > now)) throw bad('The licence must end in the future.');
 
   let lic: any;
+  const licenceBefore = existingLic ? await snapshot(existingLic.id) : null;
   if (existingLic) {
     [lic] = await raw<any>(
       `UPDATE wfm.licenses SET
          plan_tier = $2, status = 'ACTIVE', max_employees = $3, max_users = $4, max_sites = $5, max_workspaces = $6, grace_period_days = $7,
-         end_date = $8, custom_terms = $9, custom_reason = $10, is_trial = $11, term_months = $12, updated_at = now()
+         end_date = $8, custom_terms = $9, custom_reason = $10, is_trial = $11, term_months = $12, pending_plan = NULL, pending_from = NULL, updated_at = now()
        WHERE id = $1
        RETURNING *`,
       [existingLic.id, plan.code, terms.maxEmployees, terms.maxUsers, terms.maxSites, terms.maxWorkspaces, terms.gracePeriodDays, endDate, terms.customTerms, terms.customReason, isTrial, isTrial ? null : b.termMonths ?? null]
@@ -1533,6 +1561,8 @@ platform.post('/licenses', async (req, res) => {
       [lic.id, t.id, m, terms.modules.includes(m)]
     );
   }
+  await recordTypedExtras(lic.id, { maxEmployees: terms.maxEmployees, maxUsers: terms.maxUsers, maxSites: terms.maxSites, maxWorkspaces: terms.maxWorkspaces, modules: terms.modules });
+  await recordHistory(lic.id, licenceBefore, licenceBefore ? 'LICENCE_EDITED' : 'LICENCE_ISSUED', { kind: 'PROVIDER', name: req.platformAdmin?.email ?? '' }, terms.customReason);
 
   let adminSummary: any = null;
   if (b.adminUser && b.adminPassword) {
@@ -1647,8 +1677,11 @@ platform.patch('/licenses/:id', async (req, res) => {
     flags = { customTerms: t.customTerms, customReason: t.customReason };
   }
 
+  const licenceBefore = await snapshot(id);
   const [updated] = await raw<any>(
     `UPDATE wfm.licenses SET
+       pending_plan = CASE WHEN $2::text IS NOT NULL AND $2::text <> plan_tier THEN NULL ELSE pending_plan END,
+       pending_from = CASE WHEN $2::text IS NOT NULL AND $2::text <> plan_tier THEN NULL ELSE pending_from END,
        custom_terms = $10, custom_reason = $11,
        plan_tier = coalesce($2, plan_tier),
        status = coalesce($3, status),
@@ -1680,6 +1713,10 @@ platform.patch('/licenses/:id', async (req, res) => {
   await dropCache(tenantId, 'perms:*').catch(() => {});
   const redisKeys = await redis.keys(`wfm:${tenantId}:*`).catch(() => []);
   if (redisKeys.length) await redis.del(...redisKeys).catch(() => {});
+  const after = (await snapshot(id))!;
+  const changed = <K extends 'maxEmployees' | 'maxUsers' | 'maxSites' | 'maxWorkspaces'>(k: K) => (licenceBefore && after[k] !== licenceBefore[k] ? after[k] : undefined);
+  await recordTypedExtras(id, { maxEmployees: changed('maxEmployees'), maxUsers: changed('maxUsers'), maxSites: changed('maxSites'), maxWorkspaces: changed('maxWorkspaces'), modules: licenceBefore && after.modules.join() !== licenceBefore.modules.join() ? after.modules : undefined });
+  await recordHistory(id, licenceBefore, 'LICENCE_EDITED', { kind: 'PROVIDER', name: req.platformAdmin?.email ?? '' }, b.customReason ?? '');
 
   const ip = getClientIp(req);
   await logPlatformAudit({
@@ -1718,6 +1755,15 @@ platform.get('/capacity-requests', async (_req, res) => {
      JOIN wfm.users u ON u.id = r.requested_by_user_id
      ORDER BY r.created_at DESC`
   );
+  for (const r of rows) {
+    if (r.status !== 'PENDING' || r.resourceType !== 'PLAN') continue;
+    const [l] = await raw<any>('SELECT id FROM wfm.licenses WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 1', [r.tenantId]);
+    const plan = await getPlan(r.requestedPlan);
+    const licence = l ? await snapshot(l.id) : null;
+    if (!plan || !licence) continue;
+    const move = await planMove(licence, plan);
+    r.preview = { keeps: move.keptText, startsOn: move.from };
+  }
   res.json(rows);
 });
 
@@ -1734,15 +1780,18 @@ platform.post('/capacity-requests/:id/decide', async (req, res) => {
   if (!r) throw notFound('Capacity request');
   if (r.status !== 'PENDING') throw bad(`Request already decided (${r.status})`);
 
+  let scheduledFor: Date | null = null;
+  const actor = { kind: 'PROVIDER' as const, name: req.platformAdmin?.email ?? '' };
   if (b.action === 'APPROVE' && r.resourceType === 'PLAN') {
-    // a plan change: the customer's licence takes the plan's limits and modules (seats and dates stay)
+    // a plan change: the plan's limits and modules plus the customer's extras; one that takes something away waits for the end of the term
     const plan = await getPlan(r.requestedPlan ?? r.requested_plan);
     if (!plan || plan.status !== 'ACTIVE' || plan.isCustom) throw bad('That plan is no longer available. Reject the request, or change the plan on the licence yourself.');
     const [l] = await raw<any>('SELECT id, max_employees FROM wfm.licenses WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 1', [r.tenantId]);
     if (!l) throw notFound('Licence');
-    const problems = whyNotFit(plan, await usageOf(r.tenantId, l.maxEmployees ?? l.max_employees));
+    const move = await planMove((await snapshot(l.id))!, plan);
+    const problems = whyNotFit(move.effective, await usageOf(r.tenantId, l.maxEmployees ?? l.max_employees));
     if (problems.length) throw bad(`The customer no longer fits this plan. ${problems.join(' ')}`);
-    await applyPlanToLicence(l.id, r.tenantId, plan);
+    ({ scheduledFor } = await approvePlanChange(l.id, r.tenantId, plan, actor, (b.notes ?? '').trim()));
   }
 
   let granted = r.additionalNeeded as number;
@@ -1752,6 +1801,7 @@ platform.post('/capacity-requests/:id/decide', async (req, res) => {
     const column: Record<string, string> = { EMPLOYEES: 'max_employees', USERS: 'max_users', SITES: 'max_sites', WORKSPACES: 'max_workspaces' };
     const label: Record<string, string> = { EMPLOYEES: 'employee seats', USERS: 'user accounts', SITES: 'sites', WORKSPACES: 'workspaces' };
     let what = '';
+    const licenceBefore = await snapshot(lic.id);
     if (r.resourceType === 'MODULES') {
       const mods: string[] = r.requestedModules ?? r.requested_modules ?? [];
       if (!mods.length) throw bad('This request names no modules.');
@@ -1759,10 +1809,13 @@ platform.post('/capacity-requests/:id/decide', async (req, res) => {
         await raw(`INSERT INTO wfm.license_modules (license_id, tenant_id, module_code, enabled) VALUES ($1, $2, $3, true) ON CONFLICT (license_id, module_code) DO UPDATE SET enabled = true`, [lic.id, r.tenantId, m]);
       }
       granted = mods.length;
+      await addExtra(lic.id, { modules: mods });
       what = `Added ${mods.join(', ')}`;
     } else if (column[r.resourceType]) {
       granted = b.grant ?? r.additionalNeeded;
       await raw(`UPDATE wfm.licenses SET ${column[r.resourceType]} = ${column[r.resourceType]} + $2 WHERE id = $1`, [lic.id, granted]);
+      const key = ({ EMPLOYEES: 'maxEmployees', USERS: 'maxUsers', SITES: 'maxSites', WORKSPACES: 'maxWorkspaces' } as const)[r.resourceType as 'EMPLOYEES' | 'USERS' | 'SITES' | 'WORKSPACES'];
+      await addExtra(lic.id, { [key]: granted });
       what = `Added ${granted} ${label[r.resourceType]}`;
     } else {
       throw bad(`Requests of the kind ${r.resourceType} cannot be approved here.`);
@@ -1770,6 +1823,7 @@ platform.post('/capacity-requests/:id/decide', async (req, res) => {
     // anything beyond the plan is an exception: recorded as custom terms, so applying the plan to customers later does not take it away
     await raw(`UPDATE wfm.licenses SET custom_terms = true, custom_reason = CASE WHEN custom_reason = '' THEN $2 ELSE custom_reason || '; ' || $2 END, updated_at = now() WHERE id = $1`, [lic.id, `${what} (approved request)`]);
     await forgetTenant(r.tenantId);
+    await recordHistory(lic.id, licenceBefore, 'EXTRA_ADDED', actor, what);
   }
 
   const [updated] = await raw<any>(
@@ -1797,5 +1851,5 @@ platform.post('/capacity-requests/:id/decide', async (req, res) => {
     status: 'SUCCESS',
   });
 
-  res.json(updated);
+  res.json({ ...updated, scheduledFor });
 });

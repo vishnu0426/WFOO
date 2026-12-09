@@ -22,6 +22,7 @@ import { AppearanceTab } from './AppearanceTab';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 const ROLES = ['WFM_ADMIN', 'WFM_MANAGER', 'FORECAST_PLANNER', 'SCHEDULER', 'SUPERVISOR_RTA', 'ANALYST', 'AGENT'] as const;
 const ROLE_LABEL: Record<string, string> = {
   WFM_ADMIN: 'Administrator',
@@ -266,7 +267,7 @@ export const WorkspacesView: React.FC<WorkspacesViewProps> = ({ session, onSwitc
     },
     {
       headerName: tx("a.WorkspacesView.created"), field: 'createdAt', width: 130,
-      valueFormatter: (p) => (p.value ? new Date(p.value).toLocaleDateString() : '—'),
+      valueFormatter: (p) => (p.value ? new Date(p.value).toLocaleDateString(loc()) : '—'),
     },
     {
       headerName: tx("a.WorkspacesView.actions"), colId: 'actions', width: 250, pinned: 'right', sortable: false, filter: false,

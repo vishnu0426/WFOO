@@ -1,6 +1,7 @@
 /** Your own details (read only), preferred availability you can edit, and your account: password and sign out. */
 import React, { useState } from 'react';
 import { DisplaySettings } from '../DisplaySettings';
+import { TwoStepCard } from '../TwoStep';
 import { LanguagePicker } from '../LanguagePicker';
 import { api, ApiError } from '../api';
 import { AvailabilityKind, AvailabilityWindow, Profile as ProfileDto } from '../types';
@@ -156,6 +157,7 @@ export const Profile: React.FC<{ onSignOut: () => void }> = ({ onSignOut }) => {
           )}
         </Card>
 
+        <TwoStepCard />
         <Card title={tr("p.Profile.display")} sub={tr("p.Profile.howThePortalLooksOn")}><LanguagePicker /><DisplaySettings /></Card>
 
         <PasswordCard onSignOut={onSignOut} />

@@ -2,6 +2,7 @@
  * Rules behind the Pooling picker, with no React and no browser so they are tested on their own: which groups can be pooled on a day, searching them, quick choices (a whole site, a pair
  * that already shares people), how many can be picked, and the one-sentence answer.
  */
+import { loc } from '../i18n/locale';
 export interface Cand { id: string; name: string; siteId: string | null; siteName: string | null; queues: number; channels: string[]; people: number; ready: boolean; forecastName: string | null }
 export interface Pair { a: string; b: string; people: number }
 export const MAX_POOL = 8;
@@ -51,5 +52,5 @@ export function headline(r: PoolResult): string {
   const names = list(r.groups.map((g) => g.name));
   if (r.savingHours <= 0.05) return `Pooling ${names} gives no gain on this day: kept apart they already meet the target as well.`;
   const peak = Math.round(r.peakSeparate - r.peakPooled);
-  return `Pooling ${names} needs ${Math.round(r.savingHours).toLocaleString('en')} fewer agent hours on the day (−${Math.round(r.savingPercent)}%)${peak > 0 ? `, and ${peak} fewer ${peak === 1 ? 'agent' : 'agents'} at the busiest time` : ''}.`;
+  return `Pooling ${names} needs ${Math.round(r.savingHours).toLocaleString(loc('en'))} fewer agent hours on the day (−${Math.round(r.savingPercent)}%)${peak > 0 ? `, and ${peak} fewer ${peak === 1 ? 'agent' : 'agents'} at the busiest time` : ''}.`;
 }

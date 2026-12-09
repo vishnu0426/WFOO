@@ -22,11 +22,11 @@ export function describeSchedule(s: ScheduleDraft, tz?: string): string {
   const days = sorted ? (sorted.join() === '1,2,3,4,5' ? 'on weekdays' : sorted.join() === '6,7' ? 'on weekends' : `on ${sorted.map((d) => DAYS[d - 1]).join(', ')}`) : '';
   const n = s.scheduleMin ?? 0;
   const text = s.scheduleAt ? (days ? `At ${s.scheduleAt} ${days}` : `Every day at ${s.scheduleAt}`)
-    : [n < 60 ? `Every ${n} minutes` : n === 60 ? 'Every hour' : n === 1440 ? 'Once a day' : `Every ${n / 60} hours`, days].filter(Boolean).join(' ');
+    : [n === 1 ? 'Every minute' : n < 60 ? `Every ${n} minutes` : n === 60 ? 'Every hour' : n === 1440 ? 'Once a day' : `Every ${n / 60} hours`, days].filter(Boolean).join(' ');
   return tz ? `${text} (${tz})` : text;
 }
 
-export const ScheduleEditor: React.FC<{ value: ScheduleDraft; onChange: (v: ScheduleDraft) => void; disabled?: boolean; timezone?: string }> = ({ value, onChange, disabled, timezone }) => {
+export const ScheduleEditor: React.FC<{ value: ScheduleDraft; onChange: (v: ScheduleDraft) => void; disabled?: boolean; timezone?: string; /** allow repeating every minute or two */ fast?: boolean }> = ({ value, onChange, disabled, timezone, fast }) => {
   const mode = modeOf(value);
   const days = value.scheduleDays ?? [1, 2, 3, 4, 5, 6, 7];
   const setMode = (m: Mode) => {
@@ -52,7 +52,7 @@ export const ScheduleEditor: React.FC<{ value: ScheduleDraft; onChange: (v: Sche
         </Select>
         {mode === 'repeat' && (
           <Select className="!w-auto" disabled={disabled} value={value.scheduleMin ?? 15} onChange={(e) => onChange({ ...value, scheduleMin: Number(e.target.value) })}>
-            {REPEATS.map((n) => <option key={n} value={n}>{n < 60 ? `${n} minutes` : n === 60 ? tr("a.ScheduleEditor.1Hour") : `${n / 60} hours`}</option>)}
+            {(fast ? [1, 2, ...REPEATS] : REPEATS).map((n) => <option key={n} value={n}>{n === 1 ? '1 minute' : n < 60 ? `${n} minutes` : n === 60 ? tr("a.ScheduleEditor.1Hour") : `${n / 60} hours`}</option>)}
           </Select>
         )}
         {mode === 'daily' && (

@@ -16,6 +16,7 @@ import { dropCache, publish } from '../infra.ts';
 import { notify, usersOf } from '../notify.ts';
 import { approvalAudience, approverLevel, inScope, teamLimit, waitingFor } from './approvals.ts';
 import { whoAmI } from './selfService.ts';
+import { todayFor } from './workforceRoutes.ts';
 import { weekendDaysFor } from './payWeek.ts';
 import { weekendDatesIn, weekendRunsIn } from './weekendRule.ts';
 import { loadPolicy } from './policyRoutes.ts';
@@ -189,6 +190,7 @@ export async function decideOffRequest(tx: Tx, p: Principal, req: any, id: strin
         [cur.employeeId, cur.minDaysTogether, cur.minWeekendsMonth]);
     } else {
       const emp = await tx.one<any>('SELECT primary_group_id FROM employees WHERE tenant_id = :t AND id = $1', [cur.employeeId]);
+      if (cur.startDay < await todayFor(tx, emp ?? {})) throw conflict('These dates have already started, so they cannot be approved now. Decline the request.');
       const days = weekendDatesIn(cur.startDay, cur.endDay, await weekendDaysFor(tx, emp?.primaryGroupId ?? null));
       const n = days.length ? (await tx.one<{ n: number }>(`SELECT count(*)::int AS n FROM schedule_shifts s JOIN schedule_versions v ON v.id = s.version_id WHERE s.tenant_id = :t AND v.status = 'PUBLISHED' AND (v.publish_through IS NULL OR s.day <= v.publish_through) AND s.employee_id = $1 AND s.day = ANY($2::date[])`, [cur.employeeId, days]))!.n : 0;
       if (n) warnings.push(`${cur.employeeName} is already scheduled on ${n} of these weekend days in a published schedule. Take them off those shifts; the next schedule you generate leaves the weekends free.`);

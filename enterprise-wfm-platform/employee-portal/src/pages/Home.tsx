@@ -8,6 +8,7 @@ import { useLoad, Card, Busy, Banner, Btn, Pill, Stat, hm, dayLabel, contrastTex
 import { YourClock } from '../YourClock';
 
 import { t as tr } from '../i18n';
+import { loc } from '../i18n/locale';
 type Tab = 'schedule' | 'inbox' | 'profile';
 type Go = (p: RequestPrefill) => void;
 
@@ -68,7 +69,7 @@ const WeekStrip: React.FC<{ days: DaySummary[]; today: string; onOpen: () => voi
           <button key={d.day} onClick={onOpen} aria-label={`${dayLabel(d.day)}: ${d.shift ? label : d.timeOff ? 'time off' : d.published ? 'day off' : 'not published'}`}
             className={`rounded-md border px-1 py-2 text-center ${isToday ? 'border-accent bg-[#EEF3FB]' : 'border-[#E5E5E0] bg-white'} hover:bg-[#FAFAF8]`}
             style={d.shift ? { borderTop: `3px solid ${d.shift.color}` } : undefined}>
-            <div className="text-[10px] font-semibold uppercase text-[#6B6B6B]">{dt.toLocaleDateString('en-US', { weekday: 'short' })}</div>
+            <div className="text-[10px] font-semibold uppercase text-[#6B6B6B]">{dt.toLocaleDateString(loc('en-US'), { weekday: 'short' })}</div>
             <div className="text-[15px] font-semibold text-[#171717]">{dt.getDate()}</div>
             <div className={`text-[10px] leading-tight mt-0.5 ${d.shift ? 'text-[#171717] font-semibold' : 'text-[#6B6B6B]'}`}>{label}</div>
           </button>

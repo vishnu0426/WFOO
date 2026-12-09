@@ -848,7 +848,7 @@ workforce.get('/time-off', requires('workforce:read'), async (req, res) => {
   res.json(rows.map(toDto));
 });
 /** Today on the person's own group's clock (UTC when they have no group). */
-async function todayFor(tx: Tx, emp: { primaryGroupId?: string | null }): Promise<string> {
+export async function todayFor(tx: Tx, emp: { primaryGroupId?: string | null }): Promise<string> {
   return todayIn(emp.primaryGroupId ? (await loadGroup(tx, emp.primaryGroupId)).timezone : 'UTC');
 }
 
@@ -903,6 +903,8 @@ export async function decideTimeOff(tx: Tx, p: Principal, req: Request | null, i
   const cur = (await tx.q<any>(`${TO_SQL} AND o.id = $1`, [id]))[0];
   if (!cur) throw notFound('Time-off request');
   const level = await approverLevel(tx, p, cur.employeeId, 'workforce:write');      // a supervisor may decide their own team's requests; a manager anyone's
+  // a waiting request can be approved, declined or withdrawn; approved leave can only be cancelled; a declined or cancelled one is closed
+  if (cur.status !== 'REQUESTED' && !(cur.status === 'APPROVED' && b.status === 'CANCELLED')) throw conflict(`This request is already ${String(cur.status).toLowerCase()}.${cur.status === 'APPROVED' ? ' It can only be cancelled.' : ' Make a new request.'}`);
   if (b.status === 'APPROVED') {   // approving must not create the double booking either
     const clash = await tx.one<any>(`SELECT type, start_day::text AS s, end_day::text AS e FROM time_off WHERE tenant_id = :t AND employee_id = $1 AND id <> $2 AND status = 'APPROVED' AND end_day >= $3::date AND start_day <= $4::date LIMIT 1`, [cur.employeeId, id, cur.startDay, cur.endDay]);
     if (clash) throw conflict(`${cur.employeeName} already has approved ${String(clash.type).toLowerCase()} time off from ${clash.s} to ${clash.e} that overlaps these dates.`);

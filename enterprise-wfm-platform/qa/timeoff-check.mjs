@@ -61,7 +61,10 @@ await page.getByRole('button', { name: new RegExp(`^Spare1 To${run}, review requ
 
 // 1. list with a tick box in the first column, a calendar toggle and what is waiting
 note(await page.getByRole('button', { name: 'List', exact: true }).isVisible() && await page.getByRole('button', { name: 'Calendar', exact: true }).isVisible(), 'a List and Calendar switch is at the top');
-note(/waiting for a decision/.test(await text()), 'the list says how many requests are waiting');
+const which = page.getByRole('group', { name: 'Which requests' });
+note(await which.getByRole('button', { name: /^Waiting \d+$/ }).isVisible() && await which.getByRole('button', { name: /^Upcoming \d+$/ }).isVisible(), 'the list opens on Waiting, with counts for each tab');
+await page.locator('.ag-row [col-id="checks"]', { hasText: /Passes|Rule|Balance|Team limit|Short cover|Cover unknown/ }).first().waitFor({ timeout: 30000 });
+note(await page.locator('.ag-row', { hasText: `Spare3 To${run}` }).getByText(/⚠ Rule/).isVisible(), 'the blackout request says on its row that a rule is in the way');
 const firstBox = await page.locator('.ag-row').first().locator('input[type=checkbox]').boundingBox();
 const nameCell = await page.locator('.ag-row').first().locator('[col-id="employeeName"]').boundingBox();
 note(firstBox && nameCell && firstBox.x < nameCell.x, 'the tick box is in the first column, before the name');
@@ -152,7 +155,11 @@ await dd.getByRole('button', { name: 'Decline', exact: true }).click();
 await page.waitForTimeout(1500);
 note((await call(token, 'GET', `/workforce/time-off?from=${BASE_DAY2}&to=${BASE_DAY2}`)).json.find((t) => t.id === r3).status === 'REJECTED', 'the request is declined');
 
-// 7. quality
+// 7. quality: an approved request is under Upcoming, and clicking anywhere on its row opens it
+await page.getByRole('group', { name: 'Which requests' }).getByRole('button', { name: /^Upcoming/ }).click();
+await page.locator('.ag-row', { hasText: `Spare1 To${run}` }).first().locator('[col-id="days"]').click();
+await page.getByRole('dialog', { name: new RegExp(`Time off request for Spare1 To${run}`) }).waitFor();
+await page.keyboard.press('Escape');
 await page.getByRole('button', { name: new RegExp(`^Spare1 To${run}, review request`) }).first().click();
 await page.getByRole('dialog', { name: new RegExp(`Time off request for Spare1 To${run}`) }).getByText('Cover on each day').waitFor();
 const axe = await new AxeBuilder({ page }).analyze();

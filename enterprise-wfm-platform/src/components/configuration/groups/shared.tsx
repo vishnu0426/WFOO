@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Banner, Btn, inputCls } from '../../forecasting/ui';
 
 import { t as tr } from '../../../i18n';
+import { loc } from '../../../i18n/locale';
 export type Site = { id: string; name: string; code: string; timezone: string; country: string; status?: 'ACTIVE' | 'CLOSED'; regionName?: string | null };
 export type GroupSummary = {
   queues: number; people: number; primaryPeople: number;
@@ -32,10 +33,11 @@ export const FIELD_LABEL: Record<string, string> = {
 /** The fields whose change moves staffing numbers or weekly hours: the same list the gateway asks for a reason on. */
 export const IMPACT_LABEL: Record<string, string> = {
   serviceLevelGoal: 'service level goal', serviceLevelThresholdSec: 'answer-within time', targetOccupancy: 'occupancy cap', shrinkagePercent: 'shrinkage', chatEfficiency: 'chat efficiency', method: 'staffing method',
-  patienceSec: 'customer patience', blended: 'blended pool', fteHoursWeek: 'full-time hours', payWeekStart: 'pay week start', weekendDays: 'weekend days', timezone: 'time zone',
+  patienceSec: 'customer patience', blended: 'blended pool', fteHoursWeek: 'full-time hours', payWeekStart: 'pay week start', weekendDays: 'weekend days', timezone: 'time zone', channelTargets: 'targets for some channels',
 };
 
 export function showValue(field: string, v: unknown, sites: Site[]): string {
+  if (field === 'channelTargets') return Object.entries((v ?? {}) as Record<string, { answerSec?: number; serviceLevelGoal?: number }>).map(([c, t]) => `${c.toLowerCase()}: ${t.serviceLevelGoal ?? 'group'}% in ${t.answerSec ?? 'group'}s`).join(', ') || 'none';
   if (v === null || v === undefined || v === '') return field === 'payWeekStart' || field === 'weekendDays' ? 'Company setting' : field === 'siteId' ? 'No site' : 'none';
   if (field === 'weekendDays') return Array.isArray(v) ? v.map((d) => DAYS_LONG[Number(d)]?.slice(0, 3)).join(', ') : String(v);
   if (field === 'payWeekStart') return DAYS_LONG[Number(v)] ?? String(v);
@@ -45,8 +47,8 @@ export function showValue(field: string, v: unknown, sites: Site[]): string {
   return String(v);
 }
 
-export const when = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`; };
-export const dayRange = (a: string, b: string) => { const f = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { day: '2-digit', month: 'short' }); return `${f(a)} – ${f(b)}`; };
+export const when = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString(loc(), { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' })}`; };
+export const dayRange = (a: string, b: string) => { const f = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString(loc(), { day: '2-digit', month: 'short' }); return `${f(a)} – ${f(b)}`; };
 
 /** Debounce a fast-changing value, so typing in a search box does not ask the server on every key. */
 export function useDebounced<T>(value: T, ms = 300): T {

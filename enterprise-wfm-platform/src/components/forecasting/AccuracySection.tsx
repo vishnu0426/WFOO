@@ -14,6 +14,7 @@ import { OTHER_MEASURES } from '../../services/accuracyTerms';
 import { Banner, Busy, Card, Empty, Kpi, KpiRow, Seg, Table } from './ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Metric = { wape: number; bias: number; actual: number; forecast: number };
 type Accuracy = {
   window: { from: string; to: string };
@@ -52,7 +53,7 @@ export const AccuracySection: React.FC<{ bare?: boolean }> = ({ bare }) => {
             <KpiRow>
               <Kpi label={OTHER_MEASURES.test15.label} value={pct(a.total.interval.wape, 1)} tone={tone(a.total.interval.wape)} sub={`${lean(a.total.interval.bias)} overall`} />
               <Kpi label={OTHER_MEASURES.testHourly.label} value={pct(a.total.hourly.wape, 1)} tone={tone(a.total.hourly.wape)} sub={tx("a.AccuracySection.whatMostSchedulesAreBuilt")} />
-              <Kpi label={OTHER_MEASURES.testDaily.label} value={pct(a.total.daily.wape, 1)} tone={tone(a.total.daily.wape)} sub={`${a.total.daily.forecast.toLocaleString()} forecast vs ${a.total.daily.actual.toLocaleString()} actual`} />
+              <Kpi label={OTHER_MEASURES.testDaily.label} value={pct(a.total.daily.wape, 1)} tone={tone(a.total.daily.wape)} sub={`${a.total.daily.forecast.toLocaleString(loc())} forecast vs ${a.total.daily.actual.toLocaleString(loc())} actual`} />
               <Kpi label={tx("a.AccuracySection.window")} value={<span className="text-[15px]">{dayYear(a.window.from)} → {dayYear(a.window.to)}</span>} />
             </KpiRow>
 

@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { t as tx } from './i18n';
+import { loc } from './i18n/locale';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 export interface Plan {
@@ -108,7 +109,7 @@ const PlansTab: React.FC<{ api: Api }> = ({ api }) => {
       </div>
       <Note m={msg} />
       <div className={`${card} overflow-x-auto`}>
-        <table className="w-full text-left text-[13px]">
+        <table className="w-full text-start text-[13px]">
           <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
             <tr><th className="px-4 py-2">{tx("s.PlansSettings.plan")}</th><th className="px-4 py-2">{tx("s.PlansSettings.employeeSeats")}</th><th className="px-4 py-2">{tx("s.PlansSettings.users")}</th><th className="px-4 py-2">{tx("s.PlansSettings.sites")}</th><th className="px-4 py-2">{tx("s.PlansSettings.workspaces")}</th><th className="px-4 py-2">{tx("s.PlansSettings.modules")}</th><th className="px-4 py-2">{tx("s.PlansSettings.pricePerSeat")}</th><th className="px-4 py-2">{tx("s.PlansSettings.customers")}</th><th className="px-4 py-2" /></tr>
           </thead>
@@ -119,17 +120,17 @@ const PlansTab: React.FC<{ api: Api }> = ({ api }) => {
                   <div className="font-semibold text-[#171717] flex items-center gap-2">{p.name}{p.status === 'RETIRED' && <Pill tone="neutral">{tx("s.PlansSettings.retired")}</Pill>}{p.isCustom && <Pill tone="neutral">{tx("s.PlansSettings.negotiated")}</Pill>}</div>
                   <div className="text-[11px] text-[#737373]">{p.code}</div>
                 </td>
-                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : `Up to ${p.seatsMax.toLocaleString()}`}</td>
-                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : p.maxUsers.toLocaleString()}</td>
-                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : p.maxSites.toLocaleString()}</td>
-                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : p.maxWorkspaces.toLocaleString()}</td>
+                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : `Up to ${p.seatsMax.toLocaleString(loc())}`}</td>
+                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : p.maxUsers.toLocaleString(loc())}</td>
+                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : p.maxSites.toLocaleString(loc())}</td>
+                <td className="px-4 py-2.5 tabular-nums">{p.isCustom ? tx("s.PlansSettings.perCustomer") : p.maxWorkspaces.toLocaleString(loc())}</td>
                 <td className="px-4 py-2.5 tabular-nums">{p.modules.length} of {MODULE_LABELS.length}</td>
                 <td className="px-4 py-2.5 tabular-nums">{p.listPrice == null ? tx("s.PlansSettings.notSet") : `${p.priceCurrency} ${p.listPrice}`}</td>
                 <td className="px-4 py-2.5">
                   <span className="tabular-nums">{p.customers ?? 0}</span>
-                  {!!p.outOfDate && <span className="ml-2 inline-flex"><Pill tone="warn">{tx("s.PlansSettings.notUpToDate", { outOfDate: p.outOfDate })}</Pill></span>}
+                  {!!p.outOfDate && <span className="ms-2 inline-flex"><Pill tone="warn">{tx("s.PlansSettings.notUpToDate", { outOfDate: p.outOfDate })}</Pill></span>}
                 </td>
-                <td className="px-4 py-2.5 whitespace-nowrap text-right space-x-2">
+                <td className="px-4 py-2.5 whitespace-nowrap text-end space-x-2">
                   {!!p.outOfDate && <button onClick={() => openApply(p)} disabled={busy === p.code} className={btn2}>{tx("s.PlansSettings.applyToCustomers")}</button>}
                   <button onClick={() => { setEdit({ isNew: false, isCustom: p.isCustom, form: formOf(p) }); setEditMsg(null); }} className={btn2}>{tx("s.PlansSettings.edit")}</button>
                   {!p.isCustom && (p.status === 'ACTIVE'
@@ -193,7 +194,7 @@ const PlansTab: React.FC<{ api: Api }> = ({ api }) => {
       {apply && (
         <Modal title={tx("s.PlansSettings.applyThePlanToCustomers", { name: apply.plan.name })} onClose={() => setApply(null)} wide>
           <p className="text-[13px] text-[#525252] mb-3">{tx("s.PlansSettings.theseCustomersAreOnWith", { name: apply.plan.name })}</p>
-          <table className="w-full text-left text-[13px] border border-[#E5E5E0] rounded">
+          <table className="w-full text-start text-[13px] border border-[#E5E5E0] rounded">
             <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]"><tr><th className="px-3 py-2">{tx("s.PlansSettings.customer")}</th><th className="px-3 py-2">{tx("s.PlansSettings.employees")}</th><th className="px-3 py-2">{tx("s.PlansSettings.users")}</th><th className="px-3 py-2">{tx("s.PlansSettings.sites")}</th><th className="px-3 py-2">{tx("s.PlansSettings.workspaces")}</th><th className="px-3 py-2">{tx("s.PlansSettings.modules")}</th></tr></thead>
             <tbody className="divide-y divide-[#E5E5E0]">
               {apply.rows.map((r) => (
@@ -262,7 +263,7 @@ const TemplatesTab: React.FC<{ api: Api }> = ({ api }) => {
       </div>
       <Note m={msg} />
       <div className={`${card} overflow-x-auto`}>
-        <table className="w-full text-left text-[13px]">
+        <table className="w-full text-start text-[13px]">
           <thead className="bg-[#FAFAF8] text-[#737373] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
             <tr><th className="px-4 py-2">{tx("s.PlansSettings.country")}</th><th className="px-4 py-2">{tx("s.PlansSettings.timezone")}</th><th className="px-4 py-2">{tx("s.PlansSettings.currency")}</th><th className="px-4 py-2">{tx("s.PlansSettings.language")}</th><th className="px-4 py-2">{tx("s.PlansSettings.payWeekStarts")}</th><th className="px-4 py-2">{tx("s.PlansSettings.weekend")}</th><th className="px-4 py-2">{tx("s.PlansSettings.publicHolidays")}</th><th className="px-4 py-2">{tx("s.PlansSettings.labourLawPack")}</th><th className="px-4 py-2" /></tr>
           </thead>
@@ -277,7 +278,7 @@ const TemplatesTab: React.FC<{ api: Api }> = ({ api }) => {
                 <td className="px-4 py-2.5">{t.weekendDays.map((d) => DAYS[d].slice(0, 3)).join(', ')}</td>
                 <td className="px-4 py-2.5">{t.addHolidays ? tx("s.PlansSettings.added") : tx("s.PlansSettings.notAdded")}</td>
                 <td className="px-4 py-2.5">{packs.find((p) => p.code === t.compliancePack)?.region ?? tx("s.PlansSettings.none")}</td>
-                <td className="px-4 py-2.5 whitespace-nowrap text-right space-x-2">
+                <td className="px-4 py-2.5 whitespace-nowrap text-end space-x-2">
                   <button onClick={() => { setEdit({ isNew: false, form: { code: t.code, name: t.name, timezone: t.timezone, currency: t.currency, locale: t.locale, payWeekStart: String(t.payWeekStart), weekendDays: t.weekendDays, addHolidays: t.addHolidays, compliancePack: t.compliancePack ?? '', sortOrder: String(t.sortOrder) } }); setEditMsg(null); }} className={btn2}>{tx("s.PlansSettings.edit")}</button>
                   <button onClick={() => remove(t)} disabled={busy === t.code} className={`${btn2} text-[#BC3F3F]`}>{tx("s.PlansSettings.delete")}</button>
                 </td>

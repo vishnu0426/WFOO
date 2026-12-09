@@ -86,3 +86,10 @@ export function splitOvernightWindow(dayOfWeek: number, startSlot: number, endSl
   if (endSlot > 0) out.push({ dayOfWeek: (dayOfWeek + 1) % 7, startSlot: 0, endSlot });
   return out;
 }
+
+/** The day and slot, on the person's clock, that a shift planned on the group's clock starts at. A shift belongs to the day it starts on. */
+export function localStart(day: string, startSlot: number, groupZone: string | null | undefined, personZone: string | null | undefined): { day: string; slot: number } {
+  if (!groupZone || !personZone || groupZone === personZone) return { day, slot: startSlot };
+  const w = instantToWall(personZone, wallToInstant(groupZone, day, startSlot * 15));
+  return { day: w.day, slot: Math.round(w.minutes / 15) };
+}

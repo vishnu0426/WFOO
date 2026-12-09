@@ -18,16 +18,19 @@ const r = (level: Readiness, note: string): ReadinessInfo => ({ level, label: RE
 const TABLE: Record<string, ReadinessInfo> = {
   AGNOSHIN_NATS_RTA: r('VERIFIED', 'Has received live agent events from a real AgnoShin cluster. Login and logout types still need a state chosen under RTA State Mapping.'),
   DATABASE_POSTGRES_PULL: r('VERIFIED', 'Run against a real PostgreSQL database, read-only, with a row cap.'),
+  DATABASE_ORACLE_PULL: r('TESTED', 'Tested against a stand-in database. Not yet run against a real Oracle database.'),
+  DATABASE_SQLSERVER_PULL: r('TESTED', 'Tested against a stand-in database. Not yet run against a real SQL Server.'),
 
   GENERIC_ACD_API: r('TESTED', 'Pulls any REST source you describe. Tested against a stand-in server, not a particular vendor.'),
   GENERIC_SFTP: r('TESTED', 'Picks up CSV files from an SFTP folder. Tested with a stand-in server.'),
-  GENERIC_DATABASE: r('TESTED', 'The on-site reader is tested against PostgreSQL. Other engines change only the driver and have not been run.'),
+  GENERIC_DATABASE: r('TESTED', 'The SQL Server reader is tested against a stand-in database and has not been run on a real SQL Server. Informix and other engines need your own script.'),
   GENERIC_ACD_RELAY: r('TESTED', 'Your own connector posts to our documented endpoint, which is tested.'),
   GENERIC_ONPREM: r('TESTED', 'Your own connector posts to our documented endpoint, which is tested.'),
   'SALESFORCE-WEBHOOK': r('TESTED', 'Receiving and checking the signed call is tested. Not run against Salesforce itself.'),
 
   AVAYA_AACC: r('FROM_DOCS', 'Reader and checks are tested against a stand-in database. Column names are unconfirmed until run against a real AACC, and there is no live agent state.'),
-  GENESYS_CLOUD: r('FROM_DOCS', 'Sign-in follows Genesys documentation. Scheduled pulls are not available yet; use the on-site relay or a webhook.'),
+  GENESYS_CLOUD: r('FROM_DOCS', 'Tested against stand-in answers only. Not yet run against a real Genesys organisation: compare a day of figures with Genesys before relying on them.'),
+  GENESYS_CLOUD_AGENTS: r('FROM_DOCS', 'Tested against stand-in answers only. Not yet run against a real Genesys organisation.'),
   AMAZON_CONNECT: r('FROM_DOCS', 'Request signing is checked against AWS test vectors. Scheduled pulls are not available yet.'),
   NICE_CXONE: r('FROM_DOCS', 'Sign-in follows NICE documentation. Scheduled pulls are not available yet.'),
 

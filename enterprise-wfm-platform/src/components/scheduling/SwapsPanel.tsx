@@ -13,6 +13,7 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Empty, Pill } from '../forecasting/ui';
 
 import { t as tr, tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type Verdict = { ok: boolean; auto: boolean; blockers: string[]; warnings: string[]; extraGapSlots: number; coverageBefore: number; coverageAfter: number };
 type Shift = { shiftId: string; day: string; startTime: string; endTime: string };
 type Swap = {
@@ -24,7 +25,7 @@ const STATUS: Record<string, { label: string; tone: 'good' | 'warn' | 'bad' | 'i
   OPEN: { label: 'On the board', tone: 'info' }, PENDING_PARTNER: { label: 'Waiting for colleague', tone: 'neutral' }, PENDING_APPROVAL: { label: 'Needs approval', tone: 'warn' },
   APPROVED: { label: 'Approved', tone: 'good' }, REJECTED: { label: 'Declined', tone: 'bad' }, CANCELLED: { label: 'Withdrawn', tone: 'neutral' }, EXPIRED: { label: 'Expired', tone: 'neutral' }, FAILED: { label: 'Not possible', tone: 'bad' },
 };
-const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
+const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString(loc('en'), { weekday: 'short', month: 'short', day: 'numeric' });
 
 export const SwapsPanel: React.FC = () => {
   const { can } = useForecast();

@@ -2,6 +2,7 @@
  * Rules behind the Forecast Builder form and the Adjustments page, with no React and no browser, so they are tested on their own: the data-check summary, the goals as sentences, which
  * section of a long form is in view, why Create is not available, a month calendar for events, and how a drag over a chart becomes a range.
  */
+import { loc } from '../i18n/locale';
 
 // ---------------------------------------------------------------- the data check
 
@@ -151,7 +152,7 @@ export function adjustmentSentence(o: { mode: AdjustMode; value: number; from: s
   const when = o.from === o.to ? o.from : `${o.from} to ${o.to}`;
   const times = o.short ? ` between ${o.tFrom} and ${o.tTo}` : '';
   const where = ` for ${o.queue || 'all queues'}`;
-  const n = (v: number) => Math.abs(v).toLocaleString('en', { maximumFractionDigits: 2 });
+  const n = (v: number) => Math.abs(v).toLocaleString(loc('en'), { maximumFractionDigits: 2 });
   if (o.mode === 'pct') return `${o.value >= 0 ? 'Increase' : 'Decrease'} the forecast by ${n(o.value)}% on ${when}${times}${where}.`;
   if (o.mode === 'add') return `${o.value >= 0 ? 'Add' : 'Remove'} ${n(o.value)} contacts on ${when}${times}${where}, shared across the intervals by their usual weight.`;
   if (o.mode === 'total') return `Set the total to ${n(o.value)} contacts on ${when}${times}${where}, keeping the usual shape of the day.`;

@@ -24,6 +24,8 @@ import { RotationBuild } from './RotationBuild';
 import { LIBRARY, type SavedTemplate } from './rotationLibrary';
 
 import { t as tr, tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
+import { soft } from '../../services/softColor';
 export const WEIGHTS = [
   { k: 'understaffing', label: 'Cover the forecast', hint: 'Avoid having fewer people than needed' },
   { k: 'overstaffing', label: 'Avoid overstaffing', hint: 'Avoid having more people than needed' },
@@ -225,10 +227,10 @@ export const GeneratePanel: React.FC<{ versions: ScheduleVersion[]; onCreated: (
     const note = crewNote({ people: includedCount, contractHours, neededHours: needHours });
     if (note) {
       // far more contract time than the forecast needs: said before the build, not only after it
-      items.push({ ok: 'info', warn: true, text: note.text, title: tr("a.GeneratePanel.contractsExceedDemand"), short: `${Math.round(contractHours).toLocaleString('en-US')} h contracted, about ${Math.round(needHours).toLocaleString('en-US')} h needed. About ${note.neededPeople} of ${includedCount} people would cover it.`, actions: (w.contractHours ?? 0) > 40 ? [{ label: tr("a.GeneratePanel.lowerMeetContractHours"), onClick: () => { setW({ ...w, contractHours: 40 }); setCustom(true); } }] : undefined });
+      items.push({ ok: 'info', warn: true, text: note.text, title: tr("a.GeneratePanel.contractsExceedDemand"), short: `${Math.round(contractHours).toLocaleString(loc('en-US'))} h contracted, about ${Math.round(needHours).toLocaleString(loc('en-US'))} h needed. About ${note.neededPeople} of ${includedCount} people would cover it.`, actions: [{ label: 'Choose who to leave out', onClick: () => { setScope('EMPLOYEE'); setTimeout(() => document.getElementById('leave-out')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); } }, ...((w.contractHours ?? 0) > 40 ? [{ label: tr("a.GeneratePanel.lowerMeetContractHours"), onClick: () => { setW({ ...w, contractHours: 40 }); setCustom(true); } }] : [])] });
     } else items.push(diff >= 0
-      ? { ok: true, text: `Needs ${Math.round(needHours).toLocaleString()} h; contracts give ${Math.round(contractHours).toLocaleString()} h (${pct}% to spare)` }
-      : { ok: false, text: `Needs ${Math.round(needHours).toLocaleString()} h but contracts give only ${Math.round(contractHours).toLocaleString()} h: expect a shortfall` });
+      ? { ok: true, text: `Needs ${Math.round(needHours).toLocaleString(loc())} h; contracts give ${Math.round(contractHours).toLocaleString(loc())} h (${pct}% to spare)` }
+      : { ok: false, text: `Needs ${Math.round(needHours).toLocaleString(loc())} h but contracts give only ${Math.round(contractHours).toLocaleString(loc())} h: expect a shortfall` });
   }
   // too many shift choices for the optimiser: said before the build, not only after it
   const searchNote = includedCount && chosen.length ? optionsNote(optionEstimate({ people: includedCount, days: weeks * 7, templates: chosen })) : null;
@@ -314,14 +316,14 @@ export const GeneratePanel: React.FC<{ versions: ScheduleVersion[]; onCreated: (
               const st = result.stats, rosterOnly = !!result.settings?.report?.exceptions?.some((e: any) => e.code === 'STARTING_ROSTER');
               const over = overstaffPct(st.hours.paid, st.hours.required ?? 0), cov = st.coverage.percent;
               const detail = solver.status === 'OPTIMAL' ? '' : solver.windowed ? ' · built one week at a time, not proven best for the whole plan' : rosterOnly ? ' · the optimiser found nothing better than its starting roster in the time given; it may already be close to the best' : ` · within ${dec(solver.gap * 100, 1)}% of best`;
-              const terms = solver.score != null ? ` · score ${Math.round(solver.score).toLocaleString()} (lower is better${solver.scoreTerms?.length ? `: ${[...solver.scoreTerms].sort((x, y) => Math.abs(y.value) - Math.abs(x.value)).slice(0, 3).map((t) => `${t.name.replace('_', ' ')} ${Math.round(t.value).toLocaleString()}`).join(', ')}` : ''})` : '';
+              const terms = solver.score != null ? ` · score ${Math.round(solver.score).toLocaleString(loc())} (lower is better${solver.scoreTerms?.length ? `: ${[...solver.scoreTerms].sort((x, y) => Math.abs(y.value) - Math.abs(x.value)).slice(0, 3).map((t) => `${t.name.replace('_', ' ')} ${Math.round(t.value).toLocaleString(loc())}`).join(', ')}` : ''})` : '';
               return (
                 <div className="grid grid-cols-2 divide-x divide-y rounded-lg border md:grid-cols-3 xl:grid-cols-5 xl:divide-y-0" data-testid="result-tiles">
                   <Metric label={tr("a.GeneratePanel.forecastCovered")} value={`${dec(cov, 1)}%`} hint={tr("a.GeneratePanel.intervalsShort", { underIntervals: st.coverage.underIntervals })} delta={over >= 15 ? `Overstaffed: ${over}% more paid time than needed` : cov >= 95 ? 'On target' : cov >= 85 ? 'A little short' : 'Short of the forecast'} tone={over >= 15 || (cov < 95 && cov >= 85) ? 'warning' : cov >= 95 ? 'success' : 'critical'} />
                   <Metric label={tr("a.GeneratePanel.shifts")} value={st.shifts} hint={`${st.people} people`} />
                   <Metric label={tr("a.GeneratePanel.paidHours")} value={dec(st.hours.paid, 0)} hint={st.hours.required ? `${dec(st.hours.required, 0)} h needed on shift` : undefined} delta={st.hours.overtime > 0 ? `${dec(st.hours.overtime, 0)} h above contract` : over >= 15 ? `${over}% more than the ${dec(st.hours.required ?? 0, 0)} h needed on shift` : undefined} tone={st.hours.overtime > 0 || over >= 15 ? 'warning' : undefined} />
                   <Metric label={tr("a.GeneratePanel.ruleViolations")} value={st.violations} hint={st.violations ? undefined : 'none'} delta={st.violations ? 'must be fixed to publish' : undefined} tone={st.violations ? 'critical' : undefined} />
-                  <Metric label={tr("a.GeneratePanel.solver")} value={<span className="text-[18px]">{solverHeadline(solver.status, rosterOnly)}</span>} hint={`${solver.wallSec}s · ${solver.candidates.toLocaleString()} options${detail}${solver.backend && solver.backend !== 'cpsat' ? ` · answered by ${solver.backend}` : ''}${terms}`} delta={rosterOnly ? 'Nothing better found in the time given' : undefined} tone={rosterOnly ? 'warning' : undefined} />
+                  <Metric label={tr("a.GeneratePanel.solver")} value={<span className="text-[18px]">{solverHeadline(solver.status, rosterOnly)}</span>} hint={`${solver.wallSec}s · ${solver.candidates.toLocaleString(loc())} options${detail}${solver.backend && solver.backend !== 'cpsat' ? ` · answered by ${solver.backend}` : ''}${terms}`} delta={rosterOnly ? 'Nothing better found in the time given' : undefined} tone={rosterOnly ? 'warning' : undefined} />
                 </div>
               );
             })()}
@@ -487,7 +489,7 @@ export const GeneratePanel: React.FC<{ versions: ScheduleVersion[]; onCreated: (
                 </div>
               )}
               {scope === 'EMPLOYEE' && (
-                <div className="text-[13px]">
+                <div id="leave-out" className="text-[13px]">
                   <div className="text-[12px] text-[#6B6B6B] mb-1.5">{tr("a.GeneratePanel.everyoneInTheGroupIs")}</div>
                   <div className="max-w-xs mb-2"><PersonPicker value="" status="ACTIVE" groupId={group?.id} placeholder={tr("a.GeneratePanel.leaveSomeoneOut")} ariaLabel="Leave a person out" onChange={(id, person) => { if (person && !skipEmp.some((x) => x.id === id)) setSkipEmp([...skipEmp, person]); }} /></div>
                   <div className="flex flex-wrap gap-1.5">
@@ -575,7 +577,7 @@ export const GeneratePanel: React.FC<{ versions: ScheduleVersion[]; onCreated: (
 
         {rotChoice !== 'ROTATION' && <div className="lg:sticky lg:top-4 space-y-3">
           <Card title={tr("a.GeneratePanel.readyToGenerate")} sub={`${startOk ? `${periodText(from, to, thisYear)} · ` : ''}${includedCount} people · ${chosen.length} template${chosen.length === 1 ? '' : 's'}`}>
-            <div className="flex items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold" data-testid="verdict" style={{ backgroundColor: !ready ? '#FBEDED' : review ? '#FDF3DC' : '#E6F4EC', color: !ready ? '#9B2C2C' : review ? '#8F6200' : '#2A7553' }}>
+            <div className="flex items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold" data-testid="verdict" style={{ backgroundColor: soft(!ready ? '#FBEDED' : review ? '#FDF3DC' : '#E6F4EC'), color: soft(!ready ? '#9B2C2C' : review ? '#8F6200' : '#2A7553', 'text') }}>
               {!ready ? <XCircle className="w-4 h-4 shrink-0" /> : review ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
               {!ready ? `Not ready${attention.length ? ` · ${attention.length} to fix` : ''}` : review ? tr("a.GeneratePanel.readyToReview", { review }) : tr("a.GeneratePanel.ready")}
             </div>

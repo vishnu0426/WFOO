@@ -67,3 +67,11 @@ test('the group file reads a skills column, and the template shows it', () => {
   const bad = parseGroupFile(parseCsv('group,queue,channel,skills\nG,Q,VOICE,Hindi:9\n'));
   assert.match(bad.errors[0].message, /Queue 'Q': Hindi: the level must be from 1 to 5/);
 });
+
+test('a queue can ask for any one of its skills', () => {
+  const needs = [{ skillId: 'sw', minProficiency: 3 }, { skillId: 'bl', minProficiency: 1 }];
+  assert.equal(qualifies(needs, (id) => (id === 'bl' ? 1 : 0), true), true);
+  assert.equal(qualifies(needs, (id) => (id === 'sw' ? 2 : 0), true), false);
+  assert.equal(needName(needs, name, true), 'Billing or Swahili 3+');
+  assert.equal(distinctNeeds([{ queueId: 'a', needs }, { queueId: 'b', needs, any: true }]).length, 2);
+});

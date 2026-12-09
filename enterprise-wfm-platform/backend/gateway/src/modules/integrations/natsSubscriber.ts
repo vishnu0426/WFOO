@@ -148,7 +148,9 @@ async function handleOne(connector: any, preset: Preset, subject: string, data: 
       return mark(connector.id, connector.tenantId, ok, why ?? undefined, raw);
     }
     if (preset.writesTo === 'interval_history') {
-      const parsed = LiveRows.safeParse({ rows: [{ queueId: m.queueId, queue: m.queue, day: String(m.day ?? ''), time: m.time ? String(m.time) : undefined, slot: m.slot !== undefined ? Number(m.slot) : undefined, volume: Number(m.volume ?? 0), ahtSec: m.ahtSec !== undefined ? Number(m.ahtSec) : undefined, abandoned: m.abandoned !== undefined ? Number(m.abandoned) : undefined }] });
+      // a message without a call count is not a quiet quarter hour: it is probably one record per call, and storing it would overwrite the real total with nothing
+      if (m.volume === undefined || String(m.volume).trim() === '') return mark(connector.id, connector.tenantId, false, `No call count (volume) in the message, so nothing was saved. This feed needs the finished total for each queue and quarter hour, not one record per call. ${sample(subject)}`, raw);
+      const parsed = LiveRows.safeParse({ rows: [{ queueId: m.queueId, queue: m.queue, day: String(m.day ?? ''), time: m.time ? String(m.time) : undefined, slot: m.slot !== undefined ? Number(m.slot) : undefined, volume: Number(m.volume), ahtSec: m.ahtSec !== undefined ? Number(m.ahtSec) : undefined, abandoned: m.abandoned != null && m.abandoned !== '' ? Number(m.abandoned) : undefined }] });
       if (!parsed.success) return mark(connector.id, connector.tenantId, false, `${parsed.error.issues[0]?.message}. ${sample(subject)}`, raw);
       const out = await ingestLive(connector.tenantId, parsed.data.rows);
       return mark(connector.id, connector.tenantId, out.errors.length === 0, out.errors[0]?.message, raw);

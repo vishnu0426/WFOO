@@ -12,9 +12,11 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy, Card, Empty, Field, Input, Pill, Select } from '../forecasting/ui';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 type WUser = { mfa?: boolean; id: string; username: string; userName: string; email: string | null; role: string; status: 'ACTIVE' | 'DISABLED'; employeeId: string | null; createdAt: string; lastLoginAt: string | null; access?: string };
 type Access = { restricted: boolean; regions: { id: string; name: string }[]; sites: { id: string; name: string }[]; orgGroups?: { id: string; name: string }[] };
-type Matrix = { roles: string[]; permissions: string[]; matrix: Record<string, string[]>; defaults: Record<string, string[]> };
+type CustomRole = { code: string; name: string; description: string; baseRole: string; users: number };
+type Matrix = { roles: string[]; custom?: CustomRole[]; permissions: string[]; matrix: Record<string, string[]>; defaults: Record<string, string[]> };
 
 const ROLE_LABEL: Record<string, string> = { WFM_ADMIN: 'Admin', WFM_MANAGER: 'Manager', FORECAST_PLANNER: 'Planner', SCHEDULER: 'Scheduler', SUPERVISOR_RTA: 'Supervisor', ANALYST: 'Analyst', AGENT: 'Agent' };
 const PERM_LABEL: Record<string, string> = {
@@ -27,8 +29,14 @@ const PERM_LABEL: Record<string, string> = {
   'requests:approve': "Decide their own team's time off and swaps", 'intraday:read': 'View intraday and RTA', 'intraday:act': 'Act on intraday recommendations',
   'audit:read': 'View the audit log', 'users:read': 'View users and roles', 'users:write': 'Manage users and role permissions',
   'self:use': 'Use the self-service app',
+  'report:read': 'Open ready reports and dashboards', 'report:build': 'Build own reports (Reporting licence)', 'report:share': 'Share saved reports with others',
+  'report:schedule': 'Email reports on a timetable', 'report:manage': "Change or delete other people's saved reports", 'report:bi': 'Connect BI tools (Reporting licence)',
+  'pay:read': 'See pay rates and money amounts',
+  'organization:read': 'View the organisation', 'organization:write': 'Change the organisation', 'workspace:read': 'View workspaces', 'workspace:create': 'Create workspaces',
+  'workspace:write': 'Change workspaces', 'workspace:members': 'Manage workspace members',
 };
-const CATEGORY_LABEL: Record<string, string> = { config: 'Configuration', data: 'Data imports', forecast: 'Forecasting', workforce: 'Workforce', schedule: 'Scheduling', intraday: 'Intraday & RTA', audit: 'Audit', users: 'Users & roles', self: 'Self-service' };
+const CATEGORY_LABEL: Record<string, string> = { config: 'Configuration', data: 'Data imports', forecast: 'Forecasting', workforce: 'Workforce', schedule: 'Scheduling', intraday: 'Intraday & RTA', audit: 'Audit', report: 'Reports', pay: 'Pay', organization: 'Organisation', workspace: 'Workspaces', requests: 'Team requests', self: 'Self-service', users: 'Users & roles' };
+const MENU_ORDER = ['workforce', 'requests', 'forecast', 'schedule', 'intraday', 'report', 'pay', 'config', 'data', 'audit', 'users', 'organization', 'workspace', 'self'];
 const prettify = (perm: string) => PERM_LABEL[perm] ?? perm.replace(':', ': ');
 
 interface UsersAndRolesViewProps { activeSubSection?: string }
@@ -53,6 +61,16 @@ export const UsersAndRolesView: React.FC<UsersAndRolesViewProps> = ({ activeSubS
   const orgRegions = useApi<{ id: string; name: string }[]>('/config/regions');
   const orgBundles = useApi<{ items: { id: string; name: string; schedulingGroups: number }[] }>('/config/org-groups?limit=200&sort=name&dir=asc');
   const roles = rbac.data?.roles ?? Object.keys(ROLE_LABEL);
+  const custom = rbac.data?.custom ?? [];
+  const label = (r: string) => custom.find((c) => c.code === r)?.name ?? ROLE_LABEL[r] ?? r;
+  const [roleForm, setRoleForm] = useState<null | { code?: string; name: string; description: string; baseRole: string; copyFrom: string }>(null);
+  const saveRoleForm = () => roleForm && run(async () => {
+    if (roleForm.code) await api(`/rbac/roles/${roleForm.code}`, { method: 'PATCH', body: { name: roleForm.name, description: roleForm.description } });
+    else await api('/rbac/roles', { method: 'POST', body: { name: roleForm.name, description: roleForm.description, baseRole: roleForm.baseRole, copyFrom: roleForm.copyFrom || undefined } });
+    setNotice(roleForm.code ? `Role "${roleForm.name}" saved.` : `Role "${roleForm.name}" created. Tick what it may do below, then give it to people in the Users Directory.`);
+    setRoleForm(null);
+  });
+  const deleteRole = (c: CustomRole) => { if (window.confirm(`Delete the role "${c.name}"?`)) void run(async () => { await api(`/rbac/roles/${c.code}`, { method: 'DELETE' }); setNotice(`Role "${c.name}" deleted.`); }); };
   const [showNew, setShowNew] = useState(false);
   const [form, setForm] = useState({ username: '', displayName: '', email: '', role: '', password: '' });
   useEffect(() => { if (roles.length && !form.role) setForm((f) => ({ ...f, role: roles[0] })); }, [roles.join(',')]);
@@ -100,7 +118,8 @@ export const UsersAndRolesView: React.FC<UsersAndRolesViewProps> = ({ activeSubS
     const perms = rbac.data?.permissions ?? [];
     const byCat = new Map<string, string[]>();
     for (const p of perms) { const cat = p.split(':')[0]; byCat.set(cat, [...(byCat.get(cat) ?? []), p]); }
-    return [...byCat.entries()];
+    const at = (cat: string) => { const i = MENU_ORDER.indexOf(cat); return i < 0 ? MENU_ORDER.length : i; };
+    return [...byCat.entries()].sort(([x], [y]) => at(x) - at(y));        // the same order as the left menu, so a role reads like the screens it opens
   }, [rbac.data?.permissions]);
   const toggle = (role: string, perm: string) => {
     if (!work) return;
@@ -108,7 +127,7 @@ export const UsersAndRolesView: React.FC<UsersAndRolesViewProps> = ({ activeSubS
     setWork((w) => { const s = new Set(w![role]); s.has(perm) ? s.delete(perm) : s.add(perm); return { ...w!, [role]: s }; });
   };
   const dirty = (role: string) => !!work && !!rbac.data && JSON.stringify([...work[role]].sort()) !== JSON.stringify([...(rbac.data.matrix[role] ?? [])].sort());
-  const saveRole = (role: string) => work && run(async () => { await api(`/rbac/matrix/${role}`, { method: 'PUT', body: { permissions: [...work[role]] } }); setNotice(`${ROLE_LABEL[role] ?? role} permissions saved.`); });
+  const saveRole = (role: string) => work && run(async () => { await api(`/rbac/matrix/${role}`, { method: 'PUT', body: { permissions: [...work[role]] } }); setNotice(`${label(role)} permissions saved.`); });
   const resetRole = (role: string) => rbac.data && setWork((w) => ({ ...w!, [role]: new Set(rbac.data!.matrix[role] ?? []) }));
 
   if (users.loading && !users.data) return <Waiting what="users" shape="table" reload={users.reload} />;
@@ -186,7 +205,7 @@ export const UsersAndRolesView: React.FC<UsersAndRolesViewProps> = ({ activeSubS
                 <Field label={tx("a.UsersAndRolesView.username")}><Input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="j.doe" /></Field>
                 <Field label={tx("a.UsersAndRolesView.fullName")}><Input value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder={tx("a.UsersAndRolesView.janeDoe")} /></Field>
                 <Field label={tx("a.UsersAndRolesView.email")}><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="optional" /></Field>
-                <Field label={tx("a.UsersAndRolesView.role")}><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}</Select></Field>
+                <Field label={tx("a.UsersAndRolesView.role")}><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{roles.map((r) => <option key={r} value={r}>{label(r)}</option>)}</Select></Field>
                 <Field label={tx("a.UsersAndRolesView.temporaryPassword")} hint={tx("a.UsersAndRolesView.8CharactersTheyMustChoose")}><Input type="text" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
                 <div className="md:col-span-5 flex gap-2"><Btn variant="primary" onClick={createUser} disabled={busy || !form.username || !form.displayName || form.password.length < 8}>{tx("a.UsersAndRolesView.create")}</Btn><Btn onClick={() => setShowNew(false)}>{tx("a.UsersAndRolesView.cancel")}</Btn></div>
               </div>
@@ -202,18 +221,18 @@ export const UsersAndRolesView: React.FC<UsersAndRolesViewProps> = ({ activeSubS
                       <React.Fragment key={u.id}>
                         <tr className="hover:bg-[#FAFAF8]">
                           <td className="p-3"><div className="font-semibold text-[#171717]">{u.userName}{u.id === session.user.id && <span className="text-[11px] text-[#6B6B6B] font-normal">{' '}{tx("a.UsersAndRolesView.you")}</span>}</div><div className="text-[11px] text-[#6B6B6B]">{u.username}{u.email ? ` · ${u.email}` : ''}</div></td>
-                          <td className="p-3 text-[12px] font-medium">{ROLE_LABEL[u.role] ?? u.role}</td>
+                          <td className="p-3 text-[12px] font-medium">{label(u.role)}</td>
                           <td className="p-3 text-[12px]">{u.access ? <span title={tx("a.UsersAndRolesView.limitedToTheseSitesAnd")}>{u.access}</span> : <span className="text-[#6B6B6B]">{tx("a.UsersAndRolesView.wholeOrganisation")}</span>}</td>
                           <td className="p-3 text-[12px]">{u.mfa ? <span className="text-[#2A7553] font-semibold">{tx("a.UsersAndRolesView.on")}</span> : <span className="text-[#6B6B6B]">{tx("a.UsersAndRolesView.off")}</span>}</td>
                           <td className="p-3"><span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${u.status === 'ACTIVE' ? 'bg-[#EAF5EF] text-[#2A7553]' : 'bg-[#FCEBEC] text-[#BC3F3F]'}`}>{u.status}</span></td>
-                          <td className="p-3 text-[12px] text-[#6B6B6B]">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : tx("a.UsersAndRolesView.neverSignedIn")}</td>
+                          <td className="p-3 text-[12px] text-[#6B6B6B]">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString(loc()) : tx("a.UsersAndRolesView.neverSignedIn")}</td>
                           <td className="p-3 text-end">{canWrite && <Btn onClick={() => setEditId(editId === u.id ? null : u.id)}>{editId === u.id ? tx("a.UsersAndRolesView.close") : tx("a.UsersAndRolesView.edit")}</Btn>}</td>
                         </tr>
                         {editId === u.id && editing && (
                           <tr><td colSpan={6} className="p-3 bg-[#FAFAF8] space-y-4">
                             {isSelf && <div className="text-[12px] text-[#6B6B6B] mb-2">{tx("a.UsersAndRolesView.youCannotChangeYourOwn")}</div>}
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                              <Field label={tx("a.UsersAndRolesView.role")}><Select value={edit.role} disabled={isSelf} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>{roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}</Select></Field>
+                              <Field label={tx("a.UsersAndRolesView.role")}><Select value={edit.role} disabled={isSelf} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>{roles.map((r) => <option key={r} value={r}>{label(r)}</option>)}</Select></Field>
                               <Field label={tx("a.UsersAndRolesView.status")}><Select value={edit.status} disabled={isSelf} onChange={(e) => setEdit({ ...edit, status: e.target.value as WUser['status'] })}><option value="ACTIVE">{tx("a.UsersAndRolesView.active")}</option><option value="DISABLED">{tx("a.UsersAndRolesView.disabled")}</option></Select></Field>
                               <Field label={tx("a.UsersAndRolesView.resetPassword")} hint={tx("a.UsersAndRolesView.leaveBlankToKeepIt")}><Input type="text" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></Field>
                               <Btn variant="primary" onClick={saveEdit} disabled={busy || (!!edit.password && edit.password.length < 8)}>{tx("a.UsersAndRolesView.save")}</Btn>
@@ -274,11 +293,37 @@ export const UsersAndRolesView: React.FC<UsersAndRolesViewProps> = ({ activeSubS
         </div>
       ) : (
         <Card title={tx("a.UsersAndRolesView.rolePermissions")} sub={tx("a.UsersAndRolesView.whatEachRoleCanDo")}>
+          {canWrite && (
+            <div className="mb-4 space-y-3" data-testid="custom-roles">
+              <div className="flex flex-wrap items-center gap-2">
+                <Btn variant="primary" onClick={() => setRoleForm({ name: '', description: '', baseRole: 'ANALYST', copyFrom: '' })}>New role</Btn>
+                {custom.map((c) => (
+                  <span key={c.code} className="inline-flex items-center gap-2 rounded border border-[#E5E5E0] px-2 py-1 text-[12px]" title={c.description || undefined}>
+                    <b>{c.name}</b><span className="text-[#6B6B6B]">based on {ROLE_LABEL[c.baseRole] ?? c.baseRole} · {c.users} {c.users === 1 ? 'person' : 'people'}</span>
+                    <button className="underline" onClick={() => setRoleForm({ code: c.code, name: c.name, description: c.description, baseRole: c.baseRole, copyFrom: '' })}>rename</button>
+                    <button className="underline text-[#BC3F3F]" onClick={() => deleteRole(c)}>delete</button>
+                  </span>
+                ))}
+              </div>
+              {roleForm && (
+                <div className="flex flex-wrap items-end gap-3 rounded border border-[#E5E5E0] bg-[#FAFAF8] p-3">
+                  <div className="w-52"><Field label="Role name"><Input value={roleForm.name} maxLength={60} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} placeholder="Team Leader" /></Field></div>
+                  <div className="w-72"><Field label="Description (optional)"><Input value={roleForm.description} maxLength={300} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} /></Field></div>
+                  {!roleForm.code && <>
+                    <div className="w-44"><Field label="Based on" hint="Decides built-in behaviour; the ticks decide access"><Select value={roleForm.baseRole} onChange={(e) => setRoleForm({ ...roleForm, baseRole: e.target.value })}>{Object.keys(ROLE_LABEL).filter((r) => r !== 'WFM_ADMIN').map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select></Field></div>
+                    <div className="w-44"><Field label="Start with the ticks of"><Select value={roleForm.copyFrom} onChange={(e) => setRoleForm({ ...roleForm, copyFrom: e.target.value })}><option value="">The base role</option>{roles.map((r) => <option key={r} value={r}>{label(r)}</option>)}</Select></Field></div>
+                  </>}
+                  <Btn variant="primary" disabled={busy || roleForm.name.trim().length < 2} onClick={() => void saveRoleForm()}>{roleForm.code ? 'Save' : 'Create role'}</Btn>
+                  <Btn onClick={() => setRoleForm(null)}>Cancel</Btn>
+                </div>
+              )}
+            </div>
+          )}
           {rbac.loading && !rbac.data ? <Waiting what="permissions" shape="table" reload={rbac.reload} /> : !work ? null : (
             <div className="overflow-x-auto border border-[#E5E5E0] rounded-lg">
               <table className="w-full text-start text-[12px]">
                 <thead className="bg-[#FAFAF8] text-[#6B6B6B] text-[11px] uppercase tracking-wider border-b border-[#E5E5E0]">
-                  <tr><th className="p-3 w-64">{tx("a.UsersAndRolesView.permission")}</th>{roles.map((r) => <th key={r} className="p-3 text-center">{ROLE_LABEL[r] ?? r}</th>)}</tr>
+                  <tr><th className="p-3 w-64">{tx("a.UsersAndRolesView.permission")}</th>{roles.map((r) => <th key={r} className="p-3 text-center">{label(r)}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E5E0]">
                   {grouped.map(([cat, perms]) => (
@@ -311,7 +356,7 @@ export const UsersAndRolesView: React.FC<UsersAndRolesViewProps> = ({ activeSubS
             <div className="flex flex-wrap gap-2 mt-4">
               {roles.filter((r) => dirty(r)).map((r) => (
                 <Pill key={r} tone="warn">
-                  {ROLE_LABEL[r] ?? r} changed{' '}
+                  {label(r)} changed{' '}
                   <button className="underline ms-1" onClick={() => saveRole(r)} disabled={busy}>save</button>{' · '}
                   <button className="underline" onClick={() => resetRole(r)} disabled={busy}>undo</button>
                 </Pill>

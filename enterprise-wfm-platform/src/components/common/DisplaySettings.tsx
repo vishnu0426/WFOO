@@ -1,19 +1,30 @@
 /**
  * A person's own display choices: light or dark, high contrast, and text size. Kept on this device, applied at once, and they win over what the organisation chose.
- * "Organisation's choice" puts a setting back to whatever the organisation set. Used in the account menu of the top bar.
+ * "Organisation's choice" puts a setting back to whatever the organisation set. Used on the My profile page, one setting a row.
  */
 import { useT } from '../../i18n';
 import React from 'react';
 import { usePersonal } from '../../services/themeApply';
 import type { ModeId, SizeId } from '../../services/theme';
 
-import { t as tr } from '../../i18n';
-const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="py-1.5"><div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B6B] mb-1">{label}</div><div className="flex flex-wrap gap-1">{children}</div></div>
+/** The label on the left, the control beside it (under it on a narrow screen). */
+export const SettingRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><div className="w-36 shrink-0 text-[13px] text-[#6B6B6B]">{label}</div><div className="min-w-0">{children}</div></div>
 );
-const Chip: React.FC<{ on: boolean; onClick: () => void; children: React.ReactNode }> = ({ on, onClick, children }) => (
-  <button type="button" onClick={onClick} aria-pressed={on} className={`px-2 py-1 rounded border text-[12px] ${on ? 'border-brand bg-[#FAFAF8] font-semibold text-[#171717]' : 'border-[#E5E5E0] bg-white text-[#525252] hover:bg-[#FAFAF8]'}`}>{children}</button>
-);
+
+/** One choice out of a few, as joined buttons. */
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return (
+    <SettingRow label={label}>
+      <div className="inline-flex flex-wrap gap-0.5 rounded-md border border-[#E5E5E0] bg-[#FAFAF8] p-0.5" role="group" aria-label={label}>
+        {options.map(([id, text]) => (
+          <button key={id} type="button" onClick={() => onChange(id)} aria-pressed={value === id}
+            className={`px-3 py-1 rounded text-[12px] ${value === id ? 'bg-white border border-brand font-semibold text-[#171717]' : 'border border-transparent text-[#525252] hover:bg-white'}`}>{text}</button>
+        ))}
+      </div>
+    </SettingRow>
+  );
+}
 
 export const DisplaySettings: React.FC = () => {
   const { personal, set } = usePersonal();
@@ -21,13 +32,10 @@ export const DisplaySettings: React.FC = () => {
   const modes: [ModeId | 'org', string][] = [['org', t('display.orgChoice')], ['light', t('display.light')], ['dark', t('display.dark')], ['system', t('display.matchComputer')]];
   const sizes: [SizeId | 'org', string][] = [['org', t('display.orgChoice')], ['compact', t('display.compact')], ['comfortable', t('display.comfortable')], ['large', t('display.large')]];
   return (
-    <div className="px-2.5 py-1 border-b border-[#E5E5E0] mb-1" role="group" aria-label={tr("a.DisplaySettings.displaySettings")}>
-      <Row label={t('display.lightDark')}>{modes.map(([id, label]) => <Chip key={id} on={personal.mode === id} onClick={() => set({ mode: id })}>{label}</Chip>)}</Row>
-      <Row label={t('display.contrast')}>
-        {([['system', t('display.matchComputer')], ['normal', t('display.standard')], ['high', t('display.high')]] as const).map(([id, label]) => <Chip key={id} on={personal.contrast === id} onClick={() => set({ contrast: id })}>{label}</Chip>)}
-      </Row>
-      <Row label={t('display.textSize')}>{sizes.map(([id, label]) => <Chip key={id} on={personal.textSize === id} onClick={() => set({ textSize: id })}>{label}</Chip>)}</Row>
-      <p className="text-[11px] text-[#6B6B6B] pb-1">{t('display.savedHere')}</p>
-    </div>
+    <>
+      <Choice label={t('display.lightDark')} value={personal.mode as ModeId | 'org'} options={modes} onChange={(mode) => set({ mode })} />
+      <Choice label={t('display.contrast')} value={personal.contrast} options={[['system', t('display.matchComputer')], ['normal', t('display.standard')], ['high', t('display.high')]] as const} onChange={(contrast) => set({ contrast })} />
+      <Choice label={t('display.textSize')} value={personal.textSize as SizeId | 'org'} options={sizes} onChange={(textSize) => set({ textSize })} />
+    </>
   );
 };

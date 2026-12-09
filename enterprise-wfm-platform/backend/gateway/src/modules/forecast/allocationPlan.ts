@@ -45,7 +45,7 @@ export async function allocationPlan(tenantId: string, v: any, group: Group, onl
 export async function allocationFactor(tenantId: string, v: any, group: Group): Promise<number> {
   if (!group.allocationAdjust) return 1;
   const sig = await withTenant(tenantId, (tx) => tx.one<any>('SELECT count(*)::int AS n, max(updated_at)::text AS at FROM agent_queue_allocation WHERE tenant_id = :t AND wfm_group_id = $1', [group.id]));
-  const ck = key(tenantId, 'allocfac', v.id, v.rev, [sig?.n ?? 0, sig?.at ?? '', group.serviceLevel, group.answerSec, group.chatEfficiency, group.queues.map((q) => `${q.id}${q.channel}${q.concurrency}`).join('')].join('-'));
+  const ck = key(tenantId, 'allocfac', v.id, v.rev, [sig?.n ?? 0, sig?.at ?? '', JSON.stringify(group.channelTargets ?? {}), group.serviceLevel, group.answerSec, group.chatEfficiency, group.queues.map((q) => `${q.id}${q.channel}${q.concurrency}`).join('')].join('-'));
   return cached(ck, 3600, async () => {
     try { const plan = await allocationPlan(tenantId, v, group); return plan && plan.method === 'SIMULATION' && plan.factor > 1 ? plan.factor : 1; } catch (e) { console.error('[allocation factor]', (e as Error).message); return 1; }
   });

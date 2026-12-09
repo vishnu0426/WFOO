@@ -26,6 +26,7 @@ import { PER_BUCKET, isFlat, resolveWindow, spanDays as span, type Grain } from 
 import { DateField, Metric, OutlineButton, PageHeader, PrimaryButton, Section, Select, StatusPill, Toolbar } from "../wfm/app-shell";
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 export function DashboardSection() {
   const { groups, group, setGroupId, versions, version, setVersionId, kind, setKind, can, go, reload, setNotice, view } = useForecast();
   const act = useVersionActions();
@@ -54,10 +55,10 @@ export function DashboardSection() {
   const zoneShift = wantMine && bucketMin > 0 && mine !== gz && fitsBuckets(windowDays, gz, mine, bucketMin);
   const zoneBlocked = wantMine && bucketMin > 0 && mine !== gz && !zoneShift;
   const clock = (b: Bucket) => { const w = shiftWall(b.day, b.slot * 15, gz, mine); return { day: w.day, text: hhmm(w.minutes) }; };
-  const shortDay = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en", { month: "short", day: "numeric" });
+  const shortDay = (d: string) => new Date(d + "T00:00:00").toLocaleDateString(loc('en'), { month: "short", day: "numeric" });
   // chart labels: "Sep 24" for days, "Week of Sep 21", "Sep 2026", a time of day for one day, "Sep 25 14:00" across several days
   const label = (b: Bucket) => (b.period
-    ? (win?.grain === "month" ? new Date(b.period + "-01T00:00:00").toLocaleDateString("en", { month: "short", year: "numeric" }) : `Week of ${shortDay(b.period)}`)
+    ? (win?.grain === "month" ? new Date(b.period + "-01T00:00:00").toLocaleDateString(loc('en'), { month: "short", year: "numeric" }) : `Week of ${shortDay(b.period)}`)
     : win?.grain === "day" ? shortDay(b.day) : zoneShift ? (single && clock(b).day === win?.from ? clock(b).text : `${shortDay(clock(b).day)} ${clock(b).text}`) : single ? slotLabel(b.slot) : `${shortDay(b.day)} ${slotLabel(b.slot)}`);
   // table labels: the full weekday and date for a day ("Thu, Sep 24"), otherwise the same as the chart
   const rowLabel = (b: Bucket) => (!b.period && win?.grain === "day" ? dayName(b.day) : label(b));

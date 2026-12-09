@@ -9,9 +9,10 @@ import { useApi } from '../forecasting/hooks';
 import { Banner, Btn, Busy } from '../forecasting/ui';
 
 import { t as tr } from '../../i18n';
+import { loc } from '../../i18n/locale';
 export type PlanInfo = {
   code: string; name: string; description: string; isCustom: boolean; current: boolean; seatsMin: number; seatsMax: number;
-  maxUsers: number; maxSites: number; maxWorkspaces: number; modules: string[]; problems: string[];
+  maxUsers: number; maxSites: number; maxWorkspaces: number; modules: string[]; problems: string[]; keeps?: string; startsOn?: string | null;
 };
 type PlansReply = { current: string; usage: { seats: number; employees: number; users: number; sites: number; workspaces: number }; pending: { id: string; planCode: string; createdAt: string } | null; plans: PlanInfo[] };
 
@@ -37,7 +38,7 @@ export const PlanChangeModal: React.FC<{ onClose: () => void; onSubmitted: (mess
     setBusy(true); setError('');
     try {
       await api('/license/plan-change', { method: 'POST', body: { planCode: chosen.code, note } });
-      onSubmitted(`Your request to move to ${chosen.name} was sent. You will see the decision here.`);
+      onSubmitted(`Your request to move to ${chosen.name} was sent. You will see the decision here.`);   // the date it starts is shown on the screen once approved
     } catch (err: any) { setError(err.message); } finally { setBusy(false); }
   };
 
@@ -60,7 +61,7 @@ export const PlanChangeModal: React.FC<{ onClose: () => void; onSubmitted: (mess
           <div className="p-6"><LoadFailed what="the plans" error={data.error || 'Try again in a moment.'} reload={data.reload} /></div>
         ) : reply.pending ? (
           <div className="p-6 space-y-3">
-            <Banner kind="info">{tr("a.PlanChangeModal.aRequestToMoveTo")}{' '}{reply.plans.find((p) => p.code === reply.pending!.planCode)?.name ?? reply.pending.planCode}{' '}{tr("a.PlanChangeModal.wasSentOn")}{' '}{new Date(reply.pending.createdAt).toLocaleDateString()}{' '}{tr("a.PlanChangeModal.andIsWaitingForApproval")}</Banner>
+            <Banner kind="info">{tr("a.PlanChangeModal.aRequestToMoveTo")}{' '}{reply.plans.find((p) => p.code === reply.pending!.planCode)?.name ?? reply.pending.planCode}{' '}{tr("a.PlanChangeModal.wasSentOn")}{' '}{new Date(reply.pending.createdAt).toLocaleDateString(loc())}{' '}{tr("a.PlanChangeModal.andIsWaitingForApproval")}</Banner>
             <Btn onClick={onClose}>{tr("a.PlanChangeModal.close")}</Btn>
           </div>
         ) : (
@@ -90,7 +91,7 @@ export const PlanChangeModal: React.FC<{ onClose: () => void; onSubmitted: (mess
             {chosen && (
               <div className="border border-[#E5E5E0] rounded-lg bg-[#FAFAF8] p-4">
                 <div className="text-[13px] font-semibold text-[#171717] mb-1">{chosen.name}{current ? tr("a.PlanChangeModal.comparedWith", { name: current.name }) : ''}</div>
-                <Row label={tr("a.PlanChangeModal.employeeLimit")} was={current ? reply.usage.seats.toLocaleString() : undefined} now={chosen.seatsMax.toLocaleString()} />
+                <Row label={tr("a.PlanChangeModal.employeeLimit")} was={current ? reply.usage.seats.toLocaleString(loc()) : undefined} now={chosen.seatsMax.toLocaleString(loc())} />
                 <Row label={tr("a.PlanChangeModal.userAccounts")} was={current?.maxUsers} now={chosen.maxUsers} />
                 <Row label={tr("a.PlanChangeModal.sites")} was={current?.maxSites} now={chosen.maxSites} />
                 <Row label={tr("a.PlanChangeModal.workspaces")} was={current?.maxWorkspaces} now={chosen.maxWorkspaces} />
@@ -104,6 +105,8 @@ export const PlanChangeModal: React.FC<{ onClose: () => void; onSubmitted: (mess
                     <div className="mt-1 text-[#8F6200]">{tr("a.PlanChangeModal.youWouldLose")}{' '}{current.modules.filter((m) => !chosen.modules.includes(m)).map((m) => MODULE_NAMES[m] ?? m).join(', ')}.</div>
                   )}
                 </div>
+                {chosen.keeps && <p className="mt-2 text-[12px] text-[#2A7553]">Your extras stay and are included above: {chosen.keeps}.</p>}
+                <p className="mt-2 text-[12px] text-[#525252]">{chosen.startsOn ? `Because this plan gives less of something, it would start on ${new Date(chosen.startsOn).toLocaleDateString(loc())}, when your current term ends. You keep your plan until then.` : 'Once approved, it starts at once.'}</p>
               </div>
             )}
 

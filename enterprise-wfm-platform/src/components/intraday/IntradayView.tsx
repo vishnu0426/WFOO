@@ -23,6 +23,7 @@ import { AdherenceScreen } from './AdherencePanel';
 import { useTick } from './adherenceShared';
 
 import { t as tx } from '../../i18n';
+import { loc } from '../../i18n/locale';
 interface IntradayViewProps { activeSubSection?: string }
 
 const hm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -31,6 +32,7 @@ const signed = (n: number, d = 1) => `${n > 0 ? '+' : ''}${n.toFixed(d)}`;
 export const IntradayView: React.FC<IntradayViewProps> = ({ activeSubSection = 'live-coverage' }) => {
   const { group } = useForecast();
   const [day, setDay] = useState('');           // '' = today in the group's time zone
+  const todayInZone = useMemo(() => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: group?.timezone || undefined }).format(new Date()); } catch { return ''; } }, [group?.timezone]);   // shown in the date box while the screen follows today
   const title = activeSubSection === 'adherence' ? 'Real-Time Adherence' : activeSubSection === 'ai-recommendations' ? 'Recommended Actions' : activeSubSection === 'break-optimizer' ? 'Break Optimizer' : 'Live Coverage';
   const sub = activeSubSection === 'adherence'
     ? 'Each person’s actual state, turned into an activity, against what the published schedule says they should be doing right now.'
@@ -43,7 +45,7 @@ export const IntradayView: React.FC<IntradayViewProps> = ({ activeSubSection = '
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-3.5rem)] overflow-y-auto bg-[#FFFFFF] p-6 space-y-6 select-none">
       <PageHeader title={title} sub={sub} badge={!day && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#EAF5EF] text-[#2A7553] border border-[#2F7D5A]/20">{tx("a.IntradayView.today")}</span>}
-        actions={activeSubSection !== 'break-optimizer' && <><Input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label={tx("a.IntradayView.day")} className="w-40" />{day && <Btn onClick={() => setDay('')}>{tx("a.IntradayView.backToToday")}</Btn>}</>} />
+        actions={activeSubSection !== 'break-optimizer' && <><Input type="date" value={day || todayInZone} onChange={(e) => setDay(e.target.value)} aria-label={tx("a.IntradayView.day")} className="w-40" />{day && <Btn onClick={() => setDay('')}>{tx("a.IntradayView.backToToday")}</Btn>}</>} />
       {group && activeSubSection !== 'break-optimizer' && <div className="flex"><ZoneChip zone={group.timezone} /></div>}
       {!group
         ? <Empty title={tx("a.IntradayView.noWfmGroupYet")}>{tx("a.IntradayView.createAWfmGroupFirst")}</Empty>
@@ -100,8 +102,8 @@ const CoverageScreen: React.FC<{ groupId: string; day: string }> = ({ groupId, d
       {!c.hasActuals && isToday && <Banner kind="info">{tx("a.IntradayView.noLiveContactCountsHave")}</Banner>}
       {!c.hasSchedule && <Banner kind="warn">{tx("a.IntradayView.thereIsNoPublishedSchedule")}</Banner>}
       <KpiRow>
-        <Kpi label={tx("a.IntradayView.contactsSoFar")} value={c.hasActuals ? c.totals.actualSoFar.toLocaleString() : '–'} sub={vsFc === null ? `Forecast ${c.totals.forecastSoFar.toLocaleString()}` : `${signed(vsFc, 0)}% vs forecast (${c.totals.forecastSoFar.toLocaleString()})`} tone={vsFc === null ? undefined : Math.abs(vsFc) > 15 ? 'bad' : Math.abs(vsFc) > 7 ? 'warn' : 'good'} />
-        <Kpi label={tx("a.IntradayView.expectedForTheDay")} value={(c.totals.reforecastDay ?? c.totals.forecastDay).toLocaleString()} sub={c.reforecast.applied ? `Reforecast (${c.reforecast.ratio}× the forecast). Forecast was ${c.totals.forecastDay.toLocaleString()}` : tx("a.IntradayView.from", { forecastName: c.forecastName })} />
+        <Kpi label={tx("a.IntradayView.contactsSoFar")} value={c.hasActuals ? c.totals.actualSoFar.toLocaleString(loc()) : '–'} sub={vsFc === null ? `Forecast ${c.totals.forecastSoFar.toLocaleString(loc())}` : `${signed(vsFc, 0)}% vs forecast (${c.totals.forecastSoFar.toLocaleString(loc())})`} tone={vsFc === null ? undefined : Math.abs(vsFc) > 15 ? 'bad' : Math.abs(vsFc) > 7 ? 'warn' : 'good'} />
+        <Kpi label={tx("a.IntradayView.expectedForTheDay")} value={(c.totals.reforecastDay ?? c.totals.forecastDay).toLocaleString(loc())} sub={c.reforecast.applied ? `Reforecast (${c.reforecast.ratio}× the forecast). Forecast was ${c.totals.forecastDay.toLocaleString(loc())}` : tx("a.IntradayView.from", { forecastName: c.forecastName })} />
         {isToday
           ? <Kpi label={tx("a.IntradayView.staffingAt", { nowTime: c.nowTime })} value={`${cur?.scheduled ?? 0} of ${Math.round(cur ? cur.requiredReforecast ?? cur.required : 0)}`} sub={gapNow <= -1 ? `Short by ${Math.abs(gapNow).toFixed(1)}` : gapNow >= 2 ? `${gapNow.toFixed(1)} more than needed` : tx("a.IntradayView.aboutRight")} tone={gapNow <= -1 ? 'bad' : gapNow >= 2 ? 'warn' : 'good'} />
           : <Kpi label={tx("a.IntradayView.busiestInterval")} value={`${Math.max(...slots.map((s) => s.forecast))} contacts`} sub={slots.reduce((b, s) => (s.forecast > b.forecast ? s : b), slots[0]).time} />}
